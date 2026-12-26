@@ -1,5 +1,12 @@
 # FPV Cut release history
 
+## 0.14.1
+
+- Confirm crashes directly with C or Mark crash. Review remaining detections across flights in 03 Crashes. Per-flight review remains available.
+- Loop and tag non-crash moments in 04 Identify. Jump straight to 05 Edit at any time.
+- Track encoded frames, elapsed time, estimated time left, speed and batch position on export.
+- Redraw the project icon on a transparent background. Refresh the English roadmap, backlog, guide and screenshot.
+
 ## 0.14.0
 
 - Save .fpv projects with Auto cut and extension review history. Older JSON projects remain readable. Windows users can register the FPV Cut icon and double-click action with Register-FPV-Windows.bat.

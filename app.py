@@ -28,7 +28,7 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FORMAT, LIMIT, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.14.0'
+VERSION = '0.14.1'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
 AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
 
@@ -54,6 +54,7 @@ class Project:
     def __init__(self, root, cache):
         self.root = root
         self.cache = Path(cache)
+        self.progress = {}
         self.paths = {}
         self.media = []
         self.document = self.saved = self.parent = None
@@ -99,16 +100,29 @@ class Project:
                 self.media.append({'name':name,'kind':'audio'})
         return self.media
 
-    def run(self, args, *, cwd=None, expected=None):
-        result = subprocess.run([self.ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error',
-                                 '-y', *(['-progress','pipe:1','-nostats'] if expected else []), *map(str, args)], capture_output=True, cwd=cwd)
-        if result.returncode:
-            raise ValueError(result.stderr.decode(errors='replace')[-1500:] or 'FFmpeg failed.')
+    def run(self, args, *, cwd=None, expected=None, report=None):
+        command = [self.ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y']
+        if expected or report:
+            command.extend(['-progress', 'pipe:1', '-nostats'])
+        command.extend(map(str, args))
+        frames = None
+        # Drain progress continuously, with stderr separate to avoid pipe deadlocks.
+        with tempfile.TemporaryFile() as errors, subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=errors, cwd=cwd) as proc:
+            for line in proc.stdout:
+                if line.startswith(b'frame='):
+                    frames = int(line.split(b'=')[1])
+                    if report:
+                        report(frames)
+            if proc.wait():
+                errors.seek(0)
+                raise ValueError(errors.read().decode(errors='replace')[-1500:] or 'FFmpeg failed.')
+        if expected and frames != expected:
+            raise ValueError('A source ended before the planned cut. Check the original file and try a different marker.')
 
-        if expected:
-            counts = re.findall(rb'^frame=\s*(\d+)',result.stdout,re.M)
-            if not counts or int(counts[-1]) != expected:
-                raise ValueError('A source ended before the planned cut. Check the original file and try a different marker.')
+    def begin_export(self, data, plans):
+        self.progress = dict(job=data.get('job'), done=0, total=sum(p['frames'] for p in plans),
+                             index=1, count=len(plans))
 
     def indexed_source(self, name):
         # Direct input seeking in a transport stream can land between key
@@ -446,12 +460,14 @@ class Project:
 
     def export_shorts(self, data):
         batch = self.plan_shorts(data)
+        self.begin_export(data, batch['plans'])
         archive = self.cache/('shorts-'+batch['id']+'.zip')
         if not archive.exists():
             with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
                 work = Path(scratch)
                 with zipfile.ZipFile(work/'shorts.zip', 'w') as bundle:
                     for number,plan in enumerate(batch['plans'],1):
+                        self.progress = dict(self.progress, index=number)
                         part = work/'short.mp4'
                         self.render_plan(data, False, plan, part)
                         prefix = self.document.name+'_' if self.document else 'fpv-short-'
@@ -468,6 +484,8 @@ class Project:
         if data.get('reviewId') and data['reviewId'] != plan.get('reviewId'):
             raise ValueError('The source or selection changed. Reopen Edit and check the new cuts.')
         out = self.cache/('preview.mp4' if preview else 'fpv-edit.mp4')
+        if not preview:
+            self.begin_export(data, [plan])
         return self.render_plan(data,preview,plan,out)
 
     def render_plan(self, data, preview, plan, out, copies=None):
@@ -483,6 +501,9 @@ class Project:
             work = Path(scratch)
             files = []
             for i, (name, offset, frames) in enumerate(segments):
+                base = self.progress.get('done', 0)
+                def report(count):
+                    self.progress = dict(self.progress, done=base + min(count, frames))
                 part = f'plan_{i}.mp4'
                 # Fit each source, including portrait footage, without stretching it.
                 scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
@@ -514,7 +535,10 @@ class Project:
                           '-vf', vf, '-frames:v', frames, '-c:v', 'libx264', '-preset',
                           'ultrafast' if preview else 'veryfast', '-crf', 25 if preview else 18,
                           '-pix_fmt', pixel_format, work/part],
-                         expected=frames if plan['mode']=='adaptive' else None)
+                         expected=frames if plan['mode']=='adaptive' else None,
+                         report=None if preview else report)
+                if not preview:
+                    report(frames)
                 # MP4 metadata may round a final frame down. Use the planned
                 # length for concat so rounding cannot accumulate across shots.
                 files.extend([f"file '{part}'", f"duration {frames/FPS:.9f}"])
@@ -595,6 +619,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.blob(Path(__file__).with_name(ep).read_bytes(), kind)
             if ep in ('features.js', 'review.js'):
                 return self.blob(Path(__file__).with_name(ep).read_bytes(), 'text/javascript; charset=utf-8')
+            if ep == 'export-progress' and project:
+                return self.json(project.progress)
             if ep == 'workspace':
                 sample = None
                 if not project:

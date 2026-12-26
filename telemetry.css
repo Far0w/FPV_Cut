@@ -192,3 +192,18 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #blockedList .bar button:last-child{margin-left:auto}
 #blockAdd{color:var(--coral)}
 @media(max-width:780px),(max-height:710px){#autoDialog #autoVideo{height:24vh}#autoStats{margin:6px 0;padding:6px}#autoGrid{margin:6px 0}}
+
+#markCrash{color:var(--coral);border-color:currentColor}
+#batchReview>.bar,#queueTools,#identifyTools>.bar{margin-bottom:14px}
+#queuePlayer{width:100%;height:min(45vh,32vw);background:#070809;object-fit:contain;margin:12px 0}
+#queueList,#trickGrid{overflow:auto;max-height:58vh;position:relative}
+#queueList button{display:block;width:100%;text-align:left;padding:12px;overflow-wrap:anywhere;white-space:normal;margin-bottom:5px}
+#queueList small{display:block;margin-top:5px;color:var(--cyan)}
+#queueList [aria-current]{border-color:var(--accent);color:var(--accent);background:#292719}
+#trickGrid{display:flex;gap:6px;flex-wrap:wrap;max-height:24vh}
+#trickGrid button{font-size:12px;padding:7px}
+#trickGrid [aria-pressed=true]{background:var(--accent);color:#101112}
+#queueSource{overflow-wrap:anywhere}
+#queueProgress,#encodeBar{display:block;width:100%;margin:12px 0;accent-color:var(--accent)}
+#encoding{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:min(510px,92vw);background:#16191a;color:var(--accent);padding:18px;z-index:50;border:1px solid #676a66;box-shadow:0 10px 60px #000b}
+@media(max-width:760px){#rail b{display:block;margin:0}#rail button{font-size:10px;padding:6px 1px}#queuePlayer{height:45vw}}

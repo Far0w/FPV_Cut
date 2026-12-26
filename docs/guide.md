@@ -58,7 +58,7 @@ On Windows use `py -3` in place of `python3`. Use `--load` only with a trusted f
 
 ## 02 · Mark footage
 
-Use the numbered rail for Setup, Mark and Edit. In a project, **+ New**, **Load** and **Save** sit in the header. The dimensions to the left of the file selector describe the original flight, including rotation, even when playing a low-resolution copy. Hover over the dimensions for its codec. Audio tracks display AUDIO.
+Use the numbered rail for Setup, Mark, Crashes, Identify and Edit. In a project, **+ New**, **Load** and **Save** sit in the header. The dimensions to the left of the file selector describe the original flight, including rotation, even when playing a low-resolution copy. Hover over the dimensions for its codec. Audio tracks display AUDIO.
 
 Click a moment, music accent or crash time to pause on its timestamp in the main player. Use **Review / edit** for the separate moment editor. The status controls apply only to the selected video. The project totals and suggested music length cover all flights.
 
@@ -87,7 +87,7 @@ Copy new tracks to the source folder and click **Refresh music** to add them to 
 1. Select a flight and press **M** at the most important instant of the action. Mark as many moments as you like across your flights. Rate them from 1 to 5 stars.
 2. Click **Review / edit**. Change the star rating here or directly in the list. Closing the dialog discards pending changes. Pause on the first clean frame and click **Set In**, then at the end of the move click **Set Out**. You can also enter **Before** and **After** in seconds. Each defaults to 2 seconds. Set Before to 0 to start on the trick. Use **Set trick** to move the sync point within the window, or type a new trick time to shift the window. Check **Replay window** and click **Save moment**.
 3. Select your music file. Press **M** on the drops or accents and rate them. Switch a moment to **Free shot** to keep it between synced moments without assigning it a drop.
-4. Select **03 Edit** to see the matches, unassigned moments and shot counts by file. **Shuffle tied moments** varies the starting order within a rating and mode. The planner may settle on the same cut if it fits better.
+4. Select **05 Edit** to see the matches, unassigned moments and shot counts by file. **Shuffle tied moments** varies the starting order within a rating and mode. The planner may settle on the same cut if it fits better.
 5. Click **Preview edit** or **Export MP4**. The preview follows the export aspect ratio with a maximum long edge of 640 pixels. Both use the original footage. The MP4 uses H.264 at CRF 18 and 30 fps, with AAC music.
 
 On the timeline the white dot follows playback. Click the track to seek, or a pin to pause on its marker. Brighter pins have higher ratings. The faint band shows the preferred window. Lock the window for strict limits. Hover over the pin for times and the rating. In the review dialog, the track zooms to the action for precise seeking. Click **Show full flight** to zoom out. **Quick guide** in the header gives a short walkthrough.
@@ -98,15 +98,27 @@ Use **Create all playback copies** in **01 Setup**. The selected flight runs fir
 
 Video copies use H.264 at 15 fps within 320 × 180 pixels. Large MJPEG recordings use reduced-resolution decoding where supported. Return to **01 Setup** to switch between **Use original** and **Use playback copy** for the selected file. A playback error also offers a single-file fix in the player. Click a tick below the player to jump to a marker. The arrow buttons beside the filename switch files.
 
-## 03 · Edit & export
+## 03 · Crash review
+
+Press **C** or **Mark crash** beside Mark moment while playing a flight in 02 Mark. This creates a confirmed 3★ Crash with two seconds on each side. Nearby detections within one second in that flight stay out of the pending list. Use Review / edit to refine the marker.
+
+Choose **03 Crashes** to loop suspected impacts from every flight. Confirm creates a Crash marker. Ignore dismisses the suggestion. The next clip opens automatically. More clips may appear while scanning continues. The original per-flight controls in Mark still let you adjust timing, retry scans and restore ignored detections. Click Save to keep decisions.
+
+## 04 · Identify tricks
+
+Choose **04 Identify** to loop non-crash moments in file and time order. Click a preset to toggle it, or type a custom name and press Enter. Combine tags as needed. Use Next or Previous to move between clips. The count shows how many moments have at least one tag. Save your project before closing. Both review pages are optional.
+
+## 05 · Edit & export
+
+During MP4 export the bar tracks encoded frames across all shots. For batches it shows the current short and the total count. Speed and remaining time are estimates based on elapsed time. The bar holds at 99% while files are finalized. Reusing an existing batch can finish immediately.
 
 ### Output size
 
-The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **03 Edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
+The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **05 Edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
 
 ## Adaptive editing (default)
 
-Mark the tricks and rate the music. Under **03 Edit**, choose **Adaptive** in the Export panel to use the local motion scan. Any flights still waiting for their scan will be checked now. The first pass may take a while, especially on high-resolution recordings. FPV Cut keeps motion and signal analysis in the project’s `.fpv-cut/analysis/` folder across restarts. Keep this folder when moving projects. Missing, invalid or outdated entries are recalculated. Use **Mark footage → Crash review → Reanalyse flight** to force a new scan. It works with FFmpeg alone, without a new Python dependency. Playback copies are optional.
+Mark the tricks and rate the music. Under **05 Edit**, choose **Adaptive** in the Export panel to use the local motion scan. Any flights still waiting for their scan will be checked now. The first pass may take a while, especially on high-resolution recordings. FPV Cut keeps motion and signal analysis in the project’s `.fpv-cut/analysis/` folder across restarts. Keep this folder when moving projects. Missing, invalid or outdated entries are recalculated. Use **Mark footage → Crash review → Reanalyse flight** to force a new scan. It works with FFmpeg alone, without a new Python dependency. Playback copies are optional.
 
 - **Adaptive** treats Before and After as preferences. Open **Review / edit**, check **Lock In / Out** and save to keep a particular trick inside its window. A locked shot may be shortened. Automatic inserts also avoid the locked window and the three seconds on each side. Other parts of that flight can still be used. The original times in your marker file never move automatically.
 - **Analog static** is filtered automatically. On the 30 fps output timeline the scanner looks for near-neutral color and dense, irregular grain throughout the central image. It excludes likely signal loss plus 0.1 seconds on both sides. Amber stripes on the flight and review timelines show these ranges after the first scan. The duration shown under **Export** includes the safety margin across scanned flights. A marker in these ranges stays editable. The filter applies to auto cuts, synced shots, free shots and extensions, including locked moments. Locking a window prevents extension and does not override the filter.
@@ -119,7 +131,7 @@ Mark the tricks and rate the music. Under **03 Edit**, choose **Adaptive** in th
 
 ## Review auto cuts · 0.14.0
 
-Start with **Try auto cuts demo → 03 Edit → Review auto cuts**. The synthetic example has two inserted shots and two extended edges. On your own project, choose Adaptive and mark flight moments and music accents first.
+Start with **Try auto cuts demo → 05 Edit → Review auto cuts**. The synthetic example has two inserted shots and two extended edges. On your own project, choose Adaptive and mark flight moments and music accents first.
 
 - Review is optional. The percentage tracks the duration of added footage cleared in the current edit. Pending ranges and seconds show what remains to check. Excluded counts past rejections and manual exclusions, including those outside the current edit. **Auto cut** is a whole insert. **Extended in** and **Extended out** are only the extra frames before In and after Out. Both sides of a single shot can appear separately.
 - The queue follows the edit. The yellow bar marks the exact range affected. Grey areas show up to half a second of adjacent source footage on each side. Turn off context to see just the addition. Play through advances without approving anything. The player is muted. Use **Preview edit** to hear the music with the actual transitions.
@@ -142,7 +154,7 @@ Compare the proposed source times. **Cancel** keeps your limits. **Apply fix** u
 
 ## Build and export shorts
 
-Select **03 Edit**, then **Build shorts →** in the Export panel. A long edit can have gaps or remain unrendered. Shorts have their own planner, use all marked flights and always check movement and signal, even if the full edit is in Classic.
+Select **05 Edit**, then **Build shorts →** in the Export panel. A long edit can have gaps or remain unrendered. Shorts have their own planner, use all marked flights and always check movement and signal, even if the full edit is in Classic.
 
 1. Choose **1–5 shorts** and a **20–60 second target**. The initial setting is three shorts of 40 seconds each. The planner aims for ±3 seconds. A shorter track, sparse usable footage or locked limits can force a shorter result.
 2. Keep **Prefer different tricks** enabled to avoid repeating tags within each short. A new 4★ move can beat a repeated 5★ move. Multi-tag moments are compared on their shared tags. Untagged moments remain eligible.
@@ -156,9 +168,9 @@ The planner keeps the requested count when a feasible sequence exists. Check **R
 
 ## Try the included examples
 
-Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **03 Edit**, **Build shorts →**, then **Build shorts**. The default demo makes two different 20-second sequences from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
+Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **05 Edit**, **Build shorts →**, then **Build shorts**. The default demo makes two different 20-second sequences from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
 
-Click **Try sample project**, then **03 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports download through the browser until you use **Save** to create a named project.
+Click **Try sample project**, then **05 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports download through the browser until you use **Save** to create a named project.
 
 ## Local checks
 

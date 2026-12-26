@@ -110,10 +110,14 @@ class TransportTests(unittest.TestCase):
         plan = p.plan(data)
         self.assertFalse(plan['error'])
         self.assertTrue((p.cache/p.render(data,False)['file']).is_file())
+        self.assertEqual(p.progress['done'],plan['frames'])
+        self.assertEqual(p.progress['total'],plan['frames'])
         self.assertEqual(p.short_preview(dict(data,index=0))['copies'],1)
         with zipfile.ZipFile(p.cache/p.export_shorts(data)['file']) as bundle:
             self.assertEqual(len(bundle.namelist()),1)
             self.assertIsNone(bundle.testzip())
+        self.assertEqual(p.progress['done'],p.progress['total'])
+        self.assertGreater(p.progress['done'],0)
 
 
 if __name__ == '__main__':

@@ -118,7 +118,8 @@ function drawCrashes(){
   const pending=pendingHits(),done=scanned.size+scanErrors.size;
   const progress=(done<videos.length?'Scanning for crashes · ':'Crash scan complete · ')+done+' / '+videos.length+
     (scanErrors.size?' · '+scanErrors.size+' failed':'');
-  el('setupScan').textContent=progress+' · '+[...cacheStatus.values()].filter(v=>v==='Loaded from disk').length+' cached'+' · '+pending.length+' to review in Mark footage';
+  el('setupScan').textContent=progress+' · '+[...cacheStatus.values()].filter(v=>v==='Loaded from disk').length+' cached'+' · '+pending.length+' to review in 03 Crashes';
+  if(queueMode)drawQueuePage();
   const flight=current();
   const list=el('crashList');list.replaceChildren();
   el('crashPanel').hidden=flight?.kind!=='video';
@@ -277,7 +278,7 @@ el('previewShort').onclick=()=>work('Rendering short preview…',async()=>{
 el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>{
   shortVideo.pause();
   el('shortMessage').textContent='Exporting from original footage…';
-  const result=await post('shorts',{...state,batchId:batch.id})
+  const result=await exportJob('shorts',{...state,batchId:batch.id})
     .catch(err=>{el('shortMessage').textContent=err.message;throw err});
   const link=el('shortDownload');
   link.href=result.file;link.download=doc?doc.name+' - Shorts.zip':'fpv-shorts.zip';link.hidden=false;
@@ -331,3 +332,132 @@ function blockSelection(whole){
 }
 el('blockAdd').onclick=()=>blockSelection(false);
 el('blockFile').onclick=()=>blockSelection(true);
+
+// Both pages work directly on the same markers and decisions as Mark.
+let queueMode='',focusItem=null;
+const player=el('queuePlayer'), search=el('findTrick');
+function leaveQueue(){
+  player.pause();player.onloadedmetadata=player.ontimeupdate=null;
+  player.removeAttribute('src');player.load();
+  queueMode='';focusItem=null;el('batchReview').hidden=true
+}
+function openQueue(mode){
+  if(busy)return;
+  leaveQueue();leaveShorts();source.pause();el('result').pause();
+  queueMode=mode;
+  el('editor').hidden=el('setup').hidden=el('montage').hidden=true;
+  el('batchReview').hidden=false;
+  window.scrollTo(0,0);tell('');buttons();drawQueuePage()
+}
+el('goCrashes').onclick=()=>openQueue('goCrashes');
+el('goTags').onclick=()=>openQueue('goTags');
+function focusMoment(item){
+  focusItem=item;search.value='';
+  player.pause();player.onloadedmetadata=player.ontimeupdate=null;
+  if(!item)return;
+  const start=Math.max(0,item.t-(item.before??2)),end=item.t+(item.after??2);
+  player.onloadedmetadata=()=>{
+    player.currentTime=start;player.play().catch(()=>{})
+  };
+  player.ontimeupdate=()=>{
+    if(!player.paused&&player.currentTime>=end)player.currentTime=start
+  };
+  player.onended=()=>{if(queueMode&&focusItem===item){player.currentTime=start;player.play().catch(()=>{})}};
+  player.onerror=()=>{if(queueMode&&focusItem===item)tell('Playback failed. Create a playback copy in Setup.',true)};
+  player.src=(!originalMode.has(item.name)&&proxyFiles.get(item.name))||'media/'+media.findIndex(m=>m.name===item.name)
+}
+function tagMoment(name){
+  if(busy||!focusItem||queueMode!=='goTags')return;
+  const key=tagKey(name);
+  if(!key||key==='crash')return;
+  const label=tagNames().get(key)||name.trim().replace(/\s+/g,' ');
+  const tags=focusItem.tags||[];
+  focusItem.tags=tags.some(t=>tagKey(t)===key)?tags.filter(t=>tagKey(t)!==key):[...tags,label];
+  search.value='';changed();saveNewTags(focusItem.tags)
+}
+function showTricks(){
+  const grid=el('trickGrid'),q=tagKey(search.value);
+  grid.replaceChildren();
+  for(const [key,name] of tagNames()){
+    if(key==='crash'||!key.includes(q))continue;
+    const b=action(name,()=>tagMoment(name));
+    b.setAttribute('aria-pressed',String(!!focusItem?.tags?.some(t=>tagKey(t)===key)));
+    grid.append(b)
+  }
+}
+search.oninput=showTricks;
+el('customTrick').onclick=()=>tagMoment(search.value);
+search.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();tagMoment(search.value)}};
+function drawQueuePage(){
+  const crash=queueMode==='goCrashes';
+  const rows=crash?pendingHits():state.clips.filter(c=>!isCrash(c));
+  rows.sort((a,b)=>a.name.localeCompare(b.name)||a.t-b.t);
+  const total=crash?[...hits.values()].flat().length:rows.length;
+  const pending=crash?rows.length:rows.filter(c=>!c.tags?.length).length;
+  const scanning=scanned.size+scanErrors.size<videos.length;
+  el('queueTitle').textContent=crash?'03 / Crash review':'04 / Identify tricks';
+  const next=el('continueReview');
+  next.textContent=crash?'Identify tricks →':'Edit →';next.disabled=busy;
+  next.onclick=()=>el(crash?'goTags':'goEdit').click();
+  el('queueCount').textContent=crash?pending+' pending · '+total+' detected':(total-pending)+' / '+total+' tagged';
+  el('queueProgress').value=total?(total-pending)/total:0;
+  el('queueHelp').textContent=crash?
+    (scanning?'Scanning flights… ':pending?'Confirm an impact or ignore a false alarm. ':'No pending suggestions. ')+
+    (scanErrors.size?scanErrors.size+' failed scans. Retry in Mark. ':'')+'Manual crashes are already confirmed.':
+    (total?'Click one or more tags. Click again to remove. Save to keep your changes.':'Mark a moment in 02 Mark to start tagging.');
+  const list=el('queueList'),tools=el('queueTools');
+  list.replaceChildren();tools.replaceChildren();
+  if(!rows.includes(focusItem))focusMoment(rows.find(c=>!c.tags?.length)||rows[0]||null);
+  const c=focusItem;
+  player.hidden=!c;el('identifyTools').hidden=crash||!c;
+  el('queueSource').textContent=c?c.name:crash?'No clips waiting':'No moments yet';
+  el('queueTime').textContent=c?time(c.t):'';
+  if(!c){tools.append(action('Back to Mark',showEditor));return}
+  const select=row=>{focusMoment(row);drawQueuePage()};
+  const i=rows.indexOf(c);
+  for(const row of rows){
+    const detail=crash?row.confidence+' confidence':row.tags?.join(' · ')||'Untagged';
+    const b=action(time(row.t)+'   '+row.name,()=>select(row));
+    b.append(make('small','',detail));list.append(b);
+    if(row===c)b.setAttribute('aria-current','true')
+  }
+  const selected=list.querySelector('[aria-current]');
+  list.scrollTop=Math.max(0,selected.offsetTop-list.offsetTop-list.clientHeight/3);
+  if(crash){
+    const confirmHit=action('Confirm crash',()=>decideCrash(c,'confirmed'));
+    confirmHit.className='primary';
+    tools.append(confirmHit,action('Ignore',()=>decideCrash(c,'ignored')),make('small','',c.confidence+' confidence · stopped '+c.stopped+' s'))
+  }else{
+    tools.append(action('← Previous',()=>select(rows[(i+rows.length-1)%rows.length])),
+      action('Next →',()=>select(rows[(i+1)%rows.length])));
+    addChips(tools,c.tags);showTricks()
+  }
+}
+
+async function exportJob(endpoint,payload){
+  const job=crypto.randomUUID?.()||String(Date.now()),started=performance.now();
+  const panel=el('encoding'),bar=el('encodeBar'),label=el('encodeLabel'),stats=el('encodeStats');
+  let active=true,timer;
+  panel.hidden=false;bar.value=0;stats.textContent='';label.textContent='Preparing export…';
+  async function poll(){
+    try{
+      const data=await (await fetch('export-progress',{cache:'no-store'})).json();
+      if(!active||data.job!==job)return;
+      const seconds=(performance.now()-started)/1000, speed=data.done/30/seconds;
+      const percent=Math.min(99,Math.floor(100*data.done/data.total));
+      bar.value=percent;
+      label.textContent=(endpoint==='shorts'?'Short '+data.index+' / '+data.count:'MP4')+' · '+percent+'%'+(data.done>=data.total?' · Finalizing…':'');
+      stats.textContent='Elapsed '+time(seconds)+(speed?' · '+speed.toFixed(1)+'× · ETA '+time((data.total-data.done)/30/speed):' · Estimating…')
+    }catch{/* The export request reports any actual rendering error. */}
+    finally{if(active)timer=setTimeout(poll,250)}
+  }
+  try{
+    const task=post(endpoint,{...payload,job});
+    poll();
+    const result=await task;
+    active=false;bar.value=100;label.textContent='Export complete · 100%';
+    stats.textContent='Elapsed '+time((performance.now()-started)/1000);
+    await new Promise(resolve=>setTimeout(resolve,450));
+    return result
+  }finally{active=false;clearTimeout(timer);panel.hidden=true}
+}

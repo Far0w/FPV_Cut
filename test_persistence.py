@@ -31,7 +31,7 @@ class Persistence(unittest.TestCase):
         shutil.copytree(DEMO,self.folder)
         self.p = Project(self.folder,self.root)
         self.data = demo()
-        self.doc = self.p.document = Document.create(self.root,'Vol été',self.p,self.data,VERSION)
+        self.doc = self.p.document = Document.create(self.root,'Café flight',self.p,self.data,VERSION)
 
     def reopen(self):
         server = SimpleNamespace(cache=self.root,projects={})

@@ -360,9 +360,13 @@ footer strong{color:var(--accent)}
 <nav id="rail" aria-label="Workspace" hidden>
   <button id="goSetup" title="Project setup and playback copies"><b>01</b>Setup</button>
   <button id="editMark" title="Mark footage"><b>02</b>Mark</button>
-  <button id="goEdit" title="Edit, shorts and export"><b>03</b>Edit</button>
+  <button id="goCrashes" title="Review crashes across flights"><b>03</b>Crashes</button>
+  <button id="goTags" title="Identify tricks"><b>04</b>Identify</button>
+  <button id="goEdit" title="Edit, shorts and export"><b>05</b>Edit</button>
 </nav>
 <div id="surface">
+<section id="encoding" hidden role="status"><strong id="encodeLabel"></strong>
+<progress id="encodeBar" max="100" aria-label="Export progress"></progress><small id="encodeStats"></small></section>
 <p id="status" role="status"></p>
 <section id="setup" hidden>
   <div class="workspace">
@@ -413,7 +417,7 @@ footer strong{color:var(--accent)}
         <p id="signalKey" hidden><i aria-hidden="true"></i>Analog static · Excluded</p>
         <div class="bar transport">
           <div class="bar"><span id="clock" class="time">0:00.00</span><span id="length"></span></div>
-          <button id="mark" class="primary">Mark moment · M</button>
+          <button id="mark" class="primary">Mark moment · M</button> <button id="markCrash">Mark crash · C</button>
         </div>
         <button id="proxy" hidden>Create playback copy</button>
       </section>
@@ -465,6 +469,24 @@ footer strong{color:var(--accent)}
     </aside>
   </div>
 </main>
+<section id="batchReview" hidden>
+  <div class="bar"><h2 id="queueTitle"></h2><span class="spacer"></span><button id="continueReview" class="primary"></button></div>
+  <div class="workspace">
+    <section class="panel">
+      <div class="bar"><strong id="queueSource"></strong><small id="queueTime"></small></div>
+      <video id="queuePlayer" controls playsinline muted></video>
+      <div class="bar" id="queueTools"></div>
+      <div id="identifyTools" hidden>
+        <div class="bar"><input id="findTrick" maxlength="60" placeholder="Search or type a new trick" aria-label="Trick name"><button id="customTrick">Add tag</button></div>
+        <div id="trickGrid"></div>
+      </div>
+    </section>
+    <aside class="panel"><div class="bar"><h2>All flights</h2><small id="queueCount" aria-live="polite"></small></div>
+      <progress id="queueProgress" max="1"></progress>
+      <p id="queueHelp"></p><div id="queueList"></div>
+    </aside>
+  </div>
+</section>
 <section id="montage" hidden>
   <p id="reviewWarning" role="alert"></p>
   <div class="workspace">
@@ -602,7 +624,7 @@ footer strong{color:var(--accent)}
   <h3>Set up your project</h3>
   <p>Click <strong>New Project</strong> to pick the folder with your flights and music. Name your project and select where to create its folder. Choose playback copies for unsupported videos or skip ahead. Return to <strong>01 Setup</strong> for copies or to switch back to the original. <strong>Save</strong> writes your work and review decisions to a .fpv file. <strong>Load Project</strong> also imports older markers. Exported MP4s and shorts go into separate folders beside the .fpv file.</p>
   <h3>Mark footage</h3>
-  <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Open <strong>03 Edit</strong> to check export dimensions or switch between Adaptive and Classic.</p>
+  <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>03 Crashes</strong> and tag your moves in <strong>04 Identify</strong>. Both steps are optional. Open <strong>05 Edit</strong> to check export dimensions or switch between Adaptive and Classic.</p>
   <h3>HDZero recordings</h3>
   <p>Select the folder containing your <strong>.ts</strong> recordings. The first open prepares a temporary, seekable MP4 without re-encoding the video. If your browser cannot decode it, FPV Cut automatically creates a playback copy. Keep the original .ts files with your footage.</p>
   <h3>Track your review</h3>
@@ -668,6 +690,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
+<p><strong>0.14.1</strong> · Confirm a crash with C. Review all flights in 03 Crashes, tag moves in 04 Identify and track MP4 exports in 05 Edit. Transparent project icon.</p>
 <p><strong>0.14.0</strong> · Save .fpv projects, reuse motion analysis and review only new footage. Replace locally using unmarked flights. Manage exclusions in Mark footage.</p>
 <p><strong>0.13.0</strong> · Review auto cuts and extensions in Adaptive. Keep, exclude and rebuild, or undo. Try the auto cuts demo. Decisions last for this session only.</p>
 <p><strong>0.12.1</strong> · Open HDZero .ts recordings directly. Indexed seeking, automatic playback fallback and full-width layout on wide screens.</p>
@@ -825,6 +848,7 @@ function refreshSetup(){
 }
 el('projectName').oninput=refreshSetup;
 function showSetup(){
+  leaveQueue();
   window.scrollTo(0,0);
   leaveShorts();
   source.pause();el('result').pause();
@@ -1335,8 +1359,8 @@ function current(){return media[Number(files.value)]}
 function syncCount(){return state.clips.filter(c=>c.sync!==false).length}
 function updateRail(){
   el('rail').hidden=!workspace?.opened;
-  const active=!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit';
-  for(const id of ['goSetup','editMark','goEdit']){
+  const active=queueMode||(!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit');
+  for(const id of ['goSetup','editMark','goCrashes','goTags','goEdit']){
     const button=el(id);
     if(id===active)button.setAttribute('aria-current','step');
     else button.removeAttribute('aria-current');
@@ -1356,6 +1380,8 @@ function buttons(){
   el('shuffle').disabled=busy||!shuffleGroups().length;
   autoReview.update();shortButtons();el('preview').disabled=busy||!ready;el('render').disabled=busy||!ready;
   el('mark').disabled=busy||!current()||source.readyState<1;
+  el('markCrash').hidden=current()?.kind!=='video';
+  el('markCrash').disabled=el('mark').disabled;
   files.disabled=busy||!media.length;
   showCopyStatus();
 }
@@ -1808,12 +1834,23 @@ function mark(){
   panel.scrollTop=panel.scrollHeight
 }
 el('mark').onclick=mark;
+function markCrash(){
+  if(el('editor').hidden||el('markCrash').disabled||source.ended||current()?.kind!=='video')return;
+  const name=current().name,t=source.currentTime;
+  if(state.clips.some(c=>c.name===name&&isCrash(c)&&Math.abs(c.t-t)<1)){
+    tell('Crash already confirmed here.');return
+  }
+  state.clips.push({name,t,label:'Crash',tags:['Crash'],rating:3,before:2,after:2});
+  changed();tell('Crash confirmed · '+time(t))
+}
+el('markCrash').onclick=markCrash;
 el('guideOpen').onclick=()=>{
-  source.pause();el('result').pause();el('shortVideo').pause();el('guide').showModal()
+  el('queuePlayer').pause();source.pause();el('result').pause();el('shortVideo').pause();el('guide').showModal()
 };
 el('guideClose').onclick=()=>el('guide').close();
 document.addEventListener('keydown',e=>{
   if(dialog.open||el('guide').open||el('editor').hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key.toLowerCase()==='c'){e.preventDefault();markCrash()}
   if(e.key.toLowerCase()==='m'){e.preventDefault();mark()}
   if(e.code==='Space'&&!e.target.closest('button,select,input,video,summary')){
     e.preventDefault();
@@ -1832,7 +1869,7 @@ async function render(preview){
   if(!preview&&!autoReview.confirmExport())return;
   source.pause();el('result').pause();
   await work(preview?'Rendering preview…':'Exporting MP4…',async()=>{
-    const cut=await post(preview?'preview':'export',{...autoReview.payload(state.clips),reviewId:cutPlan.reviewId}), url=cut.file+'?v='+Date.now();
+    const cut=await (preview?post:exportJob)(preview?'preview':'export',{...autoReview.payload(state.clips),reviewId:cutPlan.reviewId}), url=cut.file+'?v='+Date.now();
     const body=el('intervals');body.replaceChildren();let cursor=cut.start;
     const range=(a,b)=>time(a/cut.fps)+' – '+time(b/cut.fps);
     for(const [name,offset,frames] of cut.segments){
@@ -1882,6 +1919,7 @@ function restore(data){
   if(index>=0)files.value=String(index)
 }
 function showEditor(){
+  leaveQueue();
   window.scrollTo(0,0);
   leaveShorts();
   el('result').pause();el('editor').hidden=false;el('montage').hidden=el('setup').hidden=true;
@@ -1893,6 +1931,7 @@ function showEditor(){
 el('enterEditor').onclick=el('editMark').onclick=showEditor;
 el('goEdit').onclick=el('longEdit').onclick=()=>{
   if(!el('montage').hidden||busy)return;
+  leaveQueue();
   leaveShorts();
   el('setup').hidden=el('editor').hidden=true;
   el('montage').hidden=false;
