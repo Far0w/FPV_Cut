@@ -9,7 +9,9 @@ import shutil
 import tempfile
 import zipfile
 
+from framing import check_setting
 from tags import clean_tags
+from vertical import LAYOUTS, check_compositions
 
 FORMAT = 'fpv-cut/1'
 LIMIT = 16_000_000
@@ -87,7 +89,13 @@ def validate(data, media):
                 or not 0 <= item['start'] < item['end'] <= 2**53
                 or not isinstance(item.get('reason',''),str)):
             raise ValueError('Invalid decision in review history.')
-    keys = ('cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','crashReviews','shortOptions')
+    formats = data.get('framing', {})
+    if not isinstance(formats, dict):
+        raise ValueError('Invalid picture formats.')
+    for setting in formats.values():
+        check_setting(setting)
+    check_compositions(data.get('compositions', {}))
+    keys = ('framing','compositions','cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','crashReviews','shortOptions')
     return {key:data[key] for key in keys if key in data}
 
 
@@ -98,6 +106,8 @@ def check_options(options):
         value = options.get(key,lo)
         if type(value) is not int or not lo <= value <= hi:
             raise ValueError(f'Short {key} must be a whole number from {lo} to {hi}.')
+    if options.get('layout','focus') not in LAYOUTS:
+        raise ValueError('Choose Focus, Triptych or the original frame.')
     if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse')):
         raise ValueError('Invalid short option.')
 

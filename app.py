@@ -1,5 +1,6 @@
 """FPV Cut · local marker editor and FFmpeg export. Python 3.9+."""
 import argparse
+import base64
 import hashlib
 import json
 import math
@@ -23,9 +24,11 @@ import analysis_cache
 from shorts import Shorts
 from tags import vocabulary, remember_tags
 from motion import scan
+import framing
+import vertical
 from adaptive import Adaptive
 from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges, rejected_rows, replace_local
-from project_files import (Document, FORMAT, LIMIT, project_media, read_document,
+from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
 VERSION = '0.14.1'
@@ -80,6 +83,8 @@ class Project:
         self.review_warning = ''
         self.scan_locks = {m['name']:threading.Lock() for m in self.media if m['kind']=='video'}
         self.short_batch = None
+        self.borders = {}
+        self.border_lock = threading.Lock()
         self.ffmpeg = shutil.which('ffmpeg')
         if not self.ffmpeg:
             try:
@@ -200,6 +205,72 @@ class Project:
         if rotation and round(float(rotation[1])) % 180 == 90:
             width, height = height, width
         return width, height, stream[1]
+
+    def video_shape(self, name):
+        """Display aspect, frame rate and color matrix from the file header."""
+        width, height, _ = self.video_info(name)
+        line = next(l for l in self.header(name).splitlines() if 'Stream #' in l and 'Video:' in l)
+        display = width/height
+        dar = re.search(r'DAR (\d+):(\d+)', line)
+        if dar and int(dar[1]) and int(dar[2]):
+            display = int(dar[1])/int(dar[2])
+            size = re.search(r'\b([1-9]\d*)x([1-9]\d*)\b', line)
+            if int(size[1]) != width:  # Rotated by 90 degrees
+                display = 1/display
+        rate = re.search(r'([\d.]+) fps', line) or re.search(r'([\d.]+) tbr', line)
+        if re.search('bt470bg|smpte170m|bt601', line):
+            matrix = 'bt601'
+        else:
+            matrix = 'bt709' if 'bt709' in line or min(width, height) >= 720 else 'bt601'
+        return display, float(rate[1]) if rate else FPS, matrix
+
+    def find_borders(self, name):
+        stamp = self.source_id(name)
+        with self.border_lock:
+            if name in self.borders and self.borders[name][0] == stamp:
+                return self.borders[name][1]
+            width, height, _ = self.video_info(name)
+            seconds = self.duration(name)
+            try:
+                source = self.indexed_source(name)
+            except ValueError:
+                source = self.paths[name]
+            profiles = []
+            for i in range(framing.SAMPLES):
+                # Key frames only: fast, and never a picture with missing references.
+                result = subprocess.run([self.ffmpeg, '-nostdin', '-v', 'error',
+                    '-ss', str((i+.5)*seconds/framing.SAMPLES), '-noaccurate_seek', '-skip_frame', 'nokey',
+                    '-i', str(source), '-filter_complex', '[0:v:0]'+framing.border_filter(width, height),
+                    '-an', '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                if len(result.stdout) == 32*max(width, height):
+                    profiles.append(result.stdout)
+            found = framing.find_borders(profiles, width, height)
+            self.borders[name] = stamp, found
+            return found
+
+    def picture(self, name, setting=None):
+        if name not in self.scan_locks:
+            raise ValueError('Choose a video from this folder.')
+        width, height, _ = self.video_info(name)
+        return framing.picture(width, height, self.video_shape(name)[0], self.find_borders(name), setting)
+
+    def picture_check(self, data):
+        """A still in the chosen format, so a stretched circle is easy to spot."""
+        name = data['name']
+        pic = self.picture(name, data.get('setting'))
+        offset = self.frame(name, data.get('t', 0), VIDEO)[0]
+        source, seek, start_at, _ = self.cut_input(name, offset)
+        height = 270
+        width = framing.even(height*pic['ratio'])
+        vf = 'setpts=PTS-STARTPTS,' if not start_at else ''
+        vf += (f'fps={FPS}:start_time=0:round=up,trim=start_frame={offset-seek*FPS},'
+               f'{framing.cover(pic, width, height, self.video_shape(name)[2])}')
+        still = subprocess.run([self.ffmpeg, '-nostdin', '-v', 'error', *map(str, start_at), '-i', str(source),
+            '-map', '0:v:0', '-an', '-vf', vf, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '4',
+            '-strict', 'unofficial', '-f', 'image2pipe', 'pipe:1'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        return dict(pic, image='data:image/jpeg;base64,'+base64.b64encode(still).decode() if still else '')
 
     def output_size(self):
         if not self.reference:
@@ -412,7 +483,8 @@ class Project:
         beats = [b if isinstance(b,dict) else {'t':b} for b in data['beats']]
         if not beats or not clips:
             raise ValueError('Mark flight moments and music accents first.')
-        options = data.get('shortOptions',{})
+        # The layout only changes the rendering, never the planned sequence.
+        options = {k:v for k,v in data.get('shortOptions',{}).items() if k!='layout'}
         names = sorted({c['name'] for c in clips})
         music = data['music']
         stamps = []
@@ -435,9 +507,51 @@ class Project:
         batch = Shorts(clips,points,beats,anchors,end,tracks,options,blocked).build()
         for plan in batch['plans']:
             verify_ranges(plan['segments'],blocked)
+            plan['key'] = vertical.plan_key(plan)
         batch['id'] = digest
         self.short_batch = batch
         return batch
+
+    def compose(self, data, plan):
+        """Resolve the layout, picture formats and outer shots of one short."""
+        check_options(data.get('shortOptions', {}))
+        vertical.check_compositions(data.get('compositions', {}))
+        choice = data.get('compositions', {}).get(plan['key'], {})
+        layout = choice.get('layout') or data.get('shortOptions', {}).get('layout', 'focus')
+        if layout == 'original':
+            width, height = self.output_size()
+            return dict(layout=layout, width=width, height=height, outer=[], pictures={})
+        names = {name for name,_,_ in plan['segments']}
+        outer = []
+        if layout == 'triptych':
+            clips = data['clips']
+            picks = choice.get('picks', {})
+            marked = {c['name'] for c in clips}
+            sources = sorted(marked | {p['name'] for p in picks.values() if p and p['name'] in self.scan_locks})
+            tracks = {name:self.scan_motion(name) for name in sorted(marked)}
+            blocked = exclusions(rejected_rows(data), self.paths)
+            # Outer shots stay quiet even in a short that includes crashes.
+            for clip in clips:
+                if any(t.casefold()=='crash' for t in clip.get('tags', [])):
+                    lo, hi = window(clip, self.frame(clip['name'], clip['t'], VIDEO))
+                    blocked.setdefault(clip['name'], []).append((lo, hi))
+            # Half speed is real slow motion from 50 fps up. Slower sources
+            # would stutter, so they play at normal speed.
+            rates = {name:.5 if self.video_shape(name)[1] >= 49 else 1 for name in sources}
+            lengths = {name:math.floor(self.duration(name)*FPS) for name in sources}
+            outer = vertical.outer_shots(plan, tracks, rates, blocked, lengths, picks)
+            verify_ranges(vertical.outer_ranges(outer), blocked)
+            names |= {s['name'] for s in outer if s['name']}
+        formats = data.get('framing', {})
+        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer,
+                    pictures={name:self.picture(name, formats.get(name)) for name in sorted(names)})
+
+    def compose_short(self, data):
+        batch = self.plan_shorts(data)
+        index = data['index']
+        if type(index) is not int or not 0 <= index < len(batch['plans']):
+            raise ValueError('Choose a short first.')
+        return self.compose(data, batch['plans'][index])
 
     def short_preview(self, data):
         batch = self.plan_shorts(data)
@@ -445,23 +559,26 @@ class Project:
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short to preview.')
         plan = batch['plans'][index]
-        names = {name for name,_,_ in plan['segments']}
+        composition = self.compose(data, plan)
+        names = {name for name,_,_ in plan['segments']} | {s['name'] for s in composition['outer'] if s['name']}
         copies = {}
         for i,m in enumerate(self.media):
             if m['name'] in names:
                 path = self.proxy_path(i)
                 if path.is_file():
                     copies[m['name']] = path
-        key = hashlib.sha256(json.dumps([batch['id'],index,sorted(copies)]).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([batch['id'],index,sorted(copies),composition]).encode()).hexdigest()
         dest = self.cache/f'short-preview-{key}.mp4'
         if not dest.exists():
-            self.render_plan(data, True, plan, dest, copies)
+            self.render_plan(data, True, plan, dest, copies, composition)
         return dict(file=dest.name,copies=len(copies),sources=len(names))
 
     def export_shorts(self, data):
         batch = self.plan_shorts(data)
         self.begin_export(data, batch['plans'])
-        archive = self.cache/('shorts-'+batch['id']+'.zip')
+        compositions = [self.compose(data, plan) for plan in batch['plans']]
+        key = hashlib.sha256(json.dumps([batch['id'],compositions]).encode()).hexdigest()
+        archive = self.cache/f'shorts-{key}.zip'
         if not archive.exists():
             with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
                 work = Path(scratch)
@@ -469,7 +586,7 @@ class Project:
                     for number,plan in enumerate(batch['plans'],1):
                         self.progress = dict(self.progress, index=number)
                         part = work/'short.mp4'
-                        self.render_plan(data, False, plan, part)
+                        self.render_plan(data, False, plan, part, composition=compositions[number-1])
                         prefix = self.document.name+'_' if self.document else 'fpv-short-'
                         entry = zipfile.ZipInfo(f'{prefix}{number:02d}.mp4')
                         with part.open('rb') as src, bundle.open(entry,'w',force_zip64=True) as dst:
@@ -505,10 +622,40 @@ class Project:
             # In this case only, decode linearly from the first frame.
             return self.paths[name], 0, [], False
 
-    def render_plan(self, data, preview, plan, out, copies=None):
+    def vertical_cut(self, plan, composition, i, cursor, size, copies):
+        """FFmpeg inputs and filter graph for one main shot and its outer bands."""
+        inputs = []
+
+        def chain(name, offset, frames, rate=1, elapsed=0):
+            # At half speed read 60 pictures per second, two per tick.
+            density = 1 if rate == 1 else 2
+            first = offset+int(elapsed*rate)
+            source, seek, start_at, playback = self.cut_input(name, first, copies)
+            inputs.extend([*start_at, '-i', source])
+            skip = (offset-seek*FPS)*density+elapsed
+            vf = '' if start_at else 'setpts=PTS-STARTPTS,'
+            vf += (f'fps={FPS*density}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+frames},'
+                   f'setpts=N/({FPS}*TB),fps={FPS}')
+            if playback:
+                vf += ',tpad=stop_mode=clone:stop_duration=1'
+            return vf, composition['pictures'][name], self.video_shape(name)[2]
+        name, offset, frames = plan['segments'][i]
+        main = chain(name, offset, frames)
+        outer = []
+        for band in ('top', 'bottom'):
+            shot = next((s for s in composition['outer'] if s['band'] == band and
+                         s['start'] <= cursor < s['start']+s['frames']), None)
+            outer.append(chain(shot['name'], shot['source'], frames, shot['rate'], cursor-shot['start'])
+                         if shot and shot['name'] else None)
+        return [*inputs, '-filter_complex', vertical.graph(composition['layout'], *size, main, outer),
+                '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
+                '-color_trc', 'bt709', '-color_range', 'tv']
+
+    def render_plan(self, data, preview, plan, out, copies=None, composition=None):
         segments, start = plan['segments'], plan['start']
         stop = start + plan['frames']
-        w, h = self.output_size()
+        tall = composition and composition['layout'] != 'original'
+        w, h = (composition['width'], composition['height']) if tall else self.output_size()
         if preview:
             factor = min(1, 640/max(w,h))
             w, h = (max(2, 2*round(n*factor/2)) for n in (w,h))
@@ -517,25 +664,30 @@ class Project:
         with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
             work = Path(scratch)
             files = []
+            cursor = 0
             for i, (name, offset, frames) in enumerate(segments):
                 base = self.progress.get('done', 0)
                 def report(count):
                     self.progress = dict(self.progress, done=base + min(count, frames))
                 part = f'plan_{i}.mp4'
-                # Fit each source, including portrait footage, without stretching it.
-                scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
-                         f"'max({unit},{unit}*round(min({h},{w}/dar)/{unit}))'")
-                source, seek, start_at, playback = self.cut_input(name, offset, copies)
-                skip = offset - seek * FPS
-                vf = (f'fps={FPS}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+frames},'
-                      f'setpts=PTS-STARTPTS,{scale},format={pixel_format},setsar=1,'
-                      f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2')
-                if not start_at:
-                    vf = 'setpts=PTS-STARTPTS,'+vf
-                if plan['mode']=='classic' or playback:
-                    vf += ',tpad=stop_mode=clone:stop_duration=1'
-                self.run([*start_at, '-i', source, '-map', '0:v:0', '-an',
-                          '-vf', vf, '-frames:v', frames, '-c:v', 'libx264', '-preset',
+                if tall:
+                    cut = self.vertical_cut(plan, composition, i, cursor, (w,h), copies)
+                else:
+                    # Fit each source, including portrait footage, without stretching it.
+                    scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
+                             f"'max({unit},{unit}*round(min({h},{w}/dar)/{unit}))'")
+                    source, seek, start_at, playback = self.cut_input(name, offset, copies)
+                    skip = offset - seek * FPS
+                    vf = (f'fps={FPS}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+frames},'
+                          f'setpts=PTS-STARTPTS,{scale},format={pixel_format},setsar=1,'
+                          f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2')
+                    if not start_at:
+                        vf = 'setpts=PTS-STARTPTS,'+vf
+                    if plan['mode']=='classic' or playback:
+                        vf += ',tpad=stop_mode=clone:stop_duration=1'
+                    cut = [*start_at, '-i', source, '-map', '0:v:0', '-vf', vf]
+                cursor += frames
+                self.run([*cut, '-an', '-frames:v', frames, '-c:v', 'libx264', '-preset',
                           'ultrafast' if preview else 'veryfast', '-crf', 25 if preview else 18,
                           '-pix_fmt', pixel_format, work/part],
                          expected=frames if plan['mode']=='adaptive' else None,
@@ -620,7 +772,7 @@ class Handler(BaseHTTPRequestHandler):
             if ep in ('telemetry.css', 'signal.webp'):
                 kind = 'image/webp' if ep == 'signal.webp' else 'text/css; charset=utf-8'
                 return self.blob(Path(__file__).with_name(ep).read_bytes(), kind)
-            if ep in ('features.js', 'review.js'):
+            if ep in ('features.js', 'review.js', 'layouts.js'):
                 return self.blob(Path(__file__).with_name(ep).read_bytes(), 'text/javascript; charset=utf-8')
             if ep == 'export-progress' and project:
                 return self.json(project.progress)
@@ -694,6 +846,8 @@ class Handler(BaseHTTPRequestHandler):
                                   'crashes':[dict(hit,id=f"{fingerprint}-{hit['t']}") for hit in track.crashes],
                                   'blackouts':[(a/FPS,b/FPS) for a,b in track.static],
                                   'moving':[(a/FPS,b/FPS) for a,b in track.spans]})
+            if ep == 'framing' and project:
+                return self.json(project.picture_check(data))
             with self.server.lock:
                 if ep == 'review-demo':
                     root = Path(__file__).resolve().parent/'shorts-demo'
@@ -760,6 +914,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json({'tags':vocabulary()})
                 if ep == 'plan-shorts':
                     return self.json(project.plan_shorts(data))
+                if ep == 'compose-short':
+                    return self.json(project.compose_short(data))
                 if ep == 'preview-short':
                     return self.json(project.short_preview(data))
                 if ep == 'assignment':
