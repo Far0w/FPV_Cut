@@ -1,0 +1,169 @@
+# FPV Cut · Pilot’s guide
+
+[← Back to FPV Cut](../README.md)
+
+## Launch
+
+Extract the entire ZIP. Install Python 3.9 or newer and FFmpeg. If FFmpeg is already on your PATH, you need no extra Python packages.
+
+| System | Install FFmpeg if needed | Start FPV Cut |
+| --- | --- | --- |
+| Windows | `py -3 -m pip install imageio-ffmpeg` | Double-click **Start-Windows.bat** |
+| macOS | `python3 -m pip install imageio-ffmpeg` | Double-click **Start-Mac.command** |
+| Linux | Install FFmpeg with your package manager | Run `python3 app.py` |
+
+Keep the terminal open while editing. Use the local URL printed there if the browser does not open. Folder and project pickers use Tkinter, which is included with the standard Windows Python installer.
+
+## HDZero DVR footage (.ts)
+
+Open the folder containing your MPEG transport streams. Both `.ts` and `.TS` are recognized, including inside subfolders and alongside MOV footage. Leave the originals in place. Mark, review, scan for motion and crashes, and export the same way as for MOV.
+
+- On first playback or export, FFmpeg indexes the original video in a temporary MP4 so you can jump to a marker even between distant keyframes. This step copies the encoded video without recompression. It can take a moment for a long recording. The temporary folder needs space for roughly the size of each opened recording. Closing the local server normally clears these indexed files.
+- If the browser cannot decode the indexed video, FPV Cut automatically requests a small H.264 playback copy. You can also prepare these in **01 Setup**. Playback copies are silent. Your full edit and shorts use the original-quality footage and your chosen music.
+- The project file keeps the actual DVR filenames. A missing, damaged or unreadable stream may need to be recovered from your card. Plain TypeScript source files are ignored.
+
+## 01 · Project setup
+
+1. Choose **New Project** and select the source folder containing your flights and music. Subfolders are included. You can add music later.
+2. Enter a project name. Use **Choose folder…** to select a parent location. **Create project** makes a new folder named after your project. Choose a different name if that folder already exists.
+3. Choose **Create all playback copies** for video formats the browser struggles to play, or **Skip · Mark footage** to work with originals. Click **01 Setup** to revisit this choice.
+
+For a project named *Night Flight*, the new folder will contain the following files as you work.
+
+| Path inside Night Flight | Purpose |
+| --- | --- |
+| `Night Flight.fpv` | Saved project, including the path to your originals |
+| `Exports/Night Flight.mp4` | Full render |
+| `Shorts/Night Flight_01.mp4` | First social short |
+| `.fpv-cut/` | Playback copies and reusable analysis data |
+
+**Save** updates the project file. An amber dot by the name means you have unsaved changes. Save before closing the server. Preview and export use the current edit but do not save changes to the project file. Repeated exports get numbered names such as `Night Flight (2).mp4`. Originals stay where they are. Preserve their names and subfolders. The .fpv file contains a local source path, so check it before sharing.
+
+**Load Project** opens a .fpv project or an earlier .json project. Confirm the saved source folder or choose No to locate it elsewhere. Save again to remember a new location. Keep the .fpv file inside its project folder. On the first save of a named JSON project, FPV Cut creates a sibling .fpv file and leaves the original intact. If that .fpv already exists, open it directly. If you load an older markers JSON, pick its source folder and create a named project. The old file stays intact. A legacy duration is split evenly around the marker. Older moments without a duration get 2 seconds on each side.
+
+The .fpv file stores readable JSON. It references the media and saves your markers, Auto cut and extension decisions, exclusions and review settings. Session-only decisions from 0.13 cannot be recovered from an older JSON file. When a reviewed recording is missing or its size or modification time changes, check the warning and review it again.
+
+**Windows icon and double-click** — Put the extracted application folder in its permanent location. Run **Register-FPV-Windows.bat** once for your Windows account. This associates .fpv projects with FPV Cut and its yellow logo. Run it again after moving the application. If Windows has another default app, change the .fpv association in Windows Settings. Opening projects via **Load Project** works without registration.
+
+### Command line
+
+If the native picker is unavailable, supply paths in the terminal. Use an existing parent directory and a new project name. For example, from the extracted application folder:
+
+```sh
+python3 app.py example --work-dir . --name "Test flight"
+python3 app.py --load "Test flight/Test flight.fpv"
+```
+
+On Windows use `py -3` in place of `python3`. Use `--load` only with a trusted file. Add the source directory as the first argument to override a saved path. To import older markers from the command line, specify the source folder, `--load` with the legacy file, `--work-dir` and `--name` together.
+
+## 02 · Mark footage
+
+Use the numbered rail for Setup, Mark and Edit. In a project, **+ New**, **Load** and **Save** sit in the header. The dimensions to the left of the file selector describe the original flight, including rotation, even when playing a low-resolution copy. Hover over the dimensions for its codec. Audio tracks display AUDIO.
+
+Click a moment, music accent or crash time to pause on its timestamp in the main player. Use **Review / edit** for the separate moment editor. The status controls apply only to the selected video. The project totals and suggested music length cover all flights.
+
+### Trick tags and crash review
+
+- Click **+ Tag** or **Review / edit** on a moment. Search names such as Split S, Trippy Spin or Inverted Orbit, click **All tricks** to browse the list or enter a custom name and press Enter. Add several tags if needed. Click a chip to remove it. Choose **Save moment** to apply your changes.
+- Tags are optional. Older projects work without them. Custom names are stored locally in `~/.fpv-cut/tricks.json` for use across projects. Tags on the moments themselves are saved in the project file.
+- When you open a footage folder or project, a background scan starts on the original videos, one flight at a time. Mark footage while it runs, with or without playback copies. Open **Crash review** under the player for the selected video. Click a dashed orange pin to jump to the suspected impact. Select **Review** in the list to inspect it in a separate player.
+- **Review** plays the area around the likely impact. Adjust timing, rating and limits if needed, then choose **Confirm crash**. The quick **Confirm** action creates a 3★ Crash moment with two seconds on each side. **Ignore** dismisses the proposal. **Restore ignored for this flight** brings back only the selected video’s dismissed suggestions. Use **Save** to keep your decisions.
+- The detector looks for recent sustained motion, an abrupt change and at least two seconds of stillness. It considers short bursts of signal loss, and filters isolated flashes. High and Medium are heuristic indications. Landings can trigger suggestions. Continued tumbling, camera vibration or signal loss can hide an impact. Review the footage and tag missed crashes manually.
+- Pending suggestions do not change either edit. **Exclude confirmed crashes** in Edit blocks Crash windows from the long edit. It starts on for new projects. Older projects retain their previous behavior. Shorts have a separate **Include crashes** option.
+- Open **Excluded footage** under the player. Use **Set In**, **Set Out**, choose a reason such as OSD or Handling, then **Exclude range**. You can also **Exclude flight** or restore any excluded range. These exclusions apply to Adaptive and shorts. Classic reports a conflict if a cut crosses one. Click **Save** to keep changes.
+
+### Flight review
+
+Set each flight to **To do** (red), **In progress** (yellow) or **Done** (green). The selector displays a colored dot beside each video. **Flight review** counts Done videos divided by all videos. You can finish a review without marking any moments. At 100% a check appears with a short animation when motion is enabled. Review is optional and never affects shot selection. **Save** keeps your statuses, last selected file, markers, star ratings, locks, edit mode and music accents.
+
+### Pick a song
+
+**Suggested music** updates while you mark footage, even before you choose a song. The range is an estimate for a useful section of music, from 75% to 100% of the unique marked footage. With a minute of marked action, try a section of 45–60 seconds. The shorter end leaves room to tighten cuts. Flight boundaries limit the windows. Overlapping windows count once per file and free shots count too. After the motion scan, Adaptive excludes detected stops and static. Your final duration depends on accent placement, unused shots and extra cuts. A longer song can also work.
+
+Copy new tracks to the source folder and click **Refresh music** to add them to the selector. Existing accents stay in place until you confirm a track change.
+
+### Mark and review
+
+1. Select a flight and press **M** at the most important instant of the action. Mark as many moments as you like across your flights. Rate them from 1 to 5 stars.
+2. Click **Review / edit**. Change the star rating here or directly in the list. Closing the dialog discards pending changes. Pause on the first clean frame and click **Set In**, then at the end of the move click **Set Out**. You can also enter **Before** and **After** in seconds. Each defaults to 2 seconds. Set Before to 0 to start on the trick. Use **Set trick** to move the sync point within the window, or type a new trick time to shift the window. Check **Replay window** and click **Save moment**.
+3. Select your music file. Press **M** on the drops or accents and rate them. Switch a moment to **Free shot** to keep it between synced moments without assigning it a drop.
+4. Select **03 Edit** to see the matches, unassigned moments and shot counts by file. **Shuffle tied moments** varies the starting order within a rating and mode. The planner may settle on the same cut if it fits better.
+5. Click **Preview edit** or **Export MP4**. The preview follows the export aspect ratio with a maximum long edge of 640 pixels. Both use the original footage. The MP4 uses H.264 at CRF 18 and 30 fps, with AAC music.
+
+On the timeline the white dot follows playback. Click the track to seek, or a pin to pause on its marker. Brighter pins have higher ratings. The faint band shows the preferred window. Lock the window for strict limits. Hover over the pin for times and the rating. In the review dialog, the track zooms to the action for precise seeking. Click **Show full flight** to zoom out. **Quick guide** in the header gives a short walkthrough.
+
+## Prepare playback copies
+
+Use **Create all playback copies** in **01 Setup**. The selected flight runs first, followed by the other videos. The progress bar shows how many files have been processed. You can start marking footage while copies are being made. A failed file is listed under **Files to retry** and the rest of the batch continues. **Stop after this file** pauses the queue. Start it again to process missing copies. Named projects reuse copies when you reopen them. You can remove the .fpv-cut cache contents with the server closed to reclaim disk space. Leave the folder itself in place so generated outputs stay out of the media list.
+
+Video copies use H.264 at 15 fps within 320 × 180 pixels. Large MJPEG recordings use reduced-resolution decoding where supported. Return to **01 Setup** to switch between **Use original** and **Use playback copy** for the selected file. A playback error also offers a single-file fix in the player. Click a tick below the player to jump to a marker. The arrow buttons beside the filename switch files.
+
+## 03 · Edit & export
+
+### Output size
+
+The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **03 Edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
+
+## Adaptive editing (default)
+
+Mark the tricks and rate the music. Under **03 Edit**, choose **Adaptive** in the Export panel to use the local motion scan. Any flights still waiting for their scan will be checked now. The first pass may take a while, especially on high-resolution recordings. FPV Cut keeps motion and signal analysis in the project’s `.fpv-cut/analysis/` folder across restarts. Keep this folder when moving projects. Missing, invalid or outdated entries are recalculated. Use **Mark footage → Crash review → Reanalyse flight** to force a new scan. It works with FFmpeg alone, without a new Python dependency. Playback copies are optional.
+
+- **Adaptive** treats Before and After as preferences. Open **Review / edit**, check **Lock In / Out** and save to keep a particular trick inside its window. A locked shot may be shortened. Automatic inserts also avoid the locked window and the three seconds on each side. Other parts of that flight can still be used. The original times in your marker file never move automatically.
+- **Analog static** is filtered automatically. On the 30 fps output timeline the scanner looks for near-neutral color and dense, irregular grain throughout the central image. It excludes likely signal loss plus 0.1 seconds on both sides. Amber stripes on the flight and review timelines show these ranges after the first scan. The duration shown under **Export** includes the safety margin across scanned flights. A marker in these ranges stays editable. The filter applies to auto cuts, synced shots, free shots and extensions, including locked moments. Locking a window prevents extension and does not override the filter.
+- A clean monochrome scene can still be selected. Snow mixed with a visible scene or heavily tinted interference may escape detection. A very dense monochrome texture may occasionally be rejected. Check **Play cut** to review selections. The originals remain untouched. **Classic** ignores signal and movement filtering in the long edit. Background crash suggestions remain available.
+- For motion, the planner samples the center of the original picture ten times per second. It filters runs of very little image change lasting roughly 0.8 seconds and uses a tighter 0.5-second threshold when picking inserts and trimming energetic shots. It ignores uniform brightness changes and most border overlays. Very slow flight may look static, and vibration, analog interference or moving objects can look like motion. A crash in motion can still appear. Check **Play cut** for the selected range.
+- Musical energy comes from your star ratings. Between two 1–2★ accents the planner prefers a longer moving shot. Between two 4–5★ accents it aims for extra cuts on gaps of at least 4.5 seconds, often using inserts around 1.8 seconds. Mixed ratings use an intermediate pace. Space, locks and the available motion take priority.
+- The search tests several partial sequences at once, tries alternate clips and accents, and can fit free shots into other slots when necessary. Moving footage can fill gaps outside marked windows, even on flights without any markers. Turn off **Use unmarked flights for auto cuts** to limit the search to flights with at least one marker. The planner avoids reusing frames and keeps every matched trick on its assigned accent. If footage runs out, it can use fewer matches and a shorter music range. **Shot sequence** and **Export** show these decisions. The search is bounded and does not guarantee a global optimum.
+- Blue **Auto cut** rows are extra shots. **Extended** identifies a shot going beyond the preferred window. Use **Play cut** to inspect the actual source range and **Review / edit** to change a marker. Shots skipped for low motion remain editable. If no moving synced moment remains, mark a moving passage or choose **Classic**.
+- **Save** remembers the editing mode and locks. Projects without a mode open in Adaptive. Select **Classic** to reproduce the previous workflow.
+
+## Review auto cuts · 0.14.0
+
+Start with **Try auto cuts demo → 03 Edit → Review auto cuts**. The synthetic example has two inserted shots and two extended edges. On your own project, choose Adaptive and mark flight moments and music accents first.
+
+- Review is optional. The percentage tracks the duration of added footage cleared in the current edit. Pending ranges and seconds show what remains to check. Excluded counts past rejections and manual exclusions, including those outside the current edit. **Auto cut** is a whole insert. **Extended in** and **Extended out** are only the extra frames before In and after Out. Both sides of a single shot can appear separately.
+- The queue follows the edit. The yellow bar marks the exact range affected. Grey areas show up to half a second of adjacent source footage on each side. Turn off context to see just the addition. Play through advances without approving anything. The player is muted. Use **Preview edit** to hear the music with the actual transitions.
+- **K** approves the highlighted source frames. **Pending only** shows just the parts you have yet to check. A shorter cut inside an approved passage stays approved. **Edge tolerance** ignores small changes on overlapping ranges (0.2 s by default). Choose **Off** to review every added frame. Separate passages always need their own approval. Clear **Pending only** to revisit kept shots. Approval does not lock a shot in the edit.
+- **X** excludes the highlighted range. The editor first looks for a replacement of equal length, favoring unused flights and keeping other shots in place. If that fails, it rebuilds the edit. Replacements respect your locks, exclusions and the original music accents of retained tricks. If a shorter edit is necessary, check the missing moments and use **Undo last** to go back. Changing markers or shuffling ties can reassign accents.
+- **Z** undoes the last review decision. **Space** plays or pauses, **← / →** navigate and **Esc** closes. You can export with pending shots after confirming the warning. Preview and export share the reviewed plan and use originals.
+- Close the window and click **Save** to retain decisions in the .fpv project. Rejected ranges stay excluded from Adaptive and shorts. Check **Mark footage → Excluded footage** to restore a range.
+
+## Classic editing
+
+Higher ratings take priority when choosing moments and accents. Among equally ranked alternatives the planner tries different pairings, including replacement candidates. It favors short actions before close accents, longer actions before wider gaps, and fresh ranges of source footage. Each synced marker stays on its assigned accent. Free shots use some of the space between accents. Move a free shot with its arrows under **Shot sequence** to fill a specific gap, even if the footage comes from a different file. Before and After are hard limits for all shots, including free shots. For a trick at 12 seconds with 0.5 seconds before and 3 after, the planner can only use footage from 11.50 to 15.00 seconds. A cut can be shorter. The planned source range is shown next to each shot. Timing is resolved to the 30 fps output grid. The trick frame itself is always included, even with zero After. If there is a gap, extend a safe edge, add a free shot between the two moments or adjust an accent.
+
+The planner compares a limited number of alternatives to keep marking responsive. **Repeated footage** measures the portion of the proposed edit that shows source frames already used elsewhere in that edit. Showing the same second three times counts two repeated seconds. Zero reuse is green, less than 20% is amber, and 20% or more is red. Different files count as different sources, even if they contain identical images. Add moments from other parts of a flight or from other flights to give the planner more choices. If the footage cannot span the selected accents, the editor explains the spacing problem.
+
+## Fix a gap in Classic
+
+The two red rows in **Shot sequence** surround the first gap. Click **Show moments** to locate them. **Auto-fix** offers available extensions within the total tolerance for this gap (0.5 seconds by default). For example, 11 missing frames at 30 fps need roughly 0.37 seconds. You can extend After, extend Before, or split the time if the footage allows. The first suggestion favors After, to avoid bringing back footage before the next trick.
+
+Compare the proposed source times. **Cancel** keeps your limits. **Apply fix** updates the selected edges, leaves the markers in place and recalculates the sequence. Check for additional gaps and review the extra footage. **Undo last fix** restores the last change until the next edit. If no proposal fits, increase tolerance only if the footage is clean, or add a free shot. **Save** includes accepted changes.
+
+## Build and export shorts
+
+Select **03 Edit**, then **Build shorts →** in the Export panel. A long edit can have gaps or remain unrendered. Shorts have their own planner, use all marked flights and always check movement and signal, even if the full edit is in Classic.
+
+1. Choose **1–5 shorts** and a **20–60 second target**. The initial setting is three shorts of 40 seconds each. The planner aims for ±3 seconds. A shorter track, sparse usable footage or locked limits can force a shorter result.
+2. Keep **Prefer different tricks** enabled to avoid repeating tags within each short. A new 4★ move can beat a repeated 5★ move. Multi-tag moments are compared on their shared tags. Untagged moments remain eligible.
+3. **Use fresh moments first** gives unused moments priority across the batch. The planner prefers 4–5★ footage in that pool, then 3★ support. Moments rated 1–2★ stay out. When fresh choices run out it can reuse moments. Turn off this preference to prioritize the strongest moments even if they appeared earlier.
+4. **Include crashes** starts off. Every Crash window is blocked, including for automatic inserts and extended shots. Overlapping markers inside that window can also be excluded. Checking the box lets eligible crash markers compete by the same ratings and tags as other shots. They have no fixed position. For a confirmed impact right at a stop, the planner can keep a brief tail. Signal loss stays excluded.
+5. Press **Build shorts**. Use the list to inspect each sequence, source ranges, tags, ratings, shared moments and music times. Times refer to the original music track. The strongest 4–5★ sections can be used repeatedly. At least one eligible synced moment and one accent are needed. Free shots do not consume accents. When there are too few suitable accents, extra marked moments can appear between them. The sequence identifies these separately from automatic inserts.
+6. **Preview short** renders the selected sequence with any available playback copies and uses the originals for missing copies. It includes the soundtrack. Use **01 Setup** to prepare copies. Rebuilding after changing settings or editing a moment invalidates the previous selection.
+7. **Export** writes the complete batch from the original media to the project's **Shorts** folder. You can also download the ZIP. Each short uses the first alphabetical video's framing and resolution, with 30 fps H.264 and AAC audio.
+
+The planner keeps the requested count when a feasible sequence exists. Check **Review** flags for weaker ratings, repeated footage, missing strong accents and duration compromises. With very little material, some sequences can be similar or identical. If there is no usable moment, FPV Cut explains what to change. You can save the project to keep your settings. The previews and plans are temporary.
+
+## Try the included examples
+
+Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **03 Edit**, **Build shorts →**, then **Build shorts**. The default demo makes two different 20-second sequences from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
+
+Click **Try sample project**, then **03 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports download through the browser until you use **Save** to create a named project.
+
+## Local checks
+
+Run `python -m unittest -v` in the extracted folder to exercise the planner, detection, project compatibility, playback copies and real FFmpeg exports. Tests use temporary folders.
+
+## Releases
+
+Open **Changelog** at the bottom of the editor. For each new iteration, update `VERSION` in `app.py` and add an entry to the changelog.
