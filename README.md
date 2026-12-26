@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.15.0
+# FPV Cut ⚡ v0.16.0
 
 **Land the trick. Hit the drop.**
 
@@ -18,12 +18,12 @@ Turn a card full of FPV footage into a music-synced edit or a batch of vertical 
 
 ## Made for the vertical feed
 
-Build one to five shorts of 20 to 60 seconds from the same session. Each gets its own shots, synced to your music, and exports as an MP4 at 1080 × 1920 and 30 fps.
+Build one to five shorts of 5 to 60 seconds from the same session. **Impact** opens right on a trick, **Build-up** keeps the best one for last. Each gets its own shots, synced to your music, and exports as an MP4 at 1080 × 1920 and 30 fps.
 
 | Layout | What you get |
 | --- | --- |
 | **Focus** (default) | The trick fills the middle half. The same picture, dark and blurred, extends above and below. |
-| **Triptych** | The trick plays between two calm shots, in slow motion when the source allows it. |
+| **Focus + Triptych accent** | Focus, except for one action underlined by two calm shots above and below. Trick and music stay in place. |
 | **First video’s frame** | The shape and resolution of your first video, instead of 1080 × 1920. |
 
 - **One short, several versions.** Tick more than one layout and each becomes its own file.

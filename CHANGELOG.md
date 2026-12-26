@@ -1,5 +1,19 @@
 # FPV Cut release history
 
+## 0.16.0
+
+- Build shorts from 5 seconds. The target used to start at 20.
+- Choose how a short is built. Impact opens on a trick within a second of the first frame, right on a music accent. Build-up goes from the simplest trick to the best. Free follows the music as before. Impact is the default.
+- Tag a moment Hook to make it open a short, or pick the opening and the structure of one short by hand.
+- Triptych is now an accent. The short stays in Focus and shows Triptych for about two seconds on one action. Choose the action and the length. The trick, the cuts and the music do not move.
+- Review the automatic cuts of a short. Replace one in that short only, or exclude the passage everywhere.
+- Keep finished edits. A project that has not changed finds its long edit and its shorts again without matching the tricks a second time. They are saved in the .fpv file too.
+- Follow a progress bar while flights are read, checked and matched with the music.
+- Open flights whose recording was cut short much faster. The empty end of the file is no longer copied. One such 397 MB flight took a minute at every launch and now takes two seconds.
+- Outer videos prefer footage in flight over a drone waiting on the ground.
+- Line up App overlay with the View buttons, above the preview.
+- Existing projects open with Impact, so their shorts change. Choose Free to get the former order. 0.15 opens 0.16 projects but drops the new settings when it saves. It refuses targets under 20 seconds.
+
 ## 0.15.0
 
 - Export shorts at 1080 × 1920. Focus is the default: the trick on the middle half, the same picture dark and blurred above and below. First video’s frame keeps the previous format. Music is always included.

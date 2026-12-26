@@ -38,7 +38,7 @@ Check zero additions, both edges, overlapping masks, undo, short replacements, m
 - [x] Set the camera format per video, trim black borders and mix formats in one short.
 - [x] Triptych uses three 640 px bands. Keep the central trick at normal speed. Choose quiet straight lines above and below, dim and desaturate them, avoid sudden lighting changes and distracting OSD. Use half speed for 60 fps or faster input at 30 fps output. Otherwise use normal playback or blur.
 - [x] Focus uses 480 / 960 / 480 px over a blurred background. Default layout after the pilot trial.
-- Full screen moved to 0.17 as a very short passage. The trial lost quality and peripheral vision.
+- Full screen moved to 0.18 as a very short passage. The trial lost quality and peripheral vision.
 - [x] Save framing. Simulate TikTok, Reels and Shorts interface overlays only in preview. Apply exclusions to every band.
 - [ ] Check six phone exports across MOV and TS, mixed sizes, rotation and both aspect ratios. Keep sync within one frame.
 
@@ -52,8 +52,11 @@ For fill cropping, divide band aspect ratio by source aspect ratio and cap at 10
 
 ## 0.16 · Hook and pacing / P0
 
-- [ ] Extend duration from 20–60 to 5–60 seconds in UI, project validation and planning. Allow a single move in very short clips. Check sparse accents and short tracks.
-- [ ] Separate hook strength from technical rating. Offer manual, automatic and off. Test a tight gap, proximity, mid-trick opening, failed attempt, reveal, mystery or question.
+- [x] Extend duration from 20–60 to 5–60 seconds in UI, project validation and planning. Allow a single move in very short clips. Check sparse accents and short tracks.
+- [x] Impact, Build-up and Free structures. Choose the opening with a Hook tag or by hand.
+- [x] Triptych as a short accent on one action. Trick, cuts and music stay in place.
+- [x] Review auto cuts in shorts. Keep finished edits in the project and show planning progress.
+- [ ] Test hook types on published shorts: a tight gap, proximity, mid-trick opening, failed attempt, reveal, mystery or question.
 - [ ] Match tags, locks and beats to compatible structures. Require explicit permission for crashes. Manual exclusions always win.
 - [ ] Save reusable music ranges and correct suggested accents. Try three lengths and three structures. Show a non-pilot the first second without sound or text and check whether the payoff matches their prediction.
 
@@ -71,11 +74,13 @@ For fill cropping, divide band aspect ratio by source aspect ratio and cap at 10
 - [ ] Suggest active windows and direction changes locally. Filter stops, static and rejected frames. Supply moving thumbnails, keyboard approval, trim controls and manual additions.
 - [ ] Compare three hand-marked sessions for missed tricks, selection time and false positives from vibration, OSD and handling. Avoid ranking by motion alone.
 - [ ] Remove the five-clip cap across UI, planner and project validation. Group overlapping main passages and assign each once. Offer one to five variants per group. Show one first and export only selected winners. Resume without overwriting prior renders.
+- [ ] Detect tempo, strong beats and drops in the music, then propose accents to accept or correct.
 - [ ] P1 loop test compares direction, horizon, speed, color and beat phase. Watch three repeats. Drop poor loops.
 - [ ] Time review and fixes locally with opt-in logging. Test ten distinct proposals on rich footage. Request fifteen from seven usable passages and explain the shortfall.
 
-## 0.18 · Optional effects / P1
+## 0.18 · Visual identity and effects / P1
 
+- [ ] Reusable glitch and digital noise style, applied to a whole batch.
 - [ ] Switch layouts on beats. Try full screen at 0–2 s, Triptych at 2–5, Focus at 5–7 around a trick at 6, full screen at 7–10 and Focus at 10–12.
 - [ ] Test a one-to-two-second echo with outer bands offset by ±0.5 s. Align three attempts at one obstacle. Try speed ramps and replay.
 - [ ] Disable each effect independently without shifting the trick or revealing blocked frames.
