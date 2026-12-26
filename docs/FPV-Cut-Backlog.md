@@ -34,11 +34,12 @@ Check zero additions, both edges, overlapping masks, undo, short replacements, m
 
 ## 0.15 · Vertical composition / P0
 
-- [ ] Add Social MP4 at 1080 × 1920 without stretching. Keep legacy and long-edit resolution.
-- [ ] Triptych uses three 640 px bands. Keep the central trick at normal speed. Choose quiet straight lines above and below, dim and desaturate them, avoid sudden lighting changes and distracting OSD. Use half speed for 60 fps or faster input at 30 fps output. Otherwise use normal playback or blur.
-- [ ] Focus uses 480 / 960 / 480 px. Offer quiet clips or a blurred background. Fall back to blur when secondary shots distract.
-- [ ] Full screen allows horizontal adjustment per moment, subject guides, a crop warning and a side-by-side source view.
-- [ ] Save framing. Simulate adjustable TikTok, Reels and Shorts interface overlays only in preview. Apply exclusions to every band.
+- [x] Add Social MP4 at 1080 × 1920 without stretching. Keep legacy and long-edit resolution.
+- [x] Set the camera format per video, trim black borders and mix formats in one short.
+- [x] Triptych uses three 640 px bands. Keep the central trick at normal speed. Choose quiet straight lines above and below, dim and desaturate them, avoid sudden lighting changes and distracting OSD. Use half speed for 60 fps or faster input at 30 fps output. Otherwise use normal playback or blur.
+- [x] Focus uses 480 / 960 / 480 px over a blurred background. Default layout after the pilot trial.
+- Full screen moved to 0.17 as a very short passage. The trial lost quality and peripheral vision.
+- [x] Save framing. Simulate TikTok, Reels and Shorts interface overlays only in preview. Apply exclusions to every band.
 - [ ] Check six phone exports across MOV and TS, mixed sizes, rotation and both aspect ratios. Keep sync within one frame.
 
 | Center layout | Height | 16:9 width kept | 4:3 width kept |

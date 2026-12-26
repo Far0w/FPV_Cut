@@ -72,6 +72,14 @@ Click a moment, music accent or crash time to pause on its timestamp in the main
 - Pending suggestions do not change either edit. **Exclude confirmed crashes** in Edit blocks Crash windows from the long edit. It starts on for new projects. Older projects retain their previous behavior. Shorts have a separate **Include crashes** option.
 - Open **Excluded footage** under the player. Use **Set In**, **Set Out**, choose a reason such as OSD or Handling, then **Exclude range**. You can also **Exclude flight** or restore any excluded range. These exclusions apply to Adaptive and shorts. Classic reports a conflict if a cut crosses one. Click **Save** to keep changes.
 
+### Picture format
+
+Goggles often record a 4:3 camera stretched across a 16:9 file, and the file’s dimensions do not show it. Open **Picture format** under the player to see the current frame with its proportions corrected. The setting is per video, is saved in the project and applies to vertical shorts. The long edit is unchanged.
+
+- **Automatic** keeps the recorded shape, except when black borders surround a picture that is neither 4:3 nor 16:9, or for standard-definition captures. Both are treated as a 4:3 camera. The result is written next to the image.
+- Choose **4:3** if round objects look wide. A 4:3 picture stretched over a full 16:9 file cannot be detected, so check one frame of each recorder. **16:9**, **As recorded** and **Other…** (5:4, for example) are also available. **Apply to all videos** copies the setting to every flight.
+- **Trim black borders** removes borders found across the recording, plus about 1% of the edge where analog recorders leave blank lines. A dark sky is not a border. Turn it off if it cuts into a very dark flight.
+
 ### Flight review
 
 Set each flight to **To do** (red), **In progress** (yellow) or **Done** (green). The selector displays a colored dot beside each video. **Flight review** counts Done videos divided by all videos. You can finish a review without marking any moments. At 100% a check appears with a short animation when motion is enabled. Review is optional and never affects shot selection. **Save** keeps your statuses, last selected file, markers, star ratings, locks, edit mode and music accents.
@@ -162,9 +170,28 @@ Select **05 Edit**, then **Build shorts →** in the Export panel. A long edit c
 4. **Include crashes** starts off. Every Crash window is blocked, including for automatic inserts and extended shots. Overlapping markers inside that window can also be excluded. Checking the box lets eligible crash markers compete by the same ratings and tags as other shots. They have no fixed position. For a confirmed impact right at a stop, the planner can keep a brief tail. Signal loss stays excluded.
 5. Press **Build shorts**. Use the list to inspect each sequence, source ranges, tags, ratings, shared moments and music times. Times refer to the original music track. The strongest 4–5★ sections can be used repeatedly. At least one eligible synced moment and one accent are needed. Free shots do not consume accents. When there are too few suitable accents, extra marked moments can appear between them. The sequence identifies these separately from automatic inserts.
 6. **Preview short** renders the selected sequence with any available playback copies and uses the originals for missing copies. It includes the soundtrack. Use **01 Setup** to prepare copies. Rebuilding after changing settings or editing a moment invalidates the previous selection.
-7. **Export** writes the complete batch from the original media to the project's **Shorts** folder. You can also download the ZIP. Each short uses the first alphabetical video's framing and resolution, with 30 fps H.264 and AAC audio.
+7. **Export** writes the complete batch from the original media to the project's **Shorts** folder. You can also download the ZIP. Shorts are 1080 × 1920, 30 fps H.264, always with your music in AAC.
 
 The planner keeps the requested count when a feasible sequence exists. Check **Review** flags for weaker ratings, repeated footage, missing strong accents and duration compromises. With very little material, some sequences can be similar or identical. If there is no usable moment, FPV Cut explains what to change. You can save the project to keep your settings. The previews and plans are temporary.
+
+### Vertical layouts
+
+Pick a **Layout** for the batch, or change **This short** in the review panel. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
+
+| Layout | Picture | Width kept, 4:3 camera | Width kept, 16:9 camera |
+| --- | --- | ---: | ---: |
+| **Focus** (default) | Trick on the middle half. The same picture, dark and blurred, extends above and below | 84% | 63% |
+| **Triptych** | Trick on the middle third, slow footage above and below | 100%, with 21% of the height cropped | 95% |
+| **First video’s frame** | Shape and resolution of the first video, as before 0.15. Other shapes get black bars | 100% | 100% |
+
+Every shot fills its band without stretching or bars, even when a short mixes formats. The crop is centred.
+
+**Outer videos** lists the footage above and below a Triptych. FPV Cut searches the marked flights for little movement. It stays clear of your exclusions, Crash windows, signal loss, the seconds after a possible crash, the end of each flight and every frame already used in that short. Recordings at 50 fps or more play at half speed, slower ones at normal speed. Outer cuts always fall on a main cut. When nothing is calm enough, the band shows the blurred main picture. The measure is the amount of change, so check the preview: it cannot recognise an on-screen menu or a slow roll.
+
+- **Replace** moves to the next calm passage. **Choose…** takes any flight and start time. **Blur** shows the main picture. **Automatic** restores the original choice.
+- Your picks may be faster or repeat footage, but never cross an exclusion.
+
+**App overlay** outlines the areas TikTok, Reels and Shorts usually cover. The margins are approximate and vary with the phone and the caption. The overlay is never exported. A preview made from playback copies is less smooth than the export.
 
 ## Try the included examples
 
