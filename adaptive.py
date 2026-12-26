@@ -319,7 +319,23 @@ class Adaptive(Placement):
         score += 4*rescue + sum(max(0,12-s[2]) for _,s in pieces)/12
         return score,result
 
-    def optimize(self):
+    def optimize(self, fixed=None):
+        # A review rebuild must not move a trick to a different beat. Try all
+        # three passes on the original pairs before considering a shorter cut.
+        assignment = {}
+        if fixed:
+            by_time = {beat['t']: i for i, beat in enumerate(self.beats)}
+            for pair in fixed:
+                clip, beat = pair['clip'], by_time[pair['beat']]
+                if clip in self.candidates:
+                    assignment[beat] = clip
+            if len(set(assignment.values())) != len(assignment):
+                raise ValueError('Duplicate reviewed moment.')
+            if not assignment:
+                raise ValueError('No reviewed match remains. Undo the exclusion or change the markers.')
+            self.candidates = list(assignment.values())
+            self.beats_by_rating = [i for i in self.beats_by_rating if i in assignment]
+            self.chrono = [i for i in self.chrono if i in assignment]
         count = min(len(self.candidates),len(self.beats))
         if not count:
             raise ValueError('No moving synced moment found. Mark an active passage and a music accent, or switch to Classic.')
@@ -337,7 +353,9 @@ class Adaptive(Placement):
                     continue
                 if choice and trial_best and n>30:
                     break
-                for rank,order in enumerate(self.orders(beats,width if not choice else min(width,5))):
+                orders = ([tuple(assignment[b] for b in beats)] if assignment else
+                          self.orders(beats,width if not choice else min(width,5)))
+                for rank,order in enumerate(orders):
                     if rank>8 and n>12:
                         break
                     for rescue in (0,1,2):

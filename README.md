@@ -1,4 +1,4 @@
-# FPV Cut · 0.12.1
+# FPV Cut · 0.13.0
 
 Turn FPV drone recordings into music-synced edits and short clips on your own computer. Import MOV or HDZero DVR footage, mark your best tricks, review suspected crashes and export with FFmpeg.
 
@@ -6,7 +6,7 @@ Turn FPV drone recordings into music-synced edits and short clips on your own co
 
 [Release history](CHANGELOG.md) · [Roadmap PDF](docs/FPV-Cut-Roadmap.pdf) · [Detailed backlog in French](docs/FPV-Cut-Backlog.md) · [Contributing](CONTRIBUTING.md)
 
-The roadmap targets ten distinct vertical shorts from thirty minutes of DVR footage in under ten minutes of hands-on editing. Native 9:16 composition and review of automatic inserts are planned. Current results depend on the source footage.
+The roadmap targets ten distinct vertical shorts from thirty minutes of DVR footage in under ten minutes of hands-on editing. Review of automatic inserts is available in Adaptive long edits. Native 9:16 composition is planned. Current results depend on the source footage.
 
 **License pending.** No open-source license has been selected yet.
 
@@ -121,6 +121,17 @@ Mark the tricks and rate the music. Under **03 Edit**, choose **Adaptive** in th
 - The search tests several partial sequences at once, tries alternate clips and accents, and can fit free shots into other slots when necessary. Moving footage from marked flights can fill gaps even outside the original windows. The planner avoids reusing frames and keeps every matched trick on its assigned accent. If footage runs out, it can use fewer matches and a shorter music range. **Shot sequence** and **Export** show these decisions. The search is bounded and does not guarantee a global optimum.
 - Blue **Auto cut** rows are extra shots. **Extended** identifies a shot going beyond the preferred window. Use **Play cut** to inspect the actual source range and **Review / edit** to change a marker. Shots skipped for low motion remain editable. If no moving synced moment remains, mark a moving passage or choose **Classic**.
 - **Save** remembers the editing mode and locks. Projects without a mode open in Adaptive. Select **Classic** to reproduce the previous workflow.
+
+## Review auto cuts · 0.13.0
+
+Start with **Try auto cuts demo → 03 Edit → Review auto cuts**. The synthetic example has two inserted shots and two extended edges. On your own project, choose Adaptive and mark flight moments and music accents first.
+
+- The counter shows pending ranges, total ranges and the total duration added, excluding playback context. **Auto cut** is a whole insert. **Extended in** and **Extended out** are only the extra frames before In and after Out. Both sides of a single shot can appear separately.
+- The queue follows the edit. The yellow bar marks the exact range affected. Grey areas show up to half a second of adjacent source footage on each side. Turn off context to see just the addition. Play through advances without approving anything. The player is muted. Use **Preview edit** to hear the music with the actual transitions.
+- **K** keeps this exact source range and moves on. Clear **Pending only** to revisit kept shots. A keep is not a lock. A new trim needs a fresh review.
+- **X** excludes only the highlighted range and immediately rebuilds the long edit. Replacements respect your locks, exclusions and the original music accents of retained tricks. If a shorter edit is necessary, check the missing moments and use **Undo last** to go back. Changing markers or shuffling ties can reassign accents.
+- **Z** undoes the last review decision. **Space** plays or pauses, **← / →** navigate and **Esc** closes. You can export with pending shots after confirming the warning. Preview and export share the reviewed plan and use originals.
+- Decisions apply to this Adaptive long edit in this tab. The browser can recover them on refresh when session storage is available. **Save does not write decisions into the project JSON.** Export before leaving or reopening the project. Classic and shorts keep their existing behavior.
 
 ## Classic editing
 

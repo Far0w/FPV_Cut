@@ -133,3 +133,42 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
   #length{font-size:11px}
   #reviewStats strong{font-size:16px}
 }
+
+/* Adaptive additions: yellow = selected source frames, grey = context. */
+#autoPanel{margin:12px 0;padding:12px;background:#131c20;border-left:3px solid var(--cyan)}
+#autoPanel button,#autoDialog button{font-size:12px;padding:7px 10px}
+#autoCount,#autoPending{color:var(--cyan);font-size:13px}
+#autoScope,#autoTimes,#autoMessage,#autoNotice{font-size:12px;color:var(--sub);margin-top:7px}
+#autoNotice:empty{display:none}
+#autoNotice,#autoMessage{color:var(--coral);overflow-wrap:anywhere}
+#autoDialog{width:min(1010px,96vw);max-height:96vh;padding:18px}
+#autoGrid{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:18px;margin:14px 0}
+#autoGrid>*,#autoList{min-width:0}
+#autoScreen{position:relative;background:black}
+#autoVideo{height:clamp(150px,43vh,460px);max-height:none;cursor:pointer;margin:0}
+#autoPhase,#autoClock{position:absolute;background:#090909db;top:8px;left:8px;padding:3px 7px;font-size:12px;color:var(--sub);pointer-events:none}
+#autoPhase.active{color:var(--accent)}
+#autoClock{left:auto;right:8px;color:white}
+#autoStrip{position:relative;background:#3c4143;height:14px;margin:7px 0 11px}
+#autoSpan{position:absolute;height:100%;background:#c9a315}
+#autoSeek{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;background:transparent;border:0;cursor:pointer}
+#autoSeek::-webkit-slider-thumb{appearance:none;width:4px;height:20px;background:white}
+#autoSeek::-moz-range-thumb{width:4px;height:20px;background:white;border:none}
+#autoDialog label{display:flex;align-items:center;margin:0;gap:5px;font-size:12px;color:var(--sub)}
+#autoDialog input[type=checkbox]{width:auto;margin:0;accent-color:var(--accent)}
+#autoFile{font-size:13px;margin-top:12px;overflow-wrap:anywhere}
+#autoList{overflow:auto;max-height:52vh;margin-top:9px}
+#autoList button{width:100%;display:block;text-align:left;background:#141617;border:1px solid #393d40;margin:0 0 5px}
+#autoList button[aria-current]{background:#302a12;border-color:var(--accent);color:var(--accent)}
+#autoList small{display:block;color:inherit;text-transform:none;font-size:11px;margin-top:3px}
+#autoList button[data-kept]{border-left:3px solid var(--mint)}
+#autoReject{border-color:var(--coral);color:var(--coral)}
+#autoDecisions{border-top:1px solid var(--line);margin:12px 0 9px;padding-top:12px}
+#autoDialog .spacer{flex:1}
+@media(max-width:780px){
+  #autoGrid{grid-template-columns:minmax(0,1fr);gap:10px}
+  #autoList{display:flex;gap:5px;max-height:105px}
+  #autoList button{min-width:175px}
+  #autoVideo{height:29vh}
+  #autoDialog{padding:10px}
+}

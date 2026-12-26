@@ -23,10 +23,11 @@ from shorts import Shorts
 from tags import vocabulary, remember_tags
 from motion import scan
 from adaptive import Adaptive
+from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FORMAT, LIMIT, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.12.1'
+VERSION = '0.13.0'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
 AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
 
@@ -281,7 +282,9 @@ class Project:
                 raise ValueError('File missing from the selected folder.')
             stat = self.paths[name].stat()
             stamps.append((stat.st_size,stat.st_mtime_ns))
-        key = json.dumps([mode,clips,beats,data['music'],stamps], sort_keys=True)
+        blocked = exclusions(data.get('reviewExclusions', []), self.paths) if mode=='adaptive' else {}
+        fixed = data.get('reviewPairs') if blocked else None
+        key = json.dumps([mode,clips,beats,data['music'],stamps,blocked,fixed], sort_keys=True)
         if key == self.plan_key:
             return self.last_plan
         points = [self.frame(c['name'], c['t'], VIDEO) for c in clips]
@@ -290,15 +293,23 @@ class Project:
             raise ValueError('Two music accents fall on the same frame.')
         music_end = math.floor(self.duration(data['music']) * FPS)
         if mode=='adaptive':
-            tracks = {name:self.scan_motion(name) for name in names}
+            tracks = {name:filtered_track(self.scan_motion(name), blocked.get(name)) for name in names}
             engine = Adaptive(clips, beats, points, anchors, music_end, tracks)
+            for i, (frame, _) in enumerate(points):
+                if any(a <= frame < b for a,b in blocked.get(clips[i]['name'], ())):
+                    engine.excluded[i] = 'Excluded in Auto cut review'
             if not engine.candidates:
                 message = 'No moving synced moment found. Mark an active passage or switch to Classic.'
                 if any(reason.startswith('Analog static') for reason in engine.excluded.values()):
                     message = 'No usable synced moment. Move the marker away from analog static or mark another moving shot.'
+                if blocked:
+                    message = 'No synced footage left. Undo an exclusion or mark another moving moment.'
                 plan = dict(pairs=[],frames=0,fps=FPS,excluded=engine.excluded,error=message)
             else:
-                plan = engine.optimize()
+                plan = engine.optimize(fixed)
+                verify_ranges(plan['segments'], blocked)
+                plan['additions'] = review_ranges(plan, engine.windows)
+                plan['reviewId'] = hashlib.sha256(key.encode()).hexdigest()
             plan['staticFrames'] = sum(t.static_frames for t in tracks.values())
         else:
             plan = Placement(clips, beats, points, anchors, music_end).optimize()
@@ -375,6 +386,8 @@ class Project:
         plan = self.plan(data)
         if plan['error']:
             raise ValueError(plan['error'])
+        if data.get('reviewId') and data['reviewId'] != plan.get('reviewId'):
+            raise ValueError('The source or selection changed. Reopen Edit and check the new cuts.')
         out = self.cache/('preview.mp4' if preview else 'fpv-edit.mp4')
         return self.render_plan(data,preview,plan,out)
 
@@ -501,13 +514,18 @@ class Handler(BaseHTTPRequestHandler):
             if ep in ('telemetry.css', 'signal.webp'):
                 kind = 'image/webp' if ep == 'signal.webp' else 'text/css; charset=utf-8'
                 return self.blob(Path(__file__).with_name(ep).read_bytes(), kind)
-            if ep == 'features.js':
-                return self.blob(Path(__file__).with_name('features.js').read_bytes(), 'text/javascript; charset=utf-8')
+            if ep in ('features.js', 'review.js'):
+                return self.blob(Path(__file__).with_name(ep).read_bytes(), 'text/javascript; charset=utf-8')
             if ep == 'workspace':
                 sample = None
                 if not project:
                     return self.json(dict(media=[],opened=False,copies={}))
-                if project.demo:
+                if project.demo == 'review':
+                    sample = dict(mode='adaptive', music='timing.m4a',
+                                  clips=[dict(name='motion.mp4', t=t, rating=5, label='Move '+str(i))
+                                         for i,t in enumerate((3,16,29,42), 1)],
+                                  beats=[dict(t=t, rating=r) for t,r in [(2,5),(8,5),(14,2),(20,2)]])
+                elif project.demo:
                     sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
                 return self.json(dict(media=project.media, opened=True, sample=sample, copies=project.copies(),
                                       tags=vocabulary(),source=str(project.root), saved=project.saved, importName=project.import_name,
@@ -565,6 +583,9 @@ class Handler(BaseHTTPRequestHandler):
                                   'blackouts':[(a/FPS,b/FPS) for a,b in track.static],
                                   'moving':[(a/FPS,b/FPS) for a,b in track.spans]})
             with self.server.lock:
+                if ep == 'review-demo':
+                    root = Path(__file__).resolve().parent/'shorts-demo'
+                    return self.json({'url': register(self.server, root, demo='review')})
                 if ep in ('example','shorts-demo'):
                     root = Path(__file__).resolve().parent/ep
                     return self.json({'url': register(self.server, root, demo=True)})
