@@ -46,6 +46,30 @@ def load(doc, name, stamp):
         return None
 
 
+def load_borders(doc, name, stamp):
+    if not doc:
+        return None
+    try:
+        path = location(doc, name).with_suffix('').with_suffix('.borders.json')
+        if path.is_symlink() or path.stat().st_size > 1000:
+            return None
+        key, found = json.loads(path.read_text(encoding='utf-8'))
+        if key != ['borders-1', name, stamp] or len(found) != 4 or any(type(v) is not int or v < 0 for v in found):
+            return None
+        return tuple(found)
+    except (OSError, ValueError, TypeError, RecursionError):
+        return None
+
+
+def store_borders(doc, name, stamp, found):
+    if doc:
+        try:
+            path = location(doc, name).with_suffix('').with_suffix('.borders.json')
+            path.write_text(json.dumps([['borders-1', name, stamp], found]), encoding='utf-8')
+        except (OSError, ValueError):
+            pass  # Only a cache. The borders are measured again next time.
+
+
 def store(doc, name, stamp, track):
     if not doc or not getattr(track, 'samples', None):
         return False

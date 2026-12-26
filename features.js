@@ -168,6 +168,7 @@ function shortButtons(){
   el('toShorts').disabled=busy;
   el('shorts').disabled=el('previewShort').disabled=busy||!batch||!!formatError;
   for(const button of el('shortList').children)button.disabled=busy;
+  layoutButtons();
   const eligible=state.clips.filter(c=>c.rating>=3&&c.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(c)));
   const canPlan=eligible.length&&state.beats.length;
   el('buildShorts').disabled=busy||!canPlan;
@@ -187,16 +188,18 @@ function showShorts(){
   el('shortCount').value=state.shortOptions.count;
   el('shortDuration').value=state.shortOptions.duration;
   for(const id of toggles)el(id).checked=state.shortOptions[id];
+  drawLayouts();showShortFormat();
+  if(batch)loadComposition();
   tell('');shortButtons();window.scrollTo(0,0)
 }
 el('toShorts').onclick=showShorts;
 
 function clearVideo(){
-  shortVideo.pause();shortVideo.removeAttribute('src');shortVideo.load();shortVideo.hidden=true;
+  shortVideo.pause();shortVideo.removeAttribute('src');shortVideo.load();shortVideo.hidden=true;drawZones();
   el('previewHint').textContent='Preview uses available playback copies. Export always uses the originals.'
 }
 function resetBatch(){
-  batch=null;clearVideo();
+  batch=null;composition=null;previews.clear();clearVideo();
   el('shortResults').hidden=el('shortReview').hidden=el('shortDownload').hidden=true;
   el('shortEmpty').hidden=false;
   el('shortMessage').textContent=el('batchInfo').textContent='';
@@ -215,7 +218,7 @@ const durationText=plan=>Number((plan.frames/plan.fps).toFixed(2))+' s';
 const musicRange=plan=>time(plan.start/plan.fps)+' – '+time((plan.start+plan.frames)/plan.fps);
 const shortName=i=>'Short '+String(i+1).padStart(2,'0');
 function selectShort(i){
-  chosen=i;clearVideo();
+  chosen=i;showVersion();
   const plan=batch.plans[i];
   [...el('shortList').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
   el('shortReview').hidden=false;el('shortEmpty').hidden=true;
@@ -256,7 +259,6 @@ el('buildShorts').onclick=()=>{
     const notes=Object.entries(batch.excluded).map(([reason,n])=>n+' '+reason);
     el('batchInfo').textContent=notes.length?'Skipped · '+notes.join(' · '):'';
     el('shortResults').hidden=false;
-    el('shorts').textContent='Export '+batch.plans.length+(batch.plans.length===1?' short':' shorts');
     batch.plans.forEach((plan,i)=>{
       const button=action('',()=>selectShort(i)),heading=make('span','bar',shortName(i)+' · '+durationText(plan));
       const flag=plan.warnings.length;
@@ -268,11 +270,11 @@ el('buildShorts').onclick=()=>{
   })
 };
 el('previewShort').onclick=()=>work('Rendering short preview…',async()=>{
+  const key=versionKey();
   clearVideo();
   el('previewHint').textContent='Rendering preview…';
-  const result=await post('preview-short',{...state,batchId:batch.id,index:chosen}).catch(err=>{el('previewHint').textContent=err.message;throw err});
-  shortVideo.hidden=false;shortVideo.src=result.file;
-  el('previewHint').textContent='Playback copies · '+result.copies+' / '+result.sources+' sources. Remaining shots use originals.';
+  const result=await post('preview-short',{...state,batchId:batch.id,index:chosen,layout:shown}).catch(err=>{el('previewHint').textContent=err.message;throw err});
+  previews.set(key,result);showPreview(result);
   tell('Preview ready.');shortVideo.play().catch(()=>tell('Preview ready. Press Play.'))
 });
 el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>{
@@ -292,7 +294,7 @@ el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>
 const drafts=new Map();
 function drawExclusions(){
   const m=current();
-  el('rangePanel').hidden=m?.kind!=='video';
+  el('rangePanel').hidden=m?.kind!=='video';drawFormat();
   if(m?.kind!=='video')return;
   const draft=drafts.get(m.name)||{};
   el('blockDraft').textContent='In '+(draft.start==null?'—':time(draft.start/30))+
@@ -446,7 +448,7 @@ async function exportJob(endpoint,payload){
       const seconds=(performance.now()-started)/1000, speed=data.done/30/seconds;
       const percent=Math.min(99,Math.floor(100*data.done/data.total));
       bar.value=percent;
-      label.textContent=(endpoint==='shorts'?'Short '+data.index+' / '+data.count:'MP4')+' · '+percent+'%'+(data.done>=data.total?' · Finalizing…':'');
+      label.textContent=(endpoint==='shorts'?'File '+data.index+' / '+data.count:'MP4')+' · '+percent+'%'+(data.done>=data.total?' · Finalizing…':'');
       stats.textContent='Elapsed '+time(seconds)+(speed?' · '+speed.toFixed(1)+'× · ETA '+time((data.total-data.done)/30/speed):' · Estimating…')
     }catch{/* The export request reports any actual rendering error. */}
     finally{if(active)timer=setTimeout(poll,250)}

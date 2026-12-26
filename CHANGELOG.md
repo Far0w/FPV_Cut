@@ -1,5 +1,17 @@
 # FPV Cut release history
 
+## 0.15.0
+
+- Export shorts at 1080 × 1920. Focus is the default: the trick on the middle half, the same picture dark and blurred above and below. First video’s frame keeps the previous format. Music is always included.
+- Try Triptych for variety. It adds calm footage above and below, at half speed from 50 fps sources. Replace, choose or blur each outer video. Exclusions and crashes stay out of every band.
+- Set the camera format of each flight in Mark, or keep the automatic proposal. Black borders are trimmed. One short can mix 4:3, 16:9 and portrait footage without stretching or bars.
+- Tick several layouts to export the same short in each of them, for the batch or for one short. Files are named after their layout.
+- Preview the icons and texts that TikTok, Reels and Shorts draw over a video. The picture stays fully visible.
+- Render several cuts at once in previews and exports. HDZero .ts files are prepared as soon as a short is selected. Previews keep their cuts, so changing one outer video renders again only what changed. Exported files are larger, with slightly more detail.
+- Explain what to do when a browser tab has lost its FPV Cut window.
+- Start from the Windows .bat files when the py launcher is present without Python. They now fall back to python.
+- Existing projects open with Focus. The long edit keeps its format. Older versions open 0.15 projects but drop the new settings when they save.
+
 ## 0.14.1
 
 - Confirm crashes directly with C or Mark crash. Review remaining detections across flights in 03 Crashes. Per-flight review remains available.

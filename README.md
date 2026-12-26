@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.14.1
+# FPV Cut ⚡ v0.15.0
 
 **Land the trick. Hit the drop.**
 
@@ -14,7 +14,7 @@ Turn a card full of FPV footage into a music-synced edit or a batch of short cli
 2. **Check the flight log.** Review possible crashes across all flights and tag tricks in a looping player. Both steps are optional.
 3. **Let Adaptive fill the gaps.** It looks for moving footage across flights, skips likely signal loss and keeps your tricks on beat.
 4. **Be picky.** Review the extra shots with **K** to keep, **X** to replace and **Z** to undo. Save your picks in a `.fpv` project.
-5. **Send it.** Export the full MP4 or build up to five shorts. Shorts currently use the first video’s aspect ratio. Vertical framing is on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
+5. **Send it.** Export the full MP4 or build up to five vertical shorts (1080 × 1920). **Focus** keeps the trick large, **Triptych** adds slow footage above and below. Mix 4:3 and 16:9 flights without stretching them. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
 
 ## Take it for a spin
 
