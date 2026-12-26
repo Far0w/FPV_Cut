@@ -4,7 +4,8 @@
 let formatShown='',formatSerial=0,originalSize='';
 const formatOf=name=>({camera:'auto',trim:true,...state.framing[name]});
 // Anything already previewed or exported no longer matches the settings.
-function outdated(){clearVideo();el('shortDownload').hidden=true;el('shortMessage').textContent='';remember()}
+function exportOutdated(){el('shortDownload').hidden=true;el('shortMessage').textContent='';remember()}
+function outdated(){previews.clear();clearVideo();exportOutdated()}
 const formatLabel=pic=>(pic.camera==='source'?Number(pic.recorded.toFixed(2))+':1 as recorded':pic.camera)+
   (pic.guess?' (automatic)':'');
 function drawFormat(force=false){
@@ -70,41 +71,116 @@ el('formatAll').onclick=()=>{
   outdated();drawFormat();tell('Picture format applied to '+videos.length+' videos.')
 };
 
-// Layout of each short. The sequence stays the same, so no rebuild is needed.
-let composition=null,composeSerial=0,choosing='';
-const seenShots=new Map();
-// Approximate areas covered by the apps, on a 1080 x 1920 picture. They change
-// with the phone and the length of the caption. Never drawn in an export.
-const ZONES={tiktok:[108,120,320,60],reels:[210,84,310,0],shorts:[120,96,300,0]};
-const layoutOf=plan=>state.compositions[plan.key]?.layout||state.shortOptions.layout;
+// Layouts of each short. The sequence stays the same, so no rebuild is needed.
+const layoutNames={focus:'Focus',triptych:'Triptych',original:'First video’s frame'};
+let composition=null,composeSerial=0,choosing='',shown='focus';
+const seenShots=new Map(),previews=new Map();
+const layoutsOf=plan=>state.compositions[plan.key]?.layouts||state.shortOptions.layouts;
+const versionKey=()=>chosen+'|'+shown;
 function showShortFormat(){
-  el('shortFormat').textContent=(state.shortOptions.layout==='original'?originalSize:'1080 × 1920')+' · 30 fps · H.264 / AAC'
+  const layouts=state.shortOptions.layouts,sizes=layouts.some(v=>v!=='original')?['1080 × 1920']:[];
+  if(layouts.includes('original'))sizes.push(originalSize);
+  el('shortFormat').textContent=sizes.join(' and ')+' · 30 fps · H.264 / AAC'
 }
+const layoutBoxes=id=>[...el(id).querySelectorAll('input')];
 function layoutButtons(){
-  for(const id of ['shortLayout','layoutOne'])el(id).disabled=busy;
+  for(const box of [...layoutBoxes('batchLayouts'),...layoutBoxes('oneLayouts')])box.disabled=busy;
+  for(const button of el('layoutTabs').children)button.disabled=busy;
   for(const control of el('outerShots').querySelectorAll('button,select,input'))control.disabled=busy
 }
+function drawLayouts(){
+  for(const box of layoutBoxes('batchLayouts'))box.checked=state.shortOptions.layouts.includes(box.value);
+  if(!batch)return;
+  const layouts=layoutsOf(batch.plans[chosen]),tabs=el('layoutTabs');
+  for(const box of layoutBoxes('oneLayouts'))box.checked=layouts.includes(box.value);
+  if(!layouts.includes(shown))shown=Object.keys(layoutNames).find(v=>layouts.includes(v));
+  tabs.hidden=layouts.length<2;tabs.replaceChildren(make('small','','View'));
+  for(const [layout,name] of Object.entries(layoutNames)){
+    if(!layouts.includes(layout))continue;
+    const tab=action(name,()=>{shown=layout;showVersion(shortVideo.hidden?0:shortVideo.currentTime)});
+    tab.setAttribute('aria-pressed',String(layout===shown));tabs.append(tab)
+  }
+  el('previewShort').textContent='▶ Preview '+(layouts.length>1?layoutNames[shown]:'short');
+  const files=batch.plans.reduce((n,plan)=>n+layoutsOf(plan).length,0),count=batch.plans.length;
+  el('shorts').textContent='Export '+count+(count===1?' short':' shorts')+(files>count?' · '+files+' files':'')
+}
+function showPreview(result,at=0){
+  shortVideo.hidden=false;shortVideo.src=result.file;drawZones();
+  if(at)shortVideo.addEventListener('loadedmetadata',()=>{shortVideo.currentTime=Math.min(at,shortVideo.duration)},{once:true});
+  el('previewHint').textContent='Playback copies · '+result.copies+' / '+result.sources+' sources. Remaining shots use originals.'+(result.copies?' Copies are less smooth than the export.':'')
+}
+// Show one version of a short. A preview already rendered comes back at once.
+function showVersion(at=0){
+  clearVideo();drawLayouts();
+  const ready=previews.get(versionKey());
+  if(ready)showPreview(ready,at);
+  return loadComposition()
+}
+// Return the ticked layouts, or undo the click that removed the last one.
+function tickedLayouts(id){
+  const ticked=layoutBoxes(id).filter(box=>box.checked).map(box=>box.value);
+  if(!ticked.length){drawLayouts();tell('Keep at least one layout.',true);return null}
+  tell('');return ticked
+}
+function layoutsChanged(){
+  const before=versionKey();
+  exportOutdated();showShortFormat();drawLayouts();
+  if(batch&&versionKey()!==before)showVersion()
+}
+el('batchLayouts').onchange=()=>{
+  const ticked=tickedLayouts('batchLayouts');
+  if(!ticked)return;
+  state.shortOptions.layouts=ticked;
+  // The batch setting replaces the ones chosen short by short. Picks remain.
+  if(batch)for(const plan of batch.plans)if(state.compositions[plan.key])delete state.compositions[plan.key].layouts;
+  layoutsChanged()
+};
+el('oneLayouts').onchange=()=>{
+  const ticked=tickedLayouts('oneLayouts');
+  if(!ticked)return;
+  saveComposition({layouts:ticked});layoutsChanged()
+};
+
+// A light sketch of what each app draws over the video, to check that nothing
+// important sits below it. Positions change with the phone and the caption.
+const ICONS={
+  avatar:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
+  like:'M12 21C5 15 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 13z',
+  dislike:'M7 3h10l4 9h-7l1 8-2 1-6-8H3V3z',
+  comment:'M3 4h18v13H11l-5 4v-4H3z',
+  save:'M6 3h12v18l-6-5-6 5z',
+  share:'M13 5l8 7-8 7v-4c-5 0-8 1-10 4 1-6 4-10 10-10z',
+  more:'M4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4z'
+};
+const APPS={
+  tiktok:{top:'Following   For You',right:['avatar','like','comment','save','share'],bottom:15},
+  reels:{top:'Reels',right:['like','comment','share','more'],bottom:14},
+  shorts:{top:'Shorts',right:['like','dislike','comment','share'],bottom:14}
+};
 function drawZones(){
-  const zones=el('zones'),tall=!!batch&&layoutOf(batch.plans[chosen])!=='original',margins=ZONES[el('zoneApp').value];
+  const zones=el('zones'),tall=!!batch&&shown!=='original',app=APPS[el('zoneApp').value];
   el('shortStage').classList.toggle('tall',tall);
-  zones.hidden=!margins||!tall||shortVideo.hidden;
+  zones.hidden=el('zoneHint').hidden=!app||!tall||shortVideo.hidden;
   zones.replaceChildren();
   if(zones.hidden)return;
-  const [top,right,bottom,left]=margins,h=100/1920,w=100/1080;
-  const area=(name,css)=>{const node=make('i','',name);Object.assign(node.style,css);zones.append(node)};
-  area('Search · tabs',{top:0,left:0,right:0,height:top*h+'%'});
-  area('Caption · sound',{bottom:0,left:0,right:0,height:bottom*h+'%'});
-  area('',{top:top*h+'%',bottom:bottom*h+'%',right:0,width:right*w+'%'});
-  if(left)area('',{top:top*h+'%',bottom:bottom*h+'%',left:0,width:left*w+'%'})
+  zones.append(make('b','',app.top));
+  const column=make('div','appIcons');column.style.bottom=app.bottom+'%';
+  for(const icon of app.right){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+    svg.setAttribute('viewBox','0 0 24 24');path.setAttribute('d',ICONS[icon]);svg.append(path);column.append(svg)
+  }
+  const caption=make('div','appCaption');caption.style.bottom=app.bottom-3.5+'%';
+  caption.append(make('strong','','@your_name'),make('span','','Your caption on one or two lines #fpv'),make('span','','♪ Sound'));
+  zones.append(column,caption)
 }
 el('zoneApp').onchange=drawZones;
 async function loadComposition(){
-  const token=++composeSerial,plan=batch.plans[chosen];
-  el('layoutOne').value=layoutOf(plan);drawZones();
-  el('outerPanel').hidden=layoutOf(plan)!=='triptych';
+  const token=++composeSerial;
+  drawZones();
+  el('outerPanel').hidden=shown!=='triptych';
   el('shortPictures').textContent='Checking picture formats…';
   try{
-    const result=await post('compose-short',{...state,batchId:batch.id,index:chosen});
+    const result=await post('compose-short',{...state,batchId:batch.id,index:chosen,layout:shown});
     if(token!==composeSerial)return;
     composition=result;drawComposition()
   }catch(err){
@@ -138,12 +214,16 @@ function drawComposition(){
   }
   layoutButtons()
 }
-function editComposition(change){
+function saveComposition(change){
   const key=batch.plans[chosen].key,saved=state.compositions;
   saved[key]={...saved[key],...change};
   const keys=Object.keys(saved);
   for(const old of keys.slice(0,Math.max(0,keys.length-500)))if(old!==key)delete saved[old];
-  outdated();return loadComposition()
+}
+function editComposition(change){
+  saveComposition(change);
+  // Outer videos only appear in Triptych: other versions stay valid.
+  previews.delete(versionKey());clearVideo();exportOutdated();return loadComposition()
 }
 function pickShot(slot,pick){
   const picks={...state.compositions[batch.plans[chosen].key]?.picks};
@@ -175,11 +255,3 @@ function chooser(shot){
   row.append(flight,make('small','','from'),start,action('Use passage',use));
   return row
 }
-el('shortLayout').onchange=()=>{
-  state.shortOptions.layout=el('shortLayout').value;
-  // A new batch layout replaces the ones chosen short by short. Picks remain.
-  if(batch)for(const plan of batch.plans)if(state.compositions[plan.key])delete state.compositions[plan.key].layout;
-  outdated();showShortFormat();
-  if(batch)loadComposition()
-};
-el('layoutOne').onchange=()=>editComposition({layout:el('layoutOne').value});

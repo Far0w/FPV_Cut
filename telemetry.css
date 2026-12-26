@@ -221,8 +221,21 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #shortStage.tall{width:min(100%,calc(68vh*9/16));margin-inline:auto}
 #shortStage #shortVideo{margin:0}
 #shortStage.tall #shortVideo{aspect-ratio:9/16;height:auto;max-height:none}
-#zones{position:absolute;inset:0;pointer-events:none}
-#zones i{position:absolute;background:#ff916f55;outline:1px dashed #ff916f;color:#fff;font:11px var(--mono);padding:4px;overflow:hidden}
+#zones{position:absolute;inset:0;pointer-events:none;overflow:hidden;container-type:size;color:#fff;font-family:sans-serif;opacity:.85;filter:drop-shadow(0 0 2px #000a)}
+#zones b{position:absolute;top:4%;left:0;right:0;text-align:center;font-size:4cqw;white-space:pre}
+.appIcons{position:absolute;right:3%;width:8.5%;display:flex;flex-direction:column;gap:3.4cqh}
+.appIcons svg{width:100%;fill:#fff}
+.appCaption{position:absolute;left:4%;width:72%;font-size:3.3cqw;line-height:1.45}
+.appCaption>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#zoneHint{display:block;margin:6px 0}
+#zoneHint[hidden]{display:none}
+.layoutBoxes{border:0;padding:0;margin:0;min-width:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}
+.layoutBoxes legend{padding:0;margin-bottom:6px}
+.layoutBoxes legend small{margin-left:6px}
+.layoutBoxes input{vertical-align:middle;accent-color:var(--accent)}
+#layoutTabs{margin-top:10px}
+#layoutTabs button{font-size:12px;padding:5px 10px}
+#layoutTabs [aria-pressed=true]{background:var(--accent);color:#101112}
 #shortWorkspace #layoutTools select,#shortWorkspace .modeLabel select{display:inline-block;width:auto;margin:0 0 0 6px}
 #outerShots .entry{justify-content:space-between;padding:9px 4px}
 #outerShots .marker-title{flex:1;min-width:210px;font-size:13px}

@@ -547,7 +547,7 @@ footer strong{color:var(--accent)}
           <label>Shorts<select id="shortCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
           <label>Target (s) <small>±3 s</small><input type="number" id="shortDuration" title="20–60 seconds" min="20" max="60" step="1" value="40" required></label>
         </div>
-        <label class="modeLabel">Layout <select id="shortLayout"><option value="focus">Focus · 9:16</option><option value="triptych">Triptych · 9:16</option><option value="original">First video’s frame</option></select></label>
+        <fieldset id="batchLayouts" class="layoutBoxes"><legend>Layouts <small>one file per ticked box</small></legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Triptych</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
         <div id="shortToggles">
           <label><input id="diversity" type="checkbox" checked> Prefer different tricks</label>
           <label><input id="avoidReuse" type="checkbox" checked> Use fresh moments first</label>
@@ -577,10 +577,12 @@ footer strong{color:var(--accent)}
         <p id="shortMusic"></p>
         <p id="shortWarning" hidden></p>
         <div class="bar" id="layoutTools">
-          <label class="modeLabel">This short <select id="layoutOne"><option value="focus">Focus</option><option value="triptych">Triptych</option><option value="original">First video’s frame</option></select></label>
+          <fieldset id="oneLayouts" class="layoutBoxes"><legend>Export this short as</legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Triptych</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
           <label class="modeLabel">App overlay <select id="zoneApp"><option value="">Off</option><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select></label>
         </div>
+        <div class="bar" id="layoutTabs" role="group" aria-label="Version shown" hidden></div>
         <div id="shortStage"><video id="shortVideo" hidden controls playsinline></video><div id="zones" aria-hidden="true" hidden></div></div>
+        <small id="zoneHint" hidden>Your video keeps its full picture: nothing is cropped. The app draws these icons and texts on top. Positions are approximate and are not exported.</small>
         <small id="previewHint"></small>
         <small id="shortPictures"></small>
         <div id="outerPanel" hidden><h3>Outer videos</h3><p id="outerInfo"></p><div id="outerShots"></div></div>
@@ -657,7 +659,7 @@ footer strong{color:var(--accent)}
   <p>Motion analysis is saved in the project folder. Use <strong>Reanalyse flight</strong> to refresh it. Open <strong>Excluded footage</strong> to block a range or a whole flight. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
   <h3>Make independent shorts</h3>
   <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number and target duration. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
-  <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Triptych</strong> adds slow, calm footage on both sides. Pick a layout for the batch or for one short, and replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
+  <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Triptych</strong> adds slow, calm footage on both sides. Tick one or more layouts for the batch, or for one short. Each ticked layout becomes its own file. Replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
   <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. <strong>Export shorts</strong> renders the batch using originals.</p>
   <h3>Choose the pace</h3>
   <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
@@ -709,7 +711,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
-<p><strong>0.15.0</strong> · Vertical 1080 × 1920 shorts. Focus by default, or Triptych with slow outer videos you can replace. Set the camera format of each flight in Mark, trim black borders and mix 4:3 with 16:9.</p>
+<p><strong>0.15.0</strong> · Vertical 1080 × 1920 shorts. Focus by default, or Triptych with slow outer videos you can replace. Tick both to get two versions. Faster previews and exports. Set the camera format of each flight in Mark, trim black borders and mix 4:3 with 16:9.</p>
 <p><strong>0.14.1</strong> · Confirm a crash with C. Review all flights in 03 Crashes, tag moves in 04 Identify and track MP4 exports in 05 Edit. Transparent project icon.</p>
 <p><strong>0.14.0</strong> · Save .fpv projects, reuse motion analysis and review only new footage. Replace locally using unmarked flights. Manage exclusions in Mark footage.</p>
 <p><strong>0.13.0</strong> · Review auto cuts and extensions in Adaptive. Keep, exclude and rebuild, or undo. Try the auto cuts demo. Decisions last for this session only.</p>
@@ -731,7 +733,7 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true,layout:'focus'};
+const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true,layouts:['focus']};
 let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;
@@ -1877,8 +1879,12 @@ document.addEventListener('keydown',e=>{
     if(source.paused)source.play().catch(()=>{});else source.pause()
   }
 });
+async function reach(...request){
+  try{return await fetch(...request)}
+  catch(err){throw Error('This tab lost contact with FPV Cut. If the FPV Cut window is still open, use the tab it opened last. Otherwise start FPV Cut again.')}
+}
 async function post(action,payload){
-  const res=await fetch(action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const res=await reach(action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const data=await res.json();if(!res.ok)throw Error(data.error||'Processing failed.');return data
 }
 async function work(message,task){
@@ -1910,6 +1916,11 @@ async function render(preview){
   })
 }
 el('preview').onclick=()=>render(true);el('render').onclick=()=>render(false);
+// Early 0.15 test projects saved a single layout.
+function withLayouts(target,saved){
+  if(saved?.layout&&!saved.layouts)target.layouts=[saved.layout];
+  delete target.layout;return target
+}
 function restore(data){
   const valid=t=>Number.isFinite(t)&&t>=0;
   const rated=c=>c.rating===undefined||(Number.isInteger(c.rating)&&c.rating>=1&&c.rating<=5);
@@ -1928,10 +1939,10 @@ function restore(data){
   state.allFlights=data.allFlights??true;
   state.excludeCrashes=data.excludeCrashes??false;
   state.reviewTolerance=data.reviewTolerance??0.2;
-  state.shortOptions={...defaults,...data.shortOptions};
+  state.shortOptions=withLayouts({...defaults,...data.shortOptions},data.shortOptions);
   state.crashReviews={...data.crashReviews};
   state.framing=Object.assign(Object.create(null),data.framing);
-  state.compositions={...data.compositions};
+  state.compositions=Object.fromEntries(Object.entries(data.compositions||{}).map(([key,c])=>[key,withLayouts({...c},c)]));
   state.reviews=Object.create(null);
   for(const {name} of videos){
     const value=data.reviews?.[name];
@@ -1968,7 +1979,7 @@ el('goEdit').onclick=el('longEdit').onclick=()=>{
 };
 async function projectInfo(copies){
   for(const [i,path] of Object.entries(copies))proxyFiles.set(media[Number(i)].name,path);
-  const response=await fetch('format');
+  const response=await reach('format');
   const data=await response.json();
   if(!response.ok){
     formatError=data.error||'Unable to determine the export size.';
@@ -2002,7 +2013,7 @@ async function init(){
     const bar=document.createElement('i');
     bar.style.height=(9+84*Math.abs(Math.sin(i*.27)*Math.cos(i*.63)))+'%';el('wave').append(bar)
   }
-  const response=await fetch('workspace');
+  const response=await reach('workspace');
   const project=await response.json();
   if(!response.ok)throw Error(project.error||'Unable to open project.');
   workspace=project;doc=project.document;
