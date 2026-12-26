@@ -6,6 +6,7 @@
 - Try Triptych for variety. It adds calm footage above and below, at half speed from 50 fps sources. Replace, choose or blur each outer video. Exclusions and crashes stay out of every band.
 - Set the camera format of each flight in Mark, or keep the automatic proposal. Black borders are trimmed. One short can mix 4:3, 16:9 and portrait footage without stretching or bars.
 - Outline the areas covered by TikTok, Reels and Shorts in the preview.
+- Start from the Windows .bat files when the py launcher is present without Python. They now fall back to python.
 - Existing projects open with Focus. The long edit is unchanged. Older versions open 0.15 projects but drop the new settings when they save.
 
 ## 0.14.1
