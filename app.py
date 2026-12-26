@@ -488,6 +488,23 @@ class Project:
             self.begin_export(data, [plan])
         return self.render_plan(data,preview,plan,out)
 
+    def cut_input(self, name, offset, copies=None):
+        """Where to read a cut: file, first second decoded, seek flags, copy used."""
+        # Sample the frame displayed on each 30 fps tick. Seek to a
+        # preceding whole second so a one-frame window at 24 fps can
+        # use the image already on screen at In. Discard all pre-roll
+        # before scaling or encoding and start every segment at zero.
+        playback = (copies or {}).get(name)
+        seek = max(0, (offset - 1) // FPS)
+        try:
+            return playback or self.indexed_source(name), seek, ['-ss', seek], bool(playback)
+        except ValueError:
+            if name not in self.ts_locks:
+                raise
+            # A stream may decode even when it cannot be remuxed.
+            # In this case only, decode linearly from the first frame.
+            return self.paths[name], 0, [], False
+
     def render_plan(self, data, preview, plan, out, copies=None):
         segments, start = plan['segments'], plan['start']
         stop = start + plan['frames']
@@ -508,21 +525,7 @@ class Project:
                 # Fit each source, including portrait footage, without stretching it.
                 scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
                          f"'max({unit},{unit}*round(min({h},{w}/dar)/{unit}))'")
-                # Sample the frame displayed on each 30 fps tick. Seek to a
-                # preceding whole second so a one-frame window at 24 fps can
-                # use the image already on screen at In. Discard all pre-roll
-                # before scaling or encoding and start every segment at zero.
-                playback = (copies or {}).get(name)
-                seek = max(0, (offset - 1) // FPS)
-                start_at = ['-ss',seek]
-                try:
-                    source = playback or self.indexed_source(name)
-                except ValueError:
-                    if name not in self.ts_locks:
-                        raise
-                    # A stream may decode even when it cannot be remuxed.
-                    # In this case only, decode linearly from the first frame.
-                    source,seek,start_at = self.paths[name],0,[]
+                source, seek, start_at, playback = self.cut_input(name, offset, copies)
                 skip = offset - seek * FPS
                 vf = (f'fps={FPS}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+frames},'
                       f'setpts=PTS-STARTPTS,{scale},format={pixel_format},setsar=1,'
