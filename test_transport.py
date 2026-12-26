@@ -9,9 +9,11 @@ import tempfile
 import threading
 import unittest
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 import zipfile
 
-from app import Handler, Project, VERSION, VIDEO
+import transport
+from app import FPS, Handler, Project, VERSION, VIDEO
 from project_files import Document, read_document, validate
 
 BASE = Path(__file__).resolve().parent
@@ -55,6 +57,25 @@ class TransportTests(unittest.TestCase):
             other = Project(folder,self.cache)
             self.assertEqual(set(other.paths),{'other.ts','sample.mov'})
             self.assertEqual(other.indexed_source('sample.mov'),folder/'sample.mov')
+
+    def test_recording_cut_short(self):
+        """An empty tail must not hide the duration, nor be searched for minutes."""
+        name = 'cut.ts'
+        folder = self.work/'cut'
+        folder.mkdir()
+        data = self.source.read_bytes()
+        (folder/name).write_bytes(data[:len(data)//188*188-90]+bytes(6*1024*1024))
+        shutil.copyfile(SAMPLE/'timing.m4a',folder/'music.m4a')
+        used = transport.used_bytes(folder/name)
+        self.assertTrue(len(data)-3*188 < used <= len(data))
+        p = Project(folder,self.cache)
+        with patch.object(p,'indexed_source',side_effect=AssertionError('Copied to read a duration')):
+            self.assertAlmostEqual(p.duration(name),self.project.duration(self.name),delta=.1)
+        self.assertTrue(p.readable(name).startswith('subfile,'))
+        self.assertLess(p.indexed_source(name).stat().st_size,len(data)*1.2)
+        self.assertGreater(len(p.scan_motion(name).samples[2]),30*FPS)
+        # Complete recordings and other formats are opened as they are.
+        self.assertEqual(self.project.readable(self.name),str(self.source))
 
     def test_seek_and_source_unchanged(self):
         p = self.project

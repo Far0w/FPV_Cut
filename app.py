@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 
 from planner import FPS, Placement, time_limits, reused_frames, window
 import analysis_cache
+import transport
 from shorts import Shorts
 from tags import vocabulary, remember_tags
 from motion import scan
@@ -77,6 +78,7 @@ class Project:
         self.reference = next((m['name'] for m in self.media if m['kind']=='video'), None)
         self.proxy_lock = threading.Lock()
         self.headers = {}
+        self.used = {}
         self.ts_locks = {name:threading.Lock() for name,p in self.paths.items() if p.suffix.lower()=='.ts'}
         self.motion = {}
         self.scan_status = {}
@@ -130,6 +132,16 @@ class Project:
         self.progress = dict(job=data.get('job'), done=0, total=sum(p['frames'] for p in plans),
                              index=1, count=len(plans))
 
+    def readable(self, name):
+        """The part of a recording that FFmpeg should read. Skip an empty tail."""
+        path = self.paths[name]
+        if name not in self.ts_locks:
+            return str(path)
+        stamp = self.source_id(name)
+        if self.used.get(name, (None,))[0] != stamp:
+            self.used[name] = stamp, transport.source(path)
+        return self.used[name][1]
+
     def indexed_source(self, name):
         # Direct input seeking in a transport stream can land between key
         # frames, freezing a cut until the next IDR. Rewrap the original
@@ -144,7 +156,7 @@ class Project:
             if dest.is_file():
                 return dest
             stage = self.cache/(secrets.token_hex(12)+'.mp4')
-            args = ['-fflags','+genpts','-i',path,'-map','0:v:0','-c:v','copy',
+            args = ['-fflags','+genpts','-i',self.readable(name),'-map','0:v:0','-c:v','copy',
                     '-abort_on','empty_output','-movflags','+faststart']
             if self.video_info(name)[2]=='hevc':
                 args += ['-tag:v','hvc1']
@@ -177,7 +189,7 @@ class Project:
         stamp = stat.st_size, stat.st_mtime_ns
         cached = self.headers.get(name)
         if not cached or cached[0] != stamp:
-            cached = stamp, self.probe(self.paths[name])
+            cached = stamp, self.probe(self.readable(name))
             self.headers[name] = cached
         return cached[1]
 
@@ -241,7 +253,7 @@ class Project:
                 # and no need to index a transport stream first.
                 result = subprocess.run([self.ffmpeg, '-nostdin', '-v', 'error',
                     '-ss', str((i+.5)*seconds/framing.SAMPLES), '-noaccurate_seek', '-skip_frame', 'nokey',
-                    '-i', str(self.paths[name]), '-filter_complex', '[0:v:0]'+framing.border_filter(width, height),
+                    '-i', self.readable(name), '-filter_complex', '[0:v:0]'+framing.border_filter(width, height),
                     '-an', '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 return result.stdout
@@ -307,7 +319,7 @@ class Project:
             if dest.exists():
                 return url
             stage = dest.with_name(secrets.token_hex(12) + dest.suffix)
-            source = self.paths[name]
+            source = self.readable(name)
             decoder = []
             if audio:
                 options = ['-vn', '-c:a', 'aac']
@@ -367,7 +379,7 @@ class Project:
             if track is None:
                 w, _, codec = self.video_info(name)
                 end = math.floor(self.duration(name) * FPS)
-                track = scan(self.ffmpeg, path, end, w>=640 and codec=='mjpeg')
+                track = scan(self.ffmpeg, self.readable(name), end, w>=640 and codec=='mjpeg')
                 status = 'Saved to disk' if analysis_cache.store(self.document,name,stamp,track) else 'In memory'
             self.scan_status[name] = status
             self.motion[name] = stamp, track
@@ -649,7 +661,7 @@ class Project:
                 raise
             # A stream may decode even when it cannot be remuxed.
             # In this case only, decode linearly from the first frame.
-            return self.paths[name], 0, [], False
+            return self.readable(name), 0, [], False
 
     def vertical_cut(self, plan, composition, i, cursor, size, copies, preview):
         """FFmpeg inputs and filter graph for one main shot and its outer bands."""
