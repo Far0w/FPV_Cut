@@ -207,3 +207,28 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #queueProgress,#encodeBar{display:block;width:100%;margin:12px 0;accent-color:var(--accent)}
 #encoding{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:min(510px,92vw);background:#16191a;color:var(--accent);padding:18px;z-index:50;border:1px solid #676a66;box-shadow:0 10px 60px #000b}
 @media(max-width:760px){#rail b{display:block;margin:0}#rail button{font-size:10px;padding:6px 1px}#queuePlayer{height:45vw}}
+
+/* Picture format and vertical layouts */
+#formatPanel{padding:10px 14px}
+#formatPanel summary{cursor:pointer;color:var(--cyan);font-weight:bold;text-transform:uppercase}
+#formatPanel .bar{margin:9px 0;font-size:12px}
+#formatPanel select,#formatPanel button,#formatPanel input:not([type=checkbox]){font-size:12px;padding:5px 8px}
+#formatPanel input[type=checkbox]{vertical-align:middle;accent-color:var(--accent)}
+#formatCheck{display:flex;gap:14px;align-items:flex-start}
+#formatCheck>div{flex:1;min-width:0}
+#formatImage{height:170px;max-width:60%;object-fit:contain;background:#030404}
+#shortStage{position:relative;margin-top:12px}
+#shortStage.tall{width:min(100%,calc(68vh*9/16));margin-inline:auto}
+#shortStage #shortVideo{margin:0}
+#shortStage.tall #shortVideo{aspect-ratio:9/16;height:auto;max-height:none}
+#zones{position:absolute;inset:0;pointer-events:none}
+#zones i{position:absolute;background:#ff916f55;outline:1px dashed #ff916f;color:#fff;font:11px var(--mono);padding:4px;overflow:hidden}
+#shortWorkspace #layoutTools select,#shortWorkspace .modeLabel select{display:inline-block;width:auto;margin:0 0 0 6px}
+#outerShots .entry{justify-content:space-between;padding:9px 4px}
+#outerShots .marker-title{flex:1;min-width:210px;font-size:13px}
+#outerShots small{display:block;font-weight:400}
+#outerShots button,#outerShots select,#outerShots input{font-size:12px;padding:5px 8px;width:auto;display:inline-block;margin:0}
+#outerShots .chooser{padding:8px;background:#131c20}
+#layoutTools{margin-top:12px}
+#shortPictures{display:block;margin:4px 0 10px}
+#outerPanel{margin-bottom:12px}

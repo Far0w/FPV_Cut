@@ -430,6 +430,17 @@ footer strong{color:var(--accent)}
         </div>
         <small id="blockDraft"></small><div id="blockedList"></div>
       </details>
+      <details class="panel" id="formatPanel">
+        <summary>Picture format <small id="formatNow"></small></summary>
+        <div class="bar">
+          <label>Camera <select id="cameraFormat"><option value="auto">Automatic</option><option>4:3</option><option>16:9</option><option value="source">As recorded</option><option value="custom">Other…</option></select></label>
+          <input id="customFormat" size="6" maxlength="11" placeholder="5:4" aria-label="Camera format, width:height" hidden>
+          <label><input id="trimBorders" type="checkbox"> Trim black borders</label>
+          <button id="formatAll">Apply to all videos</button>
+        </div>
+        <div id="formatCheck"><img id="formatImage" alt="Current frame in the selected format" hidden>
+          <div><p id="formatInfo" role="status"></p><small>Round objects should look round. If they look wide, choose 4:3. Used by vertical shorts.</small></div></div>
+      </details>
       <details class="panel" id="crashPanel">
         <summary>Crash review <small id="crashNav"></small></summary>
         <p id="scanStatus" role="status"></p>
@@ -536,6 +547,7 @@ footer strong{color:var(--accent)}
           <label>Shorts<select id="shortCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
           <label>Target (s) <small>±3 s</small><input type="number" id="shortDuration" title="20–60 seconds" min="20" max="60" step="1" value="40" required></label>
         </div>
+        <label class="modeLabel">Layout <select id="shortLayout"><option value="focus">Focus · 9:16</option><option value="triptych">Triptych · 9:16</option><option value="original">First video’s frame</option></select></label>
         <div id="shortToggles">
           <label><input id="diversity" type="checkbox" checked> Prefer different tricks</label>
           <label><input id="avoidReuse" type="checkbox" checked> Use fresh moments first</label>
@@ -564,8 +576,14 @@ footer strong{color:var(--accent)}
         <div class="bar"><h2 id="shortTitle"></h2><span class="spacer"></span><button id="previewShort">▶ Preview short</button></div>
         <p id="shortMusic"></p>
         <p id="shortWarning" hidden></p>
-        <video id="shortVideo" hidden controls playsinline></video>
+        <div class="bar" id="layoutTools">
+          <label class="modeLabel">This short <select id="layoutOne"><option value="focus">Focus</option><option value="triptych">Triptych</option><option value="original">First video’s frame</option></select></label>
+          <label class="modeLabel">App overlay <select id="zoneApp"><option value="">Off</option><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select></label>
+        </div>
+        <div id="shortStage"><video id="shortVideo" hidden controls playsinline></video><div id="zones" aria-hidden="true" hidden></div></div>
         <small id="previewHint"></small>
+        <small id="shortPictures"></small>
+        <div id="outerPanel" hidden><h3>Outer videos</h3><p id="outerInfo"></p><div id="outerShots"></div></div>
         <div class="bar" id="shortLegend"><h3>Shot sequence</h3><span class="spacer"></span><small id="shortStats"></small></div>
         <div id="shortSequence"></div>
       </div>
@@ -639,6 +657,7 @@ footer strong{color:var(--accent)}
   <p>Motion analysis is saved in the project folder. Use <strong>Reanalyse flight</strong> to refresh it. Open <strong>Excluded footage</strong> to block a range or a whole flight. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
   <h3>Make independent shorts</h3>
   <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number and target duration. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
+  <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Triptych</strong> adds slow, calm footage on both sides. Pick a layout for the batch or for one short, and replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
   <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. <strong>Export shorts</strong> renders the batch using originals.</p>
   <h3>Choose the pace</h3>
   <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
@@ -711,8 +730,8 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true};
-let media = [], state = {cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
+const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true,layout:'focus'};
+let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;
 const originalMode=new Set();
@@ -1910,6 +1929,8 @@ function restore(data){
   state.reviewTolerance=data.reviewTolerance??0.2;
   state.shortOptions={...defaults,...data.shortOptions};
   state.crashReviews={...data.crashReviews};
+  state.framing=Object.assign(Object.create(null),data.framing);
+  state.compositions={...data.compositions};
   state.reviews=Object.create(null);
   for(const {name} of videos){
     const value=data.reviews?.[name];
@@ -1955,7 +1976,7 @@ async function projectInfo(copies){
     return
   }
   const size=data.width+' × '+data.height;
-  el('shortFormat').textContent=data.fps+' fps · H.264 / AAC';
+  originalSize=size;showShortFormat();
   el('outputSize').textContent=size+' · '+data.fps+' fps';
   el('reference').textContent='Source size from '+data.name+' · H.264 / AAC'
 }
@@ -2021,6 +2042,7 @@ async function init(){
 }
 </script>
 <script src="features.js"></script>
+<script src="layouts.js"></script>
 <script src="review.js"></script>
 <script>init().catch(err=>tell(err.message,true));
 </script></body></html>

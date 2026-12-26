@@ -168,6 +168,7 @@ function shortButtons(){
   el('toShorts').disabled=busy;
   el('shorts').disabled=el('previewShort').disabled=busy||!batch||!!formatError;
   for(const button of el('shortList').children)button.disabled=busy;
+  layoutButtons();
   const eligible=state.clips.filter(c=>c.rating>=3&&c.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(c)));
   const canPlan=eligible.length&&state.beats.length;
   el('buildShorts').disabled=busy||!canPlan;
@@ -187,16 +188,18 @@ function showShorts(){
   el('shortCount').value=state.shortOptions.count;
   el('shortDuration').value=state.shortOptions.duration;
   for(const id of toggles)el(id).checked=state.shortOptions[id];
+  el('shortLayout').value=state.shortOptions.layout;showShortFormat();
+  if(batch)loadComposition();
   tell('');shortButtons();window.scrollTo(0,0)
 }
 el('toShorts').onclick=showShorts;
 
 function clearVideo(){
-  shortVideo.pause();shortVideo.removeAttribute('src');shortVideo.load();shortVideo.hidden=true;
+  shortVideo.pause();shortVideo.removeAttribute('src');shortVideo.load();shortVideo.hidden=true;drawZones();
   el('previewHint').textContent='Preview uses available playback copies. Export always uses the originals.'
 }
 function resetBatch(){
-  batch=null;clearVideo();
+  batch=null;composition=null;clearVideo();
   el('shortResults').hidden=el('shortReview').hidden=el('shortDownload').hidden=true;
   el('shortEmpty').hidden=false;
   el('shortMessage').textContent=el('batchInfo').textContent='';
@@ -215,7 +218,7 @@ const durationText=plan=>Number((plan.frames/plan.fps).toFixed(2))+' s';
 const musicRange=plan=>time(plan.start/plan.fps)+' – '+time((plan.start+plan.frames)/plan.fps);
 const shortName=i=>'Short '+String(i+1).padStart(2,'0');
 function selectShort(i){
-  chosen=i;clearVideo();
+  chosen=i;clearVideo();loadComposition();
   const plan=batch.plans[i];
   [...el('shortList').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
   el('shortReview').hidden=false;el('shortEmpty').hidden=true;
@@ -271,8 +274,8 @@ el('previewShort').onclick=()=>work('Rendering short preview…',async()=>{
   clearVideo();
   el('previewHint').textContent='Rendering preview…';
   const result=await post('preview-short',{...state,batchId:batch.id,index:chosen}).catch(err=>{el('previewHint').textContent=err.message;throw err});
-  shortVideo.hidden=false;shortVideo.src=result.file;
-  el('previewHint').textContent='Playback copies · '+result.copies+' / '+result.sources+' sources. Remaining shots use originals.';
+  shortVideo.hidden=false;shortVideo.src=result.file;drawZones();
+  el('previewHint').textContent='Playback copies · '+result.copies+' / '+result.sources+' sources. Remaining shots use originals.'+(result.copies?' Copies are less smooth than the export.':'');
   tell('Preview ready.');shortVideo.play().catch(()=>tell('Preview ready. Press Play.'))
 });
 el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>{
@@ -292,7 +295,7 @@ el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>
 const drafts=new Map();
 function drawExclusions(){
   const m=current();
-  el('rangePanel').hidden=m?.kind!=='video';
+  el('rangePanel').hidden=m?.kind!=='video';drawFormat();
   if(m?.kind!=='video')return;
   const draft=drafts.get(m.name)||{};
   el('blockDraft').textContent='In '+(draft.start==null?'—':time(draft.start/30))+
