@@ -23,6 +23,21 @@ CALM = 3.4, 5.0         # Average and peak change on screen, at playback speed
 LINE = 4
 
 
+def check_layouts(value):
+    if (not isinstance(value, list) or not value or len(set(map(str, value))) != len(value)
+            or any(v not in LAYOUTS for v in value)):
+        raise ValueError('Tick at least one layout: Focus, Triptych or the first video frame.')
+
+
+def chosen_layouts(options, choice):
+    """Every version to export. A short can differ from the batch."""
+    # Early 0.15 test projects saved a single layout.
+    picked = next((d['layouts'] if 'layouts' in d else [d['layout']]
+                   for d in (choice, options) if 'layouts' in d or 'layout' in d), ['focus'])
+    check_layouts(picked)
+    return [v for v in LAYOUTS if v in picked]
+
+
 def plan_key(plan):
     """Name a sequence, so saved layout choices never apply to another one."""
     raw = json.dumps([plan['start'], plan['segments']])
@@ -34,9 +49,9 @@ def check_compositions(items):
         raise ValueError('Invalid short layouts.')
     for key, item in items.items():
         if (not re.fullmatch('[0-9a-f]{16}', key) or not isinstance(item, dict)
-                or item.get('layout', 'focus') not in LAYOUTS
                 or not isinstance(item.get('picks', {}), dict)):
             raise ValueError('Invalid short layout.')
+        chosen_layouts({}, item)
         for slot, pick in item.get('picks', {}).items():
             if not re.fullmatch(r'(top|bottom)-\d{1,3}', slot):
                 raise ValueError('Invalid outer shot.')
@@ -163,7 +178,7 @@ def shade(light, colour):
     return f"lutyuv=y='16+(val-16)*{light}':u='128+(val-128)*{colour}':v='128+(val-128)*{colour}'"
 
 
-def graph(layout, width, height, main, outer):
+def graph(layout, width, height, main, outer, flags='lanczos'):
     """Join the three bands. Inputs are filter chains that end on 30 fps frames.
 
     main and each outer item are (chain, picture, matrix). An outer item is
@@ -174,24 +189,26 @@ def graph(layout, width, height, main, outer):
     chain, pic, matrix = main
     blurred = sum(item is None for item in outer)
     steps = [f"[0:v:0]{chain},split={1+bool(blurred)}[main]"+('[back]' if blurred else ''),
-             f"[main]{cover(pic, width, heights[1], matrix)}[middle]"]
+             f"[main]{cover(pic, width, heights[1], matrix, flags)}[middle]"]
     names = ['', '[middle]', '']
     if blurred:
         # A wide blur loses nothing at quarter size and renders much faster.
         small = even(width/4), even(height/4)
         steps.append(f"[back]{cover(pic, *small, matrix, 'fast_bilinear')},gblur=sigma={small[0]/34:.2f},"
-                     f"scale={width}:{height}:flags=bicubic,{shade(.42, .8)},setsar=1,split={blurred}"
+                     f"{shade(.42, .8)},split={blurred}"
                      + ''.join(f'[back{i}]' for i, item in enumerate(outer) if item is None))
     source = 1
     for i, item in enumerate(outer):
         place = 2*i
         names[place] = f'[outer{i}]'
         if item is None:
-            top = 0 if not i else height-heights[2]
-            steps.append(f'[back{i}]crop={width}:{heights[place]}:0:{top}[outer{i}]')
+            # Enlarge only the visible band.
+            band = even(heights[place]/4)
+            steps.append(f'[back{i}]crop=iw:{band}:0:{0 if not i else small[1]-band},'
+                         f'scale={width}:{heights[place]}:flags=bicubic,setsar=1[outer{i}]')
         else:
             chain, other, tint = item
-            steps.append(f'[{source}:v:0]{chain},{cover(other, width, heights[place], tint)},'
+            steps.append(f'[{source}:v:0]{chain},{cover(other, width, heights[place], tint, flags)},'
                          f'{shade(.5, .75)}[outer{i}]')
             source += 1
     line = max(2, even(LINE*width/WIDTH))

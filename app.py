@@ -15,6 +15,7 @@ import tempfile
 import threading
 import webbrowser
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -84,7 +85,7 @@ class Project:
         self.scan_locks = {m['name']:threading.Lock() for m in self.media if m['kind']=='video'}
         self.short_batch = None
         self.borders = {}
-        self.border_lock = threading.Lock()
+        self.border_locks = {name:threading.Lock() for name in self.scan_locks}
         self.ffmpeg = shutil.which('ffmpeg')
         if not self.ffmpeg:
             try:
@@ -226,27 +227,30 @@ class Project:
 
     def find_borders(self, name):
         stamp = self.source_id(name)
-        with self.border_lock:
+        with self.border_locks[name]:
             if name in self.borders and self.borders[name][0] == stamp:
                 return self.borders[name][1]
+            found = analysis_cache.load_borders(self.document, name, stamp)
+            if found:
+                self.borders[name] = stamp, found
+                return found
             width, height, _ = self.video_info(name)
             seconds = self.duration(name)
-            try:
-                source = self.indexed_source(name)
-            except ValueError:
-                source = self.paths[name]
-            profiles = []
-            for i in range(framing.SAMPLES):
-                # Key frames only: fast, and never a picture with missing references.
+            def sample(i):
+                # Key frames only: fast, never a picture with missing references,
+                # and no need to index a transport stream first.
                 result = subprocess.run([self.ffmpeg, '-nostdin', '-v', 'error',
                     '-ss', str((i+.5)*seconds/framing.SAMPLES), '-noaccurate_seek', '-skip_frame', 'nokey',
-                    '-i', str(source), '-filter_complex', '[0:v:0]'+framing.border_filter(width, height),
+                    '-i', str(self.paths[name]), '-filter_complex', '[0:v:0]'+framing.border_filter(width, height),
                     '-an', '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                if len(result.stdout) == 32*max(width, height):
-                    profiles.append(result.stdout)
+                return result.stdout
+            with ThreadPoolExecutor(4) as pool:
+                profiles = [p for p in pool.map(sample, range(framing.SAMPLES))
+                            if len(p) == 32*max(width, height)]
             found = framing.find_borders(profiles, width, height)
             self.borders[name] = stamp, found
+            analysis_cache.store_borders(self.document, name, stamp, found)
             return found
 
     def picture(self, name, setting=None):
@@ -484,7 +488,7 @@ class Project:
         if not beats or not clips:
             raise ValueError('Mark flight moments and music accents first.')
         # The layout only changes the rendering, never the planned sequence.
-        options = {k:v for k,v in data.get('shortOptions',{}).items() if k!='layout'}
+        options = {k:v for k,v in data.get('shortOptions',{}).items() if k not in ('layout','layouts')}
         names = sorted({c['name'] for c in clips})
         music = data['music']
         stamps = []
@@ -512,12 +516,19 @@ class Project:
         self.short_batch = batch
         return batch
 
-    def compose(self, data, plan):
-        """Resolve the layout, picture formats and outer shots of one short."""
+    def layouts(self, data, plan):
         check_options(data.get('shortOptions', {}))
         vertical.check_compositions(data.get('compositions', {}))
+        return vertical.chosen_layouts(data.get('shortOptions', {}),
+                                       data.get('compositions', {}).get(plan['key'], {}))
+
+    def compose(self, data, plan, layout=None):
+        """Resolve the layout, picture formats and outer shots of one short."""
+        available = self.layouts(data, plan)
+        layout = layout or available[0]
+        if layout not in available:
+            raise ValueError('Tick this layout first.')
         choice = data.get('compositions', {}).get(plan['key'], {})
-        layout = choice.get('layout') or data.get('shortOptions', {}).get('layout', 'focus')
         if layout == 'original':
             width, height = self.output_size()
             return dict(layout=layout, width=width, height=height, outer=[], pictures={})
@@ -542,16 +553,17 @@ class Project:
             outer = vertical.outer_shots(plan, tracks, rates, blocked, lengths, picks)
             verify_ranges(vertical.outer_ranges(outer), blocked)
             names |= {s['name'] for s in outer if s['name']}
-        formats = data.get('framing', {})
-        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer,
-                    pictures={name:self.picture(name, formats.get(name)) for name in sorted(names)})
+        formats, names = data.get('framing', {}), sorted(names)
+        with ThreadPoolExecutor(3) as pool:
+            pictures = dict(zip(names, pool.map(lambda name: self.picture(name, formats.get(name)), names)))
+        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, pictures=pictures)
 
     def compose_short(self, data):
         batch = self.plan_shorts(data)
         index = data['index']
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short first.')
-        return self.compose(data, batch['plans'][index])
+        return self.compose(data, batch['plans'][index], data.get('layout'))
 
     def short_preview(self, data):
         batch = self.plan_shorts(data)
@@ -559,7 +571,7 @@ class Project:
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short to preview.')
         plan = batch['plans'][index]
-        composition = self.compose(data, plan)
+        composition = self.compose(data, plan, data.get('layout'))
         names = {name for name,_,_ in plan['segments']} | {s['name'] for s in composition['outer'] if s['name']}
         copies = {}
         for i,m in enumerate(self.media):
@@ -575,24 +587,28 @@ class Project:
 
     def export_shorts(self, data):
         batch = self.plan_shorts(data)
-        self.begin_export(data, batch['plans'])
-        compositions = [self.compose(data, plan) for plan in batch['plans']]
+        versions = [(number, plan, layout) for number,plan in enumerate(batch['plans'],1)
+                    for layout in self.layouts(data, plan)]
+        self.begin_export(data, [plan for _,plan,_ in versions])
+        compositions = [self.compose(data, plan, layout) for _,plan,layout in versions]
         key = hashlib.sha256(json.dumps([batch['id'],compositions]).encode()).hexdigest()
         archive = self.cache/f'shorts-{key}.zip'
         if not archive.exists():
             with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
                 work = Path(scratch)
                 with zipfile.ZipFile(work/'shorts.zip', 'w') as bundle:
-                    for number,plan in enumerate(batch['plans'],1):
-                        self.progress = dict(self.progress, index=number)
+                    for i,(number,plan,layout) in enumerate(versions):
+                        self.progress = dict(self.progress, index=i+1)
                         part = work/'short.mp4'
-                        self.render_plan(data, False, plan, part, composition=compositions[number-1])
+                        self.render_plan(data, False, plan, part, composition=compositions[i])
                         prefix = self.document.name+'_' if self.document else 'fpv-short-'
-                        entry = zipfile.ZipInfo(f'{prefix}{number:02d}.mp4')
+                        # Name the layout only when a short has several versions.
+                        suffix = f'_{layout}' if len(self.layouts(data, plan)) > 1 else ''
+                        entry = zipfile.ZipInfo(f'{prefix}{number:02d}{suffix}.mp4')
                         with part.open('rb') as src, bundle.open(entry,'w',force_zip64=True) as dst:
                             shutil.copyfileobj(src,dst)
                 os.replace(work/'shorts.zip', archive)
-        return {'file':archive.name,'count':len(batch['plans'])}
+        return {'file':archive.name,'count':len(versions)}
 
     def render(self, data, preview):
         plan = self.plan(data)
@@ -622,7 +638,7 @@ class Project:
             # In this case only, decode linearly from the first frame.
             return self.paths[name], 0, [], False
 
-    def vertical_cut(self, plan, composition, i, cursor, size, copies):
+    def vertical_cut(self, plan, composition, i, cursor, size, copies, preview):
         """FFmpeg inputs and filter graph for one main shot and its outer bands."""
         inputs = []
 
@@ -647,7 +663,8 @@ class Project:
                          s['start'] <= cursor < s['start']+s['frames']), None)
             outer.append(chain(shot['name'], shot['source'], frames, shot['rate'], cursor-shot['start'])
                          if shot and shot['name'] else None)
-        return [*inputs, '-filter_complex', vertical.graph(composition['layout'], *size, main, outer),
+        return [*inputs, '-filter_complex', vertical.graph(composition['layout'], *size, main, outer,
+                                                         'bilinear' if preview else 'lanczos'),
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
 
@@ -663,15 +680,18 @@ class Project:
         unit = 1 if pixel_format == 'yuv444p' else 2
         with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
             work = Path(scratch)
-            files = []
-            cursor = 0
-            for i, (name, offset, frames) in enumerate(segments):
-                base = self.progress.get('done', 0)
+            base, lock, counts = self.progress.get('done', 0), threading.Lock(), {}
+
+            def cut(i):
+                name, offset, frames = segments[i]
+
                 def report(count):
-                    self.progress = dict(self.progress, done=base + min(count, frames))
-                part = f'plan_{i}.mp4'
+                    with lock:
+                        counts[i] = min(count, frames)
+                        self.progress = dict(self.progress, done=base+sum(counts.values()))
                 if tall:
-                    cut = self.vertical_cut(plan, composition, i, cursor, (w,h), copies)
+                    cursor = sum(n for _,_,n in segments[:i])
+                    args = self.vertical_cut(plan, composition, i, cursor, (w,h), copies, preview)
                 else:
                     # Fit each source, including portrait footage, without stretching it.
                     scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
@@ -685,18 +705,44 @@ class Project:
                         vf = 'setpts=PTS-STARTPTS,'+vf
                     if plan['mode']=='classic' or playback:
                         vf += ',tpad=stop_mode=clone:stop_duration=1'
-                    cut = [*start_at, '-i', source, '-map', '0:v:0', '-vf', vf]
-                cursor += frames
-                self.run([*cut, '-an', '-frames:v', frames, '-c:v', 'libx264', '-preset',
-                          'ultrafast' if preview else 'veryfast', '-crf', 25 if preview else 18,
-                          '-pix_fmt', pixel_format, work/part],
-                         expected=frames if plan['mode']=='adaptive' else None,
-                         report=None if preview else report)
+                    args = [*start_at, '-i', source, '-map', '0:v:0', '-vf', vf]
+                # On DVR footage superfast at 19 keeps slightly more detail than
+                # veryfast at 18 and renders faster. Files are larger.
+                args += ['-an', '-frames:v', frames, '-c:v', 'libx264', '-preset',
+                         'ultrafast' if preview else 'superfast', '-crf', 25 if preview else 19,
+                         '-pix_fmt', pixel_format]
+                part = work/f'plan_{i}.mp4'
+                expected = frames if plan['mode']=='adaptive' else None
                 if not preview:
+                    self.run([*args, part], expected=expected, report=report)
                     report(frames)
+                    return
+                # Keep preview cuts, so changing one outer video renders one cut.
+                # Copies and indexed streams already have names tied to their content.
+                stamp = [self.source_id(n) for n in sorted({name}|{s['name'] for s in outer if s['name']})]
+                key = hashlib.sha256(json.dumps([list(map(str, args)), stamp]).encode()).hexdigest()
+                kept = self.cache/f'cut-{key}.mp4'
+                if not kept.exists():
+                    self.run([*args, part], expected=expected)
+                    os.replace(part, kept)
+                shutil.copyfile(kept, part)
+            outer = composition['outer'] if tall else []
+            # Decoding and scaling barely use a second core, so render several
+            # cuts at once. Each one is independent, and concat keeps the order.
+            with ThreadPoolExecutor(max(2, min(6 if preview else 4, (os.cpu_count() or 2)//2))) as pool:
+                jobs = [pool.submit(cut, i) for i in range(len(segments))]
+                try:
+                    for job in jobs:
+                        job.result()
+                except BaseException:
+                    for job in jobs:
+                        job.cancel()
+                    raise
+            files = []
+            for i, (_, _, frames) in enumerate(segments):
                 # MP4 metadata may round a final frame down. Use the planned
                 # length for concat so rounding cannot accumulate across shots.
-                files.extend([f"file '{part}'", f"duration {frames/FPS:.9f}"])
+                files.extend([f"file 'plan_{i}.mp4'", f"duration {frames/FPS:.9f}"])
             listing = work/'plans.txt'
             listing.write_text('\n'.join(files), encoding='utf-8')
             tmp = work/'output.mp4'
@@ -706,6 +752,11 @@ class Project:
                       '-movflags', '+faststart', tmp.name], cwd=work)
             os.replace(tmp, out)
             return {'file': out.name, 'segments': segments, 'start': start, 'fps': FPS}
+
+
+class Server(ThreadingHTTPServer):
+    # The default backlog of 5 can refuse connections while a page loads.
+    request_queue_size = 64
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1039,7 +1090,7 @@ def main():
     if root and not root.is_dir():
         raise SystemExit('Folder not found.')
     with tempfile.TemporaryDirectory(prefix='fpv-cut-') as cache:
-        with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+        with Server(('127.0.0.1', 0), Handler) as server:
             server.cache, server.projects, server.lock = cache, {}, threading.Lock()
             server.token = secrets.token_urlsafe(24)
             server.address = f'127.0.0.1:{server.server_port}'

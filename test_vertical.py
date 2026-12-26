@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 import vertical
 from app import Project, VERSION
@@ -158,20 +159,69 @@ class Rendering(unittest.TestCase):
 
     def test_save_and_reopen(self):
         data = dict(clips=[], beats=[], music='', framing={'wide.mp4': dict(camera='4:3', trim=False)},
-                    compositions={'a'*16: dict(layout='triptych', picks={
+                    compositions={'a'*16: dict(layouts=['triptych', 'focus'], picks={
                         'top-0': None, 'bottom-2': dict(name='wide.mp4', start=30)})},
-                    shortOptions=dict(count=2, duration=30, layout='triptych'))
+                    shortOptions=dict(count=2, duration=30, layouts=['focus', 'triptych']))
         doc = Document.create(self.root, 'Formats', self.p, data, VERSION)
         self.assertEqual(validate(read_document(doc.path)[0], self.p.media), data)
         for bad in (dict(framing={'wide.mp4': dict(camera='wide')}), dict(framing=[]),
-                    dict(shortOptions=dict(layout='fullscreen')), dict(compositions={'x': {}}),
+                    dict(shortOptions=dict(layouts=['fullscreen'])), dict(shortOptions=dict(layouts=[])),
+                    dict(compositions={'x': {}}), dict(compositions={'a'*16: dict(layouts=['focus', 'focus'])}),
                     dict(compositions={'a'*16: dict(picks={'middle-0': None})}),
                     dict(compositions={'a'*16: dict(picks={'top-0': dict(name='wide.mp4', start=-1)})})):
             with self.assertRaises(ValueError):
                 validate(dict(data, **bad), self.p.media)
 
+    def test_borders_are_measured_once_per_file(self):
+        doc = Document.create(self.root, 'Borders', self.p, dict(clips=[], beats=[], music=''), VERSION)
+        first, second = (Project(self.p.root, self.root) for _ in range(2))
+        first.document = second.document = doc
+        self.assertEqual(first.find_borders('stretched.ts'), (20, 0, 20, 0))
+        with patch('app.subprocess.run', side_effect=AssertionError('Measured again')):
+            self.assertEqual(second.find_borders('stretched.ts'), (20, 0, 20, 0))
+
+
+class Layouts(unittest.TestCase):
+    def test_choice_per_batch_and_per_short(self):
+        chosen = vertical.chosen_layouts
+        self.assertEqual(chosen({}, {}), ['focus'])
+        self.assertEqual(chosen(dict(layouts=['triptych', 'focus']), {}), ['focus', 'triptych'])
+        self.assertEqual(chosen(dict(layouts=['focus']), dict(layouts=['original'])), ['original'])
+        # The first 0.15 test builds saved one layout.
+        self.assertEqual(chosen(dict(layout='triptych'), dict(picks={})), ['triptych'])
+
 
 class Batch(unittest.TestCase):
+    def test_versions_and_kept_preview_cuts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(__file__).resolve().parent/'shorts-demo'
+            p = Project(root, tmp)
+            data = validate(read_document(root/'markers-single-flight.json')[0], p.media)
+            data['shortOptions'] = dict(count=2, duration=20, layouts=['focus', 'triptych'])
+            plans = p.plan_shorts(data)['plans']
+            data['compositions'] = {plans[1]['key']: dict(layouts=['focus'])}
+            with self.assertRaisesRegex(ValueError, 'Tick this layout'):
+                p.compose_short(dict(data, index=1, layout='triptych'))
+            p.document = Document.create(Path(tmp), 'Versions', p, data, VERSION)
+            view = dict(data, index=0, layout='triptych')
+            p.short_preview(view)
+            cuts = len(list(p.cache.glob('cut-*.mp4')))
+            self.assertEqual(cuts, len(plans[0]['segments']))
+            # Changing one outer video only renders the cuts below it.
+            shot = p.compose_short(view)['outer'][0]
+            data['compositions'][plans[0]['key']] = dict(picks={shot['slot']: dict(name='motion.mp4', start=310)})
+            p.short_preview(dict(data, index=0, layout='triptych'))
+            changed, cursor = 0, 0
+            for _, _, size in plans[0]['segments']:
+                changed += shot['start'] <= cursor < shot['start']+shot['frames']
+                cursor += size
+            self.assertEqual(len(list(p.cache.glob('cut-*.mp4'))), cuts+changed)
+            result = p.export_shorts(data)
+            self.assertEqual((result['count'], p.progress['index'], p.progress['count']), (3, 3, 3))
+            self.assertEqual(p.progress['done'], p.progress['total'])
+            saved = [Path(f).name for f in p.document.publish(p.cache/result['file'], shorts=True)]
+            self.assertEqual(saved, ['Versions_01_focus.mp4', 'Versions_01_triptych.mp4', 'Versions_02.mp4'])
+
     def test_exclusions_hold_in_every_band(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(__file__).resolve().parent/'shorts-demo'

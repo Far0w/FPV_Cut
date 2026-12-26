@@ -11,7 +11,7 @@ import zipfile
 
 from framing import check_setting
 from tags import clean_tags
-from vertical import LAYOUTS, check_compositions
+from vertical import check_compositions, chosen_layouts
 
 FORMAT = 'fpv-cut/1'
 LIMIT = 16_000_000
@@ -106,8 +106,7 @@ def check_options(options):
         value = options.get(key,lo)
         if type(value) is not int or not lo <= value <= hi:
             raise ValueError(f'Short {key} must be a whole number from {lo} to {hi}.')
-    if options.get('layout','focus') not in LAYOUTS:
-        raise ValueError('Choose Focus, Triptych or the original frame.')
+    chosen_layouts(options, {})
     if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse')):
         raise ValueError('Invalid short option.')
 
@@ -213,9 +212,11 @@ class Document:
         # Render to temporary storage first. Reserve the entire batch before
         # publishing to avoid overwriting any earlier export.
         with tempfile.TemporaryDirectory(dir=folder) as scratch:
-            parts = []
+            parts, versions = [], ['']
             if shorts:
                 with zipfile.ZipFile(file) as bundle:
+                    # Keep the number and layout given to each version.
+                    versions = [re.search(r'_?(\d+(?:_[a-z]+)?)\.mp4$',n)[1] for n in bundle.namelist()]
                     for i,entry in enumerate(bundle.infolist(),1):
                         part = Path(scratch)/str(i)
                         with bundle.open(entry) as src, part.open('wb') as dst:
@@ -227,8 +228,7 @@ class Document:
             iteration = 1
             while True:
                 base = self.name + (f' ({iteration})' if iteration>1 else '')
-                targets = [folder/(base+(f'_{i:02d}' if shorts else '')+'.mp4')
-                           for i in range(1,len(parts)+1)]
+                targets = [folder/(base+(f'_{v}' if shorts else '')+'.mp4') for v in versions]
                 reserved = []
                 try:
                     for path in targets:
