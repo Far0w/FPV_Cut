@@ -563,7 +563,20 @@ class Project:
         index = data['index']
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short first.')
-        return self.compose(data, batch['plans'][index], data.get('layout'))
+        composition = self.compose(data, batch['plans'][index], data.get('layout'))
+        self.prepare_sources(composition['pictures'])
+        return composition
+
+    def prepare_sources(self, names):
+        """Index transport streams while the user looks at the short."""
+        def index(name):
+            try:
+                self.indexed_source(name)
+            except (OSError, ValueError):
+                pass  # The preview or export reports the problem.
+        for name in names:
+            if name in self.ts_locks:
+                threading.Thread(target=index, args=(name,), daemon=True).start()
 
     def short_preview(self, data):
         batch = self.plan_shorts(data)

@@ -3,6 +3,7 @@ import math
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 import zipfile
 from unittest.mock import patch
@@ -179,6 +180,15 @@ class Rendering(unittest.TestCase):
         self.assertEqual(first.find_borders('stretched.ts'), (20, 0, 20, 0))
         with patch('app.subprocess.run', side_effect=AssertionError('Measured again')):
             self.assertEqual(second.find_borders('stretched.ts'), (20, 0, 20, 0))
+
+    def test_streams_are_indexed_ahead_of_the_preview(self):
+        p = Project(self.p.root, self.root)
+        with patch.object(p, 'indexed_source', side_effect=ValueError) as index:
+            before = set(threading.enumerate())
+            p.prepare_sources(self.names)
+            for thread in set(threading.enumerate())-before:
+                thread.join(10)
+        index.assert_called_once_with('stretched.ts')
 
 
 class Layouts(unittest.TestCase):
