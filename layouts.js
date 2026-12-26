@@ -72,7 +72,7 @@ el('formatAll').onclick=()=>{
 };
 
 // Layouts of each short. The sequence stays the same, so no rebuild is needed.
-const layoutNames={focus:'Focus',triptych:'Triptych',original:'First video’s frame'};
+const layoutNames={focus:'Focus',triptych:'Triptych accent',original:'First video’s frame'};
 let composition=null,composeSerial=0,choosing='',shown='focus';
 const seenShots=new Map(),previews=new Map();
 const layoutsOf=plan=>state.compositions[plan.key]?.layouts||state.shortOptions.layouts;
@@ -86,6 +86,7 @@ const layoutBoxes=id=>[...el(id).querySelectorAll('input')];
 function layoutButtons(){
   for(const box of [...layoutBoxes('batchLayouts'),...layoutBoxes('oneLayouts')])box.disabled=busy;
   for(const button of el('layoutTabs').children)button.disabled=busy;
+  for(const id of ['accentClip','accentLength'])el(id).disabled=busy;
   for(const control of el('outerShots').querySelectorAll('button,select,input'))control.disabled=busy
 }
 function drawLayouts(){
@@ -105,7 +106,7 @@ function drawLayouts(){
   el('shorts').textContent='Export '+count+(count===1?' short':' shorts')+(files>count?' · '+files+' files':'')
 }
 function showPreview(result,at=0){
-  shortVideo.hidden=false;shortVideo.src=result.file;drawZones();
+  shortVideo.hidden=false;shortVideo.src=result.file;drawZones();drawSeek();
   if(at)shortVideo.addEventListener('loadedmetadata',()=>{shortVideo.currentTime=Math.min(at,shortVideo.duration)},{once:true});
   el('previewHint').textContent='Playback copies · '+result.copies+' / '+result.sources+' sources. Remaining shots use originals.'+(result.copies?' Copies are less smooth than the export.':'')
 }
@@ -193,8 +194,13 @@ function drawComposition(){
     '. Change it in 02 Mark, Picture format.':'';
   const list=el('outerShots');list.replaceChildren();
   if(composition.layout!=='triptych')return;
+  drawAccent();
+  const accent=composition.accent;
+  if(!accent){el('outerInfo').textContent='No marked action in this short. It stays in Focus.';return}
   const empty=composition.outer.filter(s=>!s.name&&!s.manual).length;
-  el('outerInfo').textContent='Slow, calm footage picked automatically. '+
+  const end=accent.start+accent.frames;
+  el('outerInfo').textContent='Focus, then Triptych from '+time(accent.start/30)+' to '+time(end/30)+
+    (end<batch.plans[chosen].frames?', then Focus again':'')+'. Trick and music stay in place. Outer videos are slow, calm footage picked automatically. '+
     (empty?empty+' passage(s) without calm footage left show the blurred main picture.':'');
   for(const shot of composition.outer){
     const row=make('div','entry'),label=make('span','marker-title',(shot.band==='top'?'Top':'Bottom')+
@@ -220,6 +226,27 @@ function saveComposition(change){
   const keys=Object.keys(saved);
   for(const old of keys.slice(0,Math.max(0,keys.length-500)))if(old!==key)delete saved[old];
 }
+function drawAccent(){
+  const plan=batch.plans[chosen],saved=state.compositions[plan.key]?.accent||{},list=el('accentClip');
+  const auto=composition.accent&&!composition.accent.manual?' · '+clipTitle(state.clips[composition.accent.clip]):'';
+  list.replaceChildren(new Option('Automatic'+auto,''));
+  let cursor=0;
+  plan.segments.forEach(([,,size],k)=>{
+    const i=plan.order[k];
+    if(i!==null){
+      const option=clipOption(state.clips[i],i);option.text=time(cursor/plan.fps)+' · '+option.text;list.append(option)
+    }
+    cursor+=size
+  });
+  list.value=composition.accent?.manual?String(composition.accent.clip):'';
+  el('accentLength').value=String(saved.seconds??2)
+}
+el('accentClip').onchange=el('accentLength').onchange=()=>{
+  const value=el('accentClip').value,accent={seconds:Number(el('accentLength').value)};
+  if(value!=='')accent.clip=clipPlace(state.clips[value]);
+  // Outer videos were chosen for the length and place of the former accent.
+  editComposition({accent,picks:undefined})
+};
 function editComposition(change){
   saveComposition(change);
   // Outer videos only appear in Triptych: other versions stay valid.
