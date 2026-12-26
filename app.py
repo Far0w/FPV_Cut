@@ -1,0 +1,755 @@
+"""FPV Cut · local marker editor and FFmpeg export. Python 3.9+."""
+import argparse
+import hashlib
+import json
+import math
+import mimetypes
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import webbrowser
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from planner import FPS, Placement, time_limits
+from shorts import Shorts
+from tags import vocabulary, remember_tags
+from motion import scan
+from adaptive import Adaptive
+from project_files import (Document, FORMAT, LIMIT, project_media, read_document,
+                           validate, subfolder)
+
+VERSION = '0.12.1'
+VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
+AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
+
+
+def transport_stream(path):
+    # The .ts extension also belongs to TypeScript. Look for MPEG packet
+    # boundaries before indexing a directory that may contain source code.
+    try:
+        with path.open('rb') as f:
+            data = f.read(16384)
+    except OSError:
+        return False
+    for stride in (188,192,204):
+        i = data.find(b'\x47')
+        while 0 <= i < len(data)-3*stride:
+            if data[i+stride]==data[i+2*stride]==data[i+3*stride]==0x47:
+                return True
+            i = data.find(b'\x47',i+1)
+    return False
+
+
+class Project:
+    def __init__(self, root, cache):
+        self.root = root
+        self.cache = Path(cache)
+        self.paths = {}
+        self.media = []
+        self.document = self.saved = self.parent = None
+        self.import_name = ''
+        self.demo = False
+        for path in project_media(root):
+            ext = path.suffix.lower()
+            if ext not in VIDEO | AUDIO or not path.is_file() or root not in path.resolve().parents:
+                continue
+            if ext=='.ts' and not transport_stream(path):
+                continue
+            name = path.relative_to(root).as_posix()
+            self.paths[name] = path
+            self.media.append({'name': name, 'kind': 'video' if ext in VIDEO else 'audio'})
+        self.media.sort(key=lambda m: (Path(m['name']).name.casefold(), m['name'].casefold(), m['name']))
+        self.reference = next((m['name'] for m in self.media if m['kind']=='video'), None)
+        self.proxy_lock = threading.Lock()
+        self.headers = {}
+        self.ts_locks = {name:threading.Lock() for name,p in self.paths.items() if p.suffix.lower()=='.ts'}
+        self.motion = {}
+        self.scan_locks = {m['name']:threading.Lock() for m in self.media if m['kind']=='video'}
+        self.short_batch = None
+        self.ffmpeg = shutil.which('ffmpeg')
+        if not self.ffmpeg:
+            try:
+                import imageio_ffmpeg
+                self.ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            except (ImportError, RuntimeError):
+                raise ValueError("Install FFmpeg or run python -m pip install imageio-ffmpeg")
+        self.plan_key = self.last_plan = None
+
+    def refresh_music(self):
+        # Keep existing media indexes stable for players and active copies.
+        for path in project_media(self.root):
+            if path.suffix.lower() not in AUDIO or not path.is_file():
+                continue
+            name = path.relative_to(self.root).as_posix()
+            if name not in self.paths and self.root in path.resolve().parents:
+                self.paths[name] = path
+                self.media.append({'name':name,'kind':'audio'})
+        return self.media
+
+    def run(self, args, *, cwd=None, expected=None):
+        result = subprocess.run([self.ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error',
+                                 '-y', *(['-progress','pipe:1','-nostats'] if expected else []), *map(str, args)], capture_output=True, cwd=cwd)
+        if result.returncode:
+            raise ValueError(result.stderr.decode(errors='replace')[-1500:] or 'FFmpeg failed.')
+
+        if expected:
+            counts = re.findall(rb'^frame=\s*(\d+)',result.stdout,re.M)
+            if not counts or int(counts[-1]) != expected:
+                raise ValueError('A source ended before the planned cut. Check the original file and try a different marker.')
+
+    def indexed_source(self, name):
+        # Direct input seeking in a transport stream can land between key
+        # frames, freezing a cut until the next IDR. Rewrap the original
+        # video once, on demand, for both browser seeking and precise cuts.
+        path = self.paths[name]
+        if name not in self.ts_locks:
+            return path
+        with self.ts_locks[name]:
+            st = path.stat()
+            key = hashlib.sha256(json.dumps([name,st.st_size,st.st_mtime_ns]).encode()).hexdigest()
+            dest = self.cache/f'dvr-{key}.mp4'
+            if dest.is_file():
+                return dest
+            stage = self.cache/(secrets.token_hex(12)+'.mp4')
+            args = ['-fflags','+genpts','-i',path,'-map','0:v:0','-c:v','copy',
+                    '-abort_on','empty_output','-movflags','+faststart']
+            if self.video_info(name)[2]=='hevc':
+                args += ['-tag:v','hvc1']
+            try:
+                # A DVR microphone can start slightly earlier than video.
+                # Place the first image at zero, like the motion scanner.
+                audio = re.search(r'Audio:\s*(\w+)',self.header(name))
+                if audio:
+                    try:
+                        audio_codec = 'copy' if audio[1]=='aac' else 'aac'
+                        self.run([*args,'-map','0:a:0','-c:a',audio_codec,
+                                  '-bsf:v','setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS',stage])
+                    except ValueError:
+                        # Some recorders use audio that MP4 cannot carry.
+                        self.run([*args,'-an',stage])
+                else:
+                    self.run([*args,'-an',stage])
+                os.replace(stage,dest)
+            finally:
+                stage.unlink(missing_ok=True)
+            return dest
+
+    def probe(self, path):
+        result = subprocess.run([self.ffmpeg,'-nostdin','-hide_banner','-i',str(path)],capture_output=True)
+        return result.stderr.decode(errors='replace')
+
+    def header(self, name):
+        # The bundled imageio-ffmpeg installation may have no ffprobe binary.
+        stat = self.paths[name].stat()
+        stamp = stat.st_size, stat.st_mtime_ns
+        cached = self.headers.get(name)
+        if not cached or cached[0] != stamp:
+            cached = stamp, self.probe(self.paths[name])
+            self.headers[name] = cached
+        return cached[1]
+
+    def duration(self, name):
+        pattern = r'Duration:\s*(\d+):(\d+):([\d.]+)'
+        match = re.search(pattern,self.header(name))
+        if name in self.ts_locks and (not match or not any(map(float,match.groups()))):
+            # Missing duration on a readable TS, e.g. after a recording
+            # was interrupted. The indexed container has a sample table.
+            match = re.search(pattern,self.probe(self.indexed_source(name)))
+        if not match:
+            raise ValueError(f'Cannot read the duration of {name}.')
+        h, m, seconds = map(float, match.groups())
+        return h * 3600 + m * 60 + seconds
+
+    def video_info(self, name):
+        info = self.header(name)
+        stream = re.search(r'^\s*Stream #\d+:\d+[^\n]*?Video:\s*(\w+)[^\n]*?\b([1-9]\d*)x([1-9]\d*)\b', info, re.M)
+        if not stream:
+            raise ValueError(f'Cannot read video dimensions for {name}. Check this file and reopen the folder.')
+        width, height = int(stream[2]), int(stream[3])
+        if min(width, height) < 2:
+            raise ValueError(f'Invalid video dimensions for {name}.')
+        details = re.split(r'\n\s*Stream #', info[stream.end():], maxsplit=1)[0]
+        rotation = re.search(r'(?:rotation of |rotate\s*:\s*)(-?[\d.]+)', details, re.I)
+        if rotation and round(float(rotation[1])) % 180 == 90:
+            width, height = height, width
+        return width, height, stream[1]
+
+    def output_size(self):
+        if not self.reference:
+            raise ValueError('Open a folder with at least one video.')
+        return self.video_info(self.reference)[:2]
+
+    def proxy_path(self, index):
+        item = self.media[index]
+        suffix = '.m4a' if item['kind']=='audio' else '.mp4'
+        if self.document:
+            dest = self.document.proxy(self.paths[item['name']],suffix)
+            if dest.is_symlink():
+                raise ValueError('Unexpected playback copy link.')
+            return dest
+        return self.cache/f'proxy-{index}{suffix}'
+
+    def copies(self):
+        return {i:f'proxy-{i}'+('.m4a' if m['kind']=='audio' else '.mp4')
+                for i,m in enumerate(self.media) if self.proxy_path(i).is_file()}
+
+    def playback_copy(self, index):
+        if type(index) is not int or not 0 <= index < len(self.media):
+            raise ValueError('Unknown media file.')
+        item = self.media[index]
+        name = item['name']
+        audio = item['kind'] == 'audio'
+        dest = self.proxy_path(index)
+        url = f'proxy-{index}{dest.suffix}'
+        with self.proxy_lock:
+            if dest.exists():
+                return url
+            stage = dest.with_name(secrets.token_hex(12) + dest.suffix)
+            source = self.paths[name]
+            decoder = []
+            if audio:
+                options = ['-vn', '-c:a', 'aac']
+            else:
+                width, height, codec = self.video_info(name)
+                if codec == 'mjpeg' and max(width, height) >= 640:
+                    decoder = ['-lowres:v', '2']
+                # Reduce temporal resolution before scaling and encoding. The
+                # input time base stays intact for placing markers on originals.
+                vf = ("fps=15:round=up,"
+                      "scale='max(2,2*trunc(min(320,min(iw,180*dar))/2))':"
+                      "'max(2,2*trunc(min(180,min(iw/dar,320/dar))/2))':flags=fast_bilinear,setsar=1")
+                if name in self.ts_locks:
+                    vf = 'setpts=PTS-STARTPTS,'+vf
+                options = ['-filter_threads', '1', '-map', '0:v:0', '-an', '-vf', vf, '-c:v', 'libx264',
+                           '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '31', '-threads', '2', '-g', '15']
+            try:
+                args = ['-i', source, *options, stage]
+                try:
+                    self.run([*decoder, *args])
+                except ValueError:
+                    if not decoder:
+                        raise
+                    self.run(args)
+                if not stage.stat().st_size:
+                    raise ValueError(f'No playback frames for {name}.')
+                os.replace(stage, dest)
+            finally:
+                stage.unlink(missing_ok=True)
+        return url
+
+    def frame(self, name, t, extensions):
+        if name not in self.paths or self.paths[name].suffix.lower() not in extensions:
+            raise ValueError('File missing from the selected folder.')
+        if not isinstance(t, (int, float)) or not math.isfinite(t) or not 0 <= t < self.duration(name):
+            raise ValueError(f'Marker outside the duration of {name}.')
+        end = math.floor(self.duration(name) * FPS)
+        if end < 1:
+            raise ValueError('File is shorter than one frame.')
+        return min(end - 1, round(t * FPS)), end
+
+    def scan_motion(self, name):
+        if name not in self.paths or self.paths[name].suffix.lower() not in VIDEO:
+            raise ValueError('Choose a video from this folder.')
+        path = self.paths[name]
+        stat = path.stat()
+        stamp = stat.st_size, stat.st_mtime_ns
+        with self.scan_locks[name]:
+            if name not in self.motion or self.motion[name][0] != stamp:
+                w, _, codec = self.video_info(name)
+                end = math.floor(self.duration(name) * FPS)
+                self.motion[name] = stamp, scan(self.ffmpeg, path, end, w>=640 and codec=='mjpeg')
+            return self.motion[name][1]
+
+    def plan(self, data):
+        clips = data['clips']
+        beats = [dict(t=b) if isinstance(b, (int, float)) else b for b in data['beats']]
+        mode = data.get('mode','adaptive')
+        if mode not in ('adaptive','classic'):
+            raise ValueError('Unknown editing mode.')
+        names = sorted({c['name'] for c in clips})
+        stamps = []
+        for name in names+[data['music']]:
+            if name not in self.paths:
+                raise ValueError('File missing from the selected folder.')
+            stat = self.paths[name].stat()
+            stamps.append((stat.st_size,stat.st_mtime_ns))
+        key = json.dumps([mode,clips,beats,data['music'],stamps], sort_keys=True)
+        if key == self.plan_key:
+            return self.last_plan
+        points = [self.frame(c['name'], c['t'], VIDEO) for c in clips]
+        anchors = [self.frame(data['music'], b['t'], AUDIO)[0] for b in beats]
+        if len(set(anchors)) != len(anchors):
+            raise ValueError('Two music accents fall on the same frame.')
+        music_end = math.floor(self.duration(data['music']) * FPS)
+        if mode=='adaptive':
+            tracks = {name:self.scan_motion(name) for name in names}
+            engine = Adaptive(clips, beats, points, anchors, music_end, tracks)
+            if not engine.candidates:
+                message = 'No moving synced moment found. Mark an active passage or switch to Classic.'
+                if any(reason.startswith('Analog static') for reason in engine.excluded.values()):
+                    message = 'No usable synced moment. Move the marker away from analog static or mark another moving shot.'
+                plan = dict(pairs=[],frames=0,fps=FPS,excluded=engine.excluded,error=message)
+            else:
+                plan = engine.optimize()
+            plan['staticFrames'] = sum(t.static_frames for t in tracks.values())
+        else:
+            plan = Placement(clips, beats, points, anchors, music_end).optimize()
+        plan['mode'] = mode
+        self.plan_key, self.last_plan = key, plan
+        return plan
+
+    def plan_shorts(self, data):
+        clips = data['clips']
+        beats = [b if isinstance(b,dict) else {'t':b} for b in data['beats']]
+        if not beats or not clips:
+            raise ValueError('Mark flight moments and music accents first.')
+        options = data.get('shortOptions',{})
+        names = sorted({c['name'] for c in clips})
+        music = data['music']
+        stamps = []
+        for name in names+[music,self.reference]:
+            if name not in self.paths:
+                raise ValueError('File missing from the selected folder.')
+            stat = self.paths[name].stat()
+            stamps.append((name,stat.st_size,stat.st_mtime_ns))
+        key = [VERSION,clips,beats,options,stamps,self.document.name if self.document else None]
+        digest = hashlib.sha256(json.dumps(key,sort_keys=True).encode()).hexdigest()
+        if data.get('batchId') and data['batchId'] != digest:
+            raise ValueError('The footage or settings changed. Build the shorts again.')
+        if self.short_batch and self.short_batch['id']==digest:
+            return self.short_batch
+        points = [self.frame(c['name'],c['t'],VIDEO) for c in clips]
+        anchors = [self.frame(music,b['t'],AUDIO)[0] for b in beats]
+        end = math.floor(self.duration(music)*FPS)
+        tracks = {name:self.scan_motion(name) for name in names}
+        batch = Shorts(clips,points,beats,anchors,end,tracks,options).build()
+        batch['id'] = digest
+        self.short_batch = batch
+        return batch
+
+    def short_preview(self, data):
+        batch = self.plan_shorts(data)
+        index = data['index']
+        if type(index) is not int or not 0 <= index < len(batch['plans']):
+            raise ValueError('Choose a short to preview.')
+        plan = batch['plans'][index]
+        names = {name for name,_,_ in plan['segments']}
+        copies = {}
+        for i,m in enumerate(self.media):
+            if m['name'] in names:
+                path = self.proxy_path(i)
+                if path.is_file():
+                    copies[m['name']] = path
+        key = hashlib.sha256(json.dumps([batch['id'],index,sorted(copies)]).encode()).hexdigest()
+        dest = self.cache/f'short-preview-{key}.mp4'
+        if not dest.exists():
+            self.render_plan(data, True, plan, dest, copies)
+        return dict(file=dest.name,copies=len(copies),sources=len(names))
+
+    def export_shorts(self, data):
+        batch = self.plan_shorts(data)
+        archive = self.cache/('shorts-'+batch['id']+'.zip')
+        if not archive.exists():
+            with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
+                work = Path(scratch)
+                with zipfile.ZipFile(work/'shorts.zip', 'w') as bundle:
+                    for number,plan in enumerate(batch['plans'],1):
+                        part = work/'short.mp4'
+                        self.render_plan(data, False, plan, part)
+                        prefix = self.document.name+'_' if self.document else 'fpv-short-'
+                        entry = zipfile.ZipInfo(f'{prefix}{number:02d}.mp4')
+                        with part.open('rb') as src, bundle.open(entry,'w',force_zip64=True) as dst:
+                            shutil.copyfileobj(src,dst)
+                os.replace(work/'shorts.zip', archive)
+        return {'file':archive.name,'count':len(batch['plans'])}
+
+    def render(self, data, preview):
+        plan = self.plan(data)
+        if plan['error']:
+            raise ValueError(plan['error'])
+        out = self.cache/('preview.mp4' if preview else 'fpv-edit.mp4')
+        return self.render_plan(data,preview,plan,out)
+
+    def render_plan(self, data, preview, plan, out, copies=None):
+        segments, start = plan['segments'], plan['start']
+        stop = start + plan['frames']
+        w, h = self.output_size()
+        if preview:
+            factor = min(1, 640/max(w,h))
+            w, h = (max(2, 2*round(n*factor/2)) for n in (w,h))
+        pixel_format = 'yuv444p' if w%2 or h%2 else 'yuv420p'
+        unit = 1 if pixel_format == 'yuv444p' else 2
+        with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
+            work = Path(scratch)
+            files = []
+            for i, (name, offset, frames) in enumerate(segments):
+                part = f'plan_{i}.mp4'
+                # Fit each source, including portrait footage, without stretching it.
+                scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
+                         f"'max({unit},{unit}*round(min({h},{w}/dar)/{unit}))'")
+                # Sample the frame displayed on each 30 fps tick. Seek to a
+                # preceding whole second so a one-frame window at 24 fps can
+                # use the image already on screen at In. Discard all pre-roll
+                # before scaling or encoding and start every segment at zero.
+                playback = (copies or {}).get(name)
+                seek = max(0, (offset - 1) // FPS)
+                start_at = ['-ss',seek]
+                try:
+                    source = playback or self.indexed_source(name)
+                except ValueError:
+                    if name not in self.ts_locks:
+                        raise
+                    # A stream may decode even when it cannot be remuxed.
+                    # In this case only, decode linearly from the first frame.
+                    source,seek,start_at = self.paths[name],0,[]
+                skip = offset - seek * FPS
+                vf = (f'fps={FPS}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+frames},'
+                      f'setpts=PTS-STARTPTS,{scale},format={pixel_format},setsar=1,'
+                      f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2')
+                if not start_at:
+                    vf = 'setpts=PTS-STARTPTS,'+vf
+                if plan['mode']=='classic' or playback:
+                    vf += ',tpad=stop_mode=clone:stop_duration=1'
+                self.run([*start_at, '-i', source, '-map', '0:v:0', '-an',
+                          '-vf', vf, '-frames:v', frames, '-c:v', 'libx264', '-preset',
+                          'ultrafast' if preview else 'veryfast', '-crf', 25 if preview else 18,
+                          '-pix_fmt', pixel_format, work/part],
+                         expected=frames if plan['mode']=='adaptive' else None)
+                # MP4 metadata may round a final frame down. Use the planned
+                # length for concat so rounding cannot accumulate across shots.
+                files.extend([f"file '{part}'", f"duration {frames/FPS:.9f}"])
+            listing = work/'plans.txt'
+            listing.write_text('\n'.join(files), encoding='utf-8')
+            tmp = work/'output.mp4'
+            self.run(['-f', 'concat', '-safe', 1, '-i', listing.name, '-ss', start/FPS,
+                      '-i', self.paths[data['music']], '-map', '0:v:0', '-map', '1:a:0',
+                      '-t', (stop-start)/FPS, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+                      '-movflags', '+faststart', tmp.name], cwd=work)
+            os.replace(tmp, out)
+            return {'file': out.name, 'segments': segments, 'start': start, 'fps': FPS}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def endpoint(self):
+        token, separator, endpoint = urlsplit(self.path).path[1:].partition('/')
+        self.project = self.server.projects.get(token)
+        known = token == self.server.token or self.project is not None
+        if self.headers.get('Host') != self.server.address or not separator or not known:
+            raise ValueError('Invalid local address.')
+        return endpoint
+
+    def blob(self, data, kind, status=200):
+        self.send_response(status)
+        self.send_header('Content-Type', kind)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def json(self, obj, status=200):
+        self.blob(json.dumps(obj).encode(), 'application/json', status)
+
+    def stream(self, path):
+        size = path.stat().st_size
+        start, end = 0, size-1
+        rng = self.headers.get('Range')
+        if rng:
+            match = re.fullmatch(r'bytes=(\d+)-(\d*)', rng)
+            if not match:
+                return self.send_error(416)
+            start = int(match[1])
+            end = min(int(match[2]), end) if match[2] else end
+            if start > end:
+                return self.send_error(416)
+        self.send_response(206 if rng else 200)
+        self.send_header('Content-Type', mimetypes.guess_type(str(path))[0] or 'application/octet-stream')
+        self.send_header('Accept-Ranges', 'bytes')
+        self.send_header('Cache-Control', 'no-store')
+        if rng:
+            self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+        self.send_header('Content-Length', str(end-start+1))
+        self.end_headers()
+        with path.open('rb') as src:
+            src.seek(start)
+            remaining = end-start+1
+            while remaining:
+                block = src.read(min(256*1024, remaining))
+                if not block:
+                    break
+                self.wfile.write(block)
+                remaining -= len(block)
+
+    def do_GET(self):
+        try:
+            ep = self.endpoint()
+            project = self.project
+            if not ep:
+                page = Path(__file__).with_name('interface.html').read_bytes()
+                return self.blob(page.replace(b'{{VERSION}}', VERSION.encode()), 'text/html; charset=utf-8')
+            if ep in ('telemetry.css', 'signal.webp'):
+                kind = 'image/webp' if ep == 'signal.webp' else 'text/css; charset=utf-8'
+                return self.blob(Path(__file__).with_name(ep).read_bytes(), kind)
+            if ep == 'features.js':
+                return self.blob(Path(__file__).with_name('features.js').read_bytes(), 'text/javascript; charset=utf-8')
+            if ep == 'workspace':
+                sample = None
+                if not project:
+                    return self.json(dict(media=[],opened=False,copies={}))
+                if project.demo:
+                    sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
+                return self.json(dict(media=project.media, opened=True, sample=sample, copies=project.copies(),
+                                      tags=vocabulary(),source=str(project.root), saved=project.saved, importName=project.import_name,
+                                      parent=str(project.parent or ''),
+                                      document=project.document.info() if project.document else None))
+            if ep == 'catalogue':
+                return self.json(project.media if project else [])
+            if not project:
+                return self.send_error(404)
+            if re.fullmatch(r'source-info/[0-9]+', ep):
+                item = project.media[int(ep.split('/')[1])]
+                if item['kind'] != 'video':
+                    raise ValueError('Select a video.')
+                width, height, codec = project.video_info(item['name'])
+                return self.json(dict(width=width, height=height, codec=codec))
+            if ep == 'format':
+                width, height = project.output_size()
+                return self.json(dict(name=project.reference, width=width, height=height, fps=FPS))
+            if ep.startswith('media/') and ep[6:].isdigit():
+                return self.stream(project.indexed_source(project.media[int(ep[6:])]['name']))
+            if re.fullmatch(r'short-preview-[0-9a-f]{64}\.mp4',ep):
+                return self.stream(project.cache/ep)
+            if re.fullmatch(r'shorts-[0-9a-f]{64}\.zip', ep):
+                return self.stream(project.cache/ep)
+            proxy = re.fullmatch(r'proxy-(\d+)\.(mp4|m4a)',ep)
+            if proxy:
+                return self.stream(project.proxy_path(int(proxy[1])))
+            if ep in ('preview.mp4', 'fpv-edit.mp4'):
+                return self.stream(project.cache/ep)
+            self.send_error(404)
+        except (ConnectionError, BrokenPipeError):
+            pass
+        except (ValueError, IndexError, OSError) as exc:
+            self.json({'error': str(exc)}, 400)
+
+    def do_POST(self):
+        try:
+            ep = self.endpoint()
+            if self.headers.get('Origin') != 'http://' + self.server.address:
+                raise ValueError('Local origin required.')
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= LIMIT:
+                raise ValueError('Invalid request size.')
+            data = json.loads(self.rfile.read(length))
+            project = self.project
+            if ep == 'proxy' and project:
+                return self.json({'file': project.playback_copy(data['index'])})
+            # Background scans must not block editing, saving or playback.
+            if ep == 'motion' and project:
+                name = data['name']
+                track = project.scan_motion(name)
+                fingerprint = hashlib.sha256(json.dumps([name,project.motion[name][0]]).encode()).hexdigest()[:20]
+                return self.json({'removed':track.removed/FPS,
+                                  'crashes':[dict(hit,id=f"{fingerprint}-{hit['t']}") for hit in track.crashes],
+                                  'blackouts':[(a/FPS,b/FPS) for a,b in track.static],
+                                  'moving':[(a/FPS,b/FPS) for a,b in track.spans]})
+            with self.server.lock:
+                if ep in ('example','shorts-demo'):
+                    root = Path(__file__).resolve().parent/ep
+                    return self.json({'url': register(self.server, root, demo=True)})
+                if ep == 'folder':
+                    folder = pick('source')
+                    if not folder:
+                        return self.json({'url': None})
+                    return self.json({'url':register(self.server,folder)})
+                if ep == 'load-project':
+                    path = pick('load',project.document.directory if project and project.document else None)
+                    if not path:
+                        return self.json({'url':None})
+                    data,digest = read_document(path)
+                    previous = project.root if project else None
+                    if data.get('format')==FORMAT:
+                        # Only use a source folder the user actually authorized.
+                        saved_root = data.get('sourceFolder')
+                        if not isinstance(saved_root,str):
+                            raise ValueError('Invalid source folder.')
+                        root = previous if previous and str(previous)==saved_root else pick('confirm',saved_root)
+                    else:
+                        root = pick('source',previous)
+                    if not root:
+                        return self.json({'url':None})
+                    url = register(self.server,root,loaded=(path,data,digest))
+                    return self.json({'url':url})
+                if not project:
+                    raise ValueError('Open a media folder first.')
+                if ep == 'work-folder':
+                    parent = pick('work',project.parent or project.root.parent)
+                    if parent:
+                        project.parent = parent
+                    return self.json({'parent':str(project.parent or '')})
+                if ep == 'create-project':
+                    if project.document or not project.parent:
+                        raise ValueError('Choose a project location first.')
+                    with project.proxy_lock:
+                        project.document = Document.create(project.parent,data['name'],project,data['state'],VERSION)
+                        project.demo = False
+                    return self.json({'document':project.document.info(),'copies':project.copies()})
+                if ep == 'save-project':
+                    if not project.document:
+                        raise ValueError('Set up your project first.')
+                    project.document.save(project,data,VERSION)
+                    return self.json(project.document.info())
+                if ep == 'refresh-music':
+                    return self.json(project.refresh_music())
+                if ep == 'duration':
+                    name = data['name']
+                    if name not in project.paths:
+                        raise ValueError('Unknown source.')
+                    return self.json({'seconds':project.duration(name)})
+                if ep == 'check-moment':
+                    time_limits(data)
+                    project.frame(data['name'], data['t'], VIDEO)
+                    return self.json({'ok': True})
+                if ep == 'remember-tags':
+                    remember_tags(data['tags'])
+                    return self.json({'tags':vocabulary()})
+                if ep == 'plan-shorts':
+                    return self.json(project.plan_shorts(data))
+                if ep == 'preview-short':
+                    return self.json(project.short_preview(data))
+                if ep == 'assignment':
+                    return self.json(self.project.plan(data))
+                if ep == 'shorts':
+                    result = project.export_shorts(data)
+                    if project.document and result['file']:
+                        result['saved'] = project.document.publish(project.cache/result['file'],shorts=True)
+                    return self.json(result)
+                if ep in ('preview', 'export'):
+                    result = project.render(data, ep == 'preview')
+                    if project.document and ep=='export':
+                        result['saved'] = project.document.publish(project.cache/result['file'])
+                    return self.json(result)
+                self.send_error(404)
+        except (ValueError, OSError, IndexError, TypeError, KeyError, AttributeError, RecursionError) as exc:
+            self.json({'error': str(exc)}, 400)
+
+
+def pick(kind, initial=None):
+    command = [sys.executable,str(Path(__file__).resolve()),'--pick',kind]
+    result = subprocess.run(command,input=json.dumps(str(initial or '')).encode(),capture_output=True)
+    if result.returncode:
+        raise ValueError('Folder picker unavailable. Install Tkinter or use the command line options in README.')
+    value = json.loads(result.stdout)
+    return Path(value).resolve() if value else None
+
+
+def picker(kind):
+    from tkinter import Tk, filedialog, messagebox
+    tk = Tk()
+    tk.withdraw()
+    try:
+        tk.attributes('-topmost',True)
+        initial = json.load(sys.stdin)
+        if kind=='confirm':
+            use = messagebox.askyesnocancel('Open project',
+                'Use the saved footage and music folder?\n\n'+initial+
+                '\n\nChoose No to locate the footage elsewhere.',parent=tk)
+            if use is None:
+                return ''
+            if use and Path(initial).is_absolute() and Path(initial).is_dir():
+                return initial
+            initial = ''
+        options = dict(parent=tk)
+        if initial:
+            options['initialdir'] = initial
+        if kind=='load':
+            return filedialog.askopenfilename(**options,title='Load project or import markers',
+                                              filetypes=[('FPV Cut project','*.json')])
+        title = 'Choose where to create the project folder' if kind=='work' else 'Select your footage and music folder'
+        return filedialog.askdirectory(**options,title=title,mustexist=True)
+    finally:
+        tk.destroy()
+
+
+def register(server, folder, *, demo=False, loaded=None, create=None):
+    token = secrets.token_urlsafe(24)
+    if not folder.is_dir():
+        raise ValueError('Source folder not found.')
+    project = Project(folder,tempfile.mkdtemp(dir=server.cache))
+    if not project.reference:
+        raise ValueError('No supported videos here. Choose a folder with your footage and music.')
+    project.demo = demo
+    if loaded:
+        path,data,digest = loaded
+        project.saved = validate(data,project.media)
+        if data.get('format')==FORMAT:
+            project.document = Document(path,digest)
+            subfolder(path.parent,'.fpv-cut')
+        else:
+            project.import_name = path.stem
+    if create:
+        parent,name = create
+        state = project.saved or dict(mode='adaptive',music='',clips=[],beats=[],reviews={})
+        project.document = Document.create(parent,name,project,state,VERSION)
+    server.projects[token] = project
+    return f'/{token}/'
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Local FPV video editor')
+    parser.add_argument('folder', nargs='?')
+    parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--sans-navigateur', dest='no_browser', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--pick',choices=('source','work','load','confirm'),help=argparse.SUPPRESS)
+    parser.add_argument('--work-dir',help='Parent directory for a new project')
+    parser.add_argument('--name',help='New project name')
+    parser.add_argument('--load',help='Open an existing project or legacy JSON')
+    args = parser.parse_args()
+    if args.pick:
+        print(json.dumps(picker(args.pick)))
+        return
+    root = Path(args.folder).resolve() if args.folder else None
+    loaded = create = None
+    if args.load:
+        path = Path(args.load).resolve()
+        data,digest = read_document(path)
+        loaded = path,data,digest
+        if data.get('format')==FORMAT:
+            root = root or Path(data['sourceFolder']).resolve()
+        if not root:
+            parser.error('Specify your footage folder to import legacy markers.')
+    if args.work_dir or args.name:
+        if not (root and args.work_dir and args.name) or (loaded and loaded[1].get('format')==FORMAT):
+            parser.error('Specify the footage folder, --work-dir and --name for a new project.')
+        create = Path(args.work_dir).resolve(),args.name
+    if root and not root.is_dir():
+        raise SystemExit('Folder not found.')
+    with tempfile.TemporaryDirectory(prefix='fpv-cut-') as cache:
+        with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+            server.cache, server.projects, server.lock = cache, {}, threading.Lock()
+            server.token = secrets.token_urlsafe(24)
+            server.address = f'127.0.0.1:{server.server_port}'
+            path = register(server,root,loaded=loaded,create=create) if root else f'/{server.token}/'
+            url = f'http://{server.address}{path}'
+            print(url, flush=True)
+            if not args.no_browser:
+                webbrowser.open(url)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+
+
+if __name__ == '__main__':
+    main()

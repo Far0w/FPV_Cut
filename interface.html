@@ -1,0 +1,1909 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPV Cut v{{VERSION}}</title>
+<style>
+:root{
+  color-scheme:dark;--base:#101214;--panel:#191c20;--line:#30353a;--sub:#aab1b9;
+  --accent:#f7c408;--cyan:#85d9e7;--mono:"IBM Plex Mono",Consolas,monospace;
+  font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif;background:var(--base);color:#f3f5f6
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;width:min(1510px,100%);padding:0 clamp(14px,3vw,48px) 25px}
+header,.bar,.entry,.brand,.panelTitle,.info,.sourceHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{min-height:80px;border-bottom:1px solid var(--line);justify-content:space-between;padding:15px 0}
+.brand{gap:12px}
+h1,h2,h3,p{margin:0}
+h1{font-size:1.55rem;font-weight:800;letter-spacing:-.055em}
+h2{font-size:1.1rem;letter-spacing:-.02em}
+h3{font-size:.94rem;font-weight:600}
+#version,small,.muted,footer{font-size:.84rem;color:var(--sub)}
+#version,.clock,.time,.stamp,#sourceInfo,#outputSize,td:not(:first-child){font-family:var(--mono);font-variant-numeric:tabular-nums}
+p{color:var(--sub);font-size:.9rem}
+button,.btn,select,input{font:inherit;color:inherit;border:1px solid #3b4147;border-radius:8px;background:#25292e;padding:9px 13px;min-width:0}
+button,.btn,select{cursor:pointer;font-size:.9rem;font-weight:550;transition:background .12s,border-color .12s;text-decoration:none}
+button:hover:enabled,.btn:hover,select:hover{border-color:#717b85;background:#30353b}
+button:active:enabled{transform:translateY(1px)}
+button:disabled{opacity:.42;cursor:default}
+.primary,.btn{background:var(--accent);color:#182009;border-color:transparent;font-weight:700}
+.primary:hover:enabled,.btn:hover{background:#fff;border-color:transparent}
+.ghost{background:transparent}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.spacer{flex:1}
+.workspace{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(325px,1fr);gap:20px;align-items:start}
+.panel,dialog{background:var(--panel);border:1px solid var(--line);border-radius:15px;min-width:0}
+.panel{padding:18px}
+.panelTitle,.sourceHead{justify-content:space-between;gap:10px;margin-bottom:15px}
+.panelTitle small{margin-left:5px;font:500 .84rem var(--mono);color:var(--accent)}
+.stack{display:grid;gap:14px;min-width:0}
+#files{flex:1;min-width:0;font:500 .95rem var(--mono);text-overflow:ellipsis}
+.sourceHead{flex-wrap:nowrap}
+#prevFile,#nextFile{width:36px;padding:8px 0;font-size:1rem}
+video{display:block;background:#08090b;width:100%;border-radius:9px;max-height:53vh;object-fit:contain}
+#source{aspect-ratio:16/9}
+#source.audio{height:80px;aspect-ratio:auto}
+.transport{justify-content:space-between;margin-top:12px}
+#clock{font-size:1.2rem;letter-spacing:-.04em}
+#length{color:var(--sub);font: .85rem var(--mono)}
+#mark{min-width:155px}
+.track{
+  --tone:85;--pos:0%;position:relative;cursor:crosshair;height:39px;margin:12px 7px 8px;
+  background:repeating-linear-gradient(90deg,#464d54 0 1px,transparent 1px 2%) 0 23px / 100% 5px no-repeat,
+             linear-gradient(#484e54,#484e54) 0 29px / 100% 2px no-repeat
+}
+.track.music{--tone:188}
+.staticBand,#signalKey i{background:repeating-linear-gradient(120deg,#ffbd6355 0 3px,#ffbd63cf 3px 5px);border-radius:2px}
+.staticBand{position:absolute;top:17px;height:13px;min-width:2px;z-index:1}
+#signalKey{font-size:.77rem;color:#ffc782}
+#signalKey i{display:inline-block;width:16px;height:9px;margin-right:6px}
+.track .window{pointer-events:none;position:absolute;top:17px;height:12px;min-width:1px;
+  background:rgba(179,235,104,.16);border-inline:1px solid rgba(192,246,108,.5);border-radius:2px}
+.track .pin{position:absolute;z-index:2;top:0;width:15px;height:24px;padding:0;transform:translateX(-50%);background:transparent;border:0}
+.pin[data-rating="1"]{--sat:21%;--light:39%}
+.pin[data-rating="2"]{--sat:34%;--light:47%}
+.pin[data-rating="3"]{--sat:54%;--light:54%}
+.pin[data-rating="4"]{--sat:78%;--light:60%}
+.pin[data-rating="5"]{--sat:100%;--light:68%}
+.track .pin:before{content:"";display:block;width:10px;height:18px;margin:auto;background:hsl(var(--tone),var(--sat),var(--light));
+  clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);border-radius:2px}
+.track .pin:hover,.track .pin:focus-visible{z-index:4;background:transparent;filter:brightness(1.25)}
+.track:before,.track:after{content:"";position:absolute;pointer-events:none;left:var(--pos);transform:translateX(-50%);z-index:3;background:white}
+.track.outside:before,.track.outside:after{opacity:.35}
+.track:before{width:1px;height:19px;top:11px;opacity:.85}
+.track:after{width:8px;height:8px;top:26px;border-radius:50%;box-shadow:0 0 0 2px #141618}
+.limitFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#momentDialog label{margin:6px 0}
+#momentDialog input{padding:7px 10px;margin-top:3px}
+#reviewExtent{display:flex;align-items:center;justify-content:space-between;color:var(--sub);font:.76rem var(--mono);gap:6px}
+#reviewExtent button{color:var(--accent);padding:2px 6px;font:.8rem system-ui;border:0}
+#reviewTrack{margin-top:5px;margin-bottom:1px}
+#windowSummary{margin:5px 0}
+#momentDialog #review{margin-bottom:5px}
+#windowSummary{font: .85rem/1.6 var(--mono);color:var(--accent);white-space:pre-wrap}
+#reviewClock{font: .9rem var(--mono);margin-left:auto}
+#momentDialog .bar button{font-size:.84rem;padding:7px 9px}
+#momentDialog video{max-height:clamp(128px,calc(85vh - 465px),32vh)}
+#guide h3{margin:18px 0 5px;color:var(--accent)}
+#guide p{line-height:1.6}
+#guide strong{color:#eef2f4}
+#guide .sample{background:#121618;padding:10px 12px;border-radius:7px;margin-top:8px}
+#guide .bar{justify-content:space-between}
+#guideOpen{margin-left:auto}
+#guideOpen+div{margin-left:4px}
+.player{position:sticky;top:14px}
+#mediaMode{font-size:.81rem;color:var(--sub)}
+.copyTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:14px;margin-top:16px;border-top:1px solid var(--line)}
+.copyTools button{font-size:.84rem;padding:7px 10px}
+#proxyAll{color:var(--accent)}
+#copyStatus{font-size:.8rem;margin-top:7px;overflow-wrap:anywhere}
+progress{display:block;accent-color:var(--accent);width:100%;height:6px;margin:12px 0 5px}
+#copyFailures{color:#ffb7a4;font-size:.84rem;overflow-wrap:anywhere}
+#copyFailures li{margin-top:5px}
+#clips,#beats,#recap{overflow:auto;max-height:66vh;scrollbar-color:#485158 transparent;scrollbar-width:thin}
+.entry{border-top:1px solid var(--line);padding:13px 4px;gap:7px}
+.entry:last-child{padding-bottom:4px}
+.entry .marker-title{flex-basis:100%;font-size:.94rem;overflow-wrap:anywhere;font-weight:600}
+.entry button{padding:4px 8px;font-size:.8rem;border-radius:6px}
+.entry button.mode[aria-pressed=true]{color:var(--accent);background:#25301e;border-color:#404e32}
+.entry .reviewBtn{background:transparent}
+.entry .remove{margin-left:auto;color:#c9cfd3}
+.entry .remove:hover{color:#ffac99}
+.entry .stars{display:inline-flex;gap:1px}
+.stars button{font-size:1.18rem;line-height:1.3;border:0;background:transparent;padding:0 2px;color:#f7ce74}
+.stars button:hover:enabled{background:#433a25}
+#beatPanel .panelTitle small{color:var(--cyan)}
+#beatPanel .stars{order:1}
+#beatPanel .remove{order:2}
+#beatPanel .marker-title{flex:1}
+.empty{padding:30px 12px;text-align:center;border:1px dashed #3b444a;border-radius:9px}
+.empty strong{display:block;font-size:.95rem;color:#d4dadd;margin-bottom:6px}
+.info{margin-top:12px;gap:5px 16px;justify-content:space-between}
+.reuse{font-size:.8rem;line-height:1.5}
+.reuse[data-level=low]{color:var(--accent)}.reuse[data-level=medium]{color:#eac46c}.reuse[data-level=high]{color:#ff9e8e}
+#sourceInfo{overflow-wrap:anywhere;font-size:.78rem}
+#status{color:#c7d7b6;margin:13px 0;overflow-wrap:anywhere}
+#status:empty{display:none}
+.error,#status.error,#momentError{color:#ffae98}
+#montage .workspace{grid-template-columns:minmax(0,1.4fr) minmax(305px,1fr)}
+#montage .entry .marker-title{flex:1 1 270px;line-height:1.6;font-size:.85rem;font-weight:450}
+#recap .marker-title strong,#recap .marker-title small{display:block}
+#recap .marker-title strong{font-size:.94rem;font-weight:600}
+#recap .marker-title small{margin-top:3px}
+#counts{margin:12px 0}
+#summary{padding:0 0 15px}
+#counts{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:.86rem;color:#ccd4db;overflow-wrap:anywhere}
+#outputSize{font-size:1.25rem;margin:10px 0}
+#reference{overflow-wrap:anywhere}
+
+#output video{margin:12px 0}
+#download,.btn{display:inline-block;margin-top:12px}
+#shortResults{padding-top:12px}
+.range-table{overflow:auto;margin-top:18px}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{text-align:left;padding:.65rem;border-bottom:1px solid var(--line)}
+td:first-child{overflow-wrap:anywhere}
+td:not(:first-child){white-space:nowrap}
+dialog{width:min(600px,94vw);max-height:92vh;padding:20px;color:inherit;overflow:auto}
+dialog::backdrop{background:#060809ce;backdrop-filter:blur(4px)}
+dialog label{font-size:.9rem;display:block;margin:10px 0}
+dialog input{width:100%;background:#101216;margin-top:5px}
+dialog video{max-height:33vh;margin:12px 0}
+#reviewInfo,#reviewTitle{overflow-wrap:anywhere}
+#momentError{margin:8px 0}
+#reviewTitle{flex:1}
+footer{margin-top:22px;border-top:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer}
+footer p{margin:12px 0;max-width:85ch}
+footer strong{color:var(--accent)}
+#start{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;min-height:60vh;padding:6vh 5%}
+#start h2{font-size:clamp(2rem,4vw,4rem);line-height:1.07;letter-spacing:-.06em;max-width:14ch}
+#start p{max-width:40ch;margin:18px 0 24px;font-size:1rem}
+#start .bar button{padding:12px 18px}
+#startStatus{overflow-wrap:anywhere}
+.art{position:relative;display:grid;gap:16px;padding:15% 6%;background:repeating-linear-gradient(90deg,#242a2e 0 1px,transparent 1px 8.33%);overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.art .lane{display:flex;gap:5px;height:clamp(48px,6vw,82px)}
+.lane i{display:block;background:repeating-linear-gradient(135deg,#3b5336 0 3px,#34452d 3px 7px);border:1px solid #718957;border-radius:5px;flex:1}
+.lane i:nth-child(2){flex:2.5;background:#aee862}
+.lane i:nth-child(3){flex:1.4}
+.art:after{content:"";position:absolute;left:58%;height:90%;top:5%;width:13px;background:#f5f9ec;clip-path:polygon(0 0,100% 0,100% 4%,58% 7%,58% 100%,42% 100%,42% 7%,0 4%)}
+#wave{display:flex;align-items:center;gap:3px;height:60px;background:#1a3033;padding:6px;border-radius:4px}
+#wave i{flex:1;background:var(--cyan);border-radius:2px}
+@media(max-width:980px){
+  body{padding:0 16px 20px}
+  .workspace{grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:12px}
+  .panel{padding:14px}.copyTools .spacer{display:none}
+}
+@media(max-width:760px){
+  header{min-height:60px}.workspace,#montage .workspace,#start{grid-template-columns:1fr}
+  .player{position:static}
+  .art{grid-row:1;padding:6%;gap:8px}#wave{height:38px}#start{gap:20px;padding:24px 0;min-height:auto}
+  #start h2{max-width:18ch}.bar{gap:6px}.nav button{padding:6px 9px}
+  #clips,#beats,#recap{max-height:none}.sourceHead{gap:5px}.transport{gap:6px}
+  dialog{padding:14px}#momentDialog .bar button{font-size:.77rem;padding:6px 7px}
+  #mark{min-width:auto}#clock{font-size:1rem}#length{font-size:.76rem}
+}
+.entry.gapRow{background:#391f24;border:1px solid #95464a;border-left:4px solid #ff6b70;border-radius:8px;padding:12px;margin:6px 0}
+.gapTag{display:block;color:#ffaba8;font-size:.81rem;font-weight:650;margin-top:5px}
+#gapTools,#undoRow{margin-top:12px;gap:8px}
+#gapTools label{color:var(--sub);font-size:.84rem}
+#gapTools input{width:78px;padding:6px;margin-left:4px;color:#fff}
+#gapTools button,#undoRow button{font-size:.83rem;padding:7px 10px}
+#fixDialog h2{margin-bottom:4px}
+#fixOptions label{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #454c52;background:#14171a;border-radius:9px;cursor:pointer;overflow-wrap:anywhere}
+#fixOptions label:has(input:checked){border-color:var(--accent);background:#212919}
+#fixOptions input{width:auto;accent-color:var(--accent);margin:4px 0 0;flex-shrink:0}
+#fixOptions small,#fixOptions span{display:block;margin-top:4px}
+#fixOptions span{font:.82rem/1.6 var(--mono)}
+#fixNotice{color:#ffb4a1;margin-top:8px}
+#fixDialog .bar{margin-top:14px;justify-content:flex-end}
+.modeLabel{color:var(--sub);font-size:.84rem}
+.modeLabel select{font-size:.86rem;color:#eff4ee;margin-left:6px;padding:7px 10px}
+#modeInfo,#motionWarning,#motionInfo{font-size:.82rem;margin-top:8px;line-height:1.55}
+#modeInfo{margin-bottom:13px}
+#motionInfo{color:var(--cyan)}
+#motionWarning{color:#ffcb83}
+#recap .insertRow{border-left:2px solid #65b5c5;background:#162328;padding:10px 12px}
+#recap .insertRow strong{color:var(--cyan)}
+#momentDialog #lockRow{display:flex;align-items:center;gap:7px;font-size:.84rem}
+#momentDialog #momentLock{width:auto;accent-color:var(--accent);margin:0}
+#momentDialog.readOnly .limitFields,#momentDialog.readOnly #lockRow,#momentDialog.readOnly #applyMoment,
+#momentDialog.readOnly #setIn,#momentDialog.readOnly #setOut,#momentDialog.readOnly #usePosition{display:none}
+#momentDialog.readOnly video{max-height:48vh}
+/* Project setup and the compact review dashboard */
+#projectBadge{max-width:min(28vw,360px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent);font-weight:550;font-size:.94rem}
+#projectBadge.dirty:before{content:"● ";color:#f7ce74}
+#setup{max-width:950px;margin:0 auto}
+#setup .workspace{grid-template-columns:1.5fr 1fr}
+#setup .panel{padding:clamp(16px,2.4vw,32px)}
+#setup h2{font-size:1.35rem}
+#setup label,.eyebrow{display:block;color:var(--sub);font-size:.83rem;font-weight:600}
+#setup input{display:block;background:var(--base);margin-top:5px;width:100%}
+#setup .path,#savedOutputs{font:.83rem/1.6 var(--mono);overflow-wrap:anywhere;color:var(--cyan)}
+#setup .path{margin-top:5px}
+#folderPaths{overflow-wrap:anywhere;white-space:pre-line}
+#setup .bar{gap:8px}
+#setup #proxyAll{color:inherit}
+#setup #proxyAll.primary{color:#182009}
+#setup .copyTools{padding:0;margin:0;border:0}
+#copyCard{border-color:#44533a}
+#copyCard button{width:100%}
+#workPreview{overflow-wrap:anywhere}
+#setup .art{padding:16px 6%}
+#setup .lane{height:36px}
+#start .bar #demo,#start .bar #demoShorts{padding:6px 0;border:none;color:var(--cyan);text-align:left;background:none}
+#reviewStats{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;padding-bottom:15px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+#reviewStats>div+div{padding-left:14px;border-left:1px solid var(--line)}
+#refreshMusic{background:transparent;border:none;font-size:.78rem;color:var(--cyan);padding:3px 0 0}
+#refreshMusic:hover{color:white;text-decoration:underline}
+#setupTitle,#mediaMode{overflow-wrap:anywhere}
+#reviewStats strong{display:block;font:600 1.15rem/1.6 var(--mono);letter-spacing:-.04em}
+#reviewStat{color:var(--accent)}
+#lengthHint{color:var(--cyan)}
+#reviewStats small{display:block;font-size:.77rem}
+#reviewStats progress{margin:4px 0;height:5px}
+#durationHelp{cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+#reviewStats.complete #reviewStat{animation:finish .7s ease-out;transform-origin:left}
+#reviewStats.complete progress{animation:glow 1s ease}
+@keyframes finish{45%{transform:scale(1.13);color:white}}
+@keyframes glow{50%{box-shadow:0 0 16px var(--accent)}}
+@media(prefers-reduced-motion:reduce){#reviewStats.complete *{animation:none!important}}
+#reviewStatus{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+#reviewStatus button{font-size:.8rem;padding:5px 8px;flex:auto;background:transparent;color:var(--sub)}
+#reviewStatus button:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dot);margin-right:6px}
+#reviewStatus [data-value=todo]{--dot:#ff867f}
+#reviewStatus [data-value=review]{--dot:#ffd171}
+#reviewStatus [data-value=done]{--dot:#76e59a}
+#reviewStatus button[aria-pressed=true]{border-color:var(--dot);color:white;background:#2a2e32}
+#clips,#beats{max-height:50vh}
+#momentStars{display:flex;align-items:center;gap:14px;color:var(--sub);font-size:.9rem}
+#momentStars button{font-size:1.45rem;padding:0 4px}
+#momentDialog.readOnly #momentStars{display:none}
+#savedOutputs{white-space:pre-line;margin-top:12px}
+#proxy{margin-top:6px}
+#status{position:relative}
+@media(max-width:760px){
+  #setup .workspace{grid-template-columns:minmax(0,1fr)}
+  #projectBadge{max-width:48vw}
+  #clips,#beats{max-height:none}
+
+  .brand{gap:8px}
+}
+/* Tags, crash review and the independent shorts workspace */
+#tagEditor{margin:8px 0}
+#momentDialog.readOnly #tagEditor{display:none}
+#tagEditor input{flex:1;margin:0;background:#101216}
+#tagEditor .bar{flex-wrap:nowrap;gap:6px}
+#tagChoices,.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips:not(:empty),#tagChoices:not(:empty){margin:6px 0}
+.chip,#tagChoices button{font-size:.77rem;line-height:1.55;border-radius:6px;padding:2px 7px;overflow-wrap:anywhere}
+.chip{color:var(--cyan);background:#193238;border:1px solid #29515a;font-weight:550}
+.chip.crash{color:#ffb497;border-color:#824638;background:#3a2320}
+#tagChoices{max-height:105px;overflow:auto}
+#tagChoices button{background:#24292c;color:#ddd}
+#tagChoices button:hover{border-color:var(--cyan)}
+#tagChoices:empty{display:none}
+#momentForm #applyMoment{position:sticky;bottom:0;box-shadow:0 0 0 3px var(--panel)}
+#crashPanel{margin-top:12px;padding:11px 15px}
+#crashPanel summary{font-weight:550;font-size:.88rem}
+#crashPanel summary small{margin-left:7px}
+#crashList{max-height:205px;overflow:auto;margin-top:8px}
+#crashList .entry{padding:7px 0}
+#crashList .marker-title{font-size:.81rem;flex:1 1 155px}
+#crashList small{display:block;font-weight:400}
+#crashPanel p,#setupScan{font-size:.8rem;margin-top:5px}
+#resetIgnored{font-size:.8rem;padding:4px 8px;margin-top:8px}
+#crashNav{color:#ffc49f}
+#ticks .pin.crashPin:before,#reviewTrack .pin.crashPin:before{background:#ff997b}
+#ticks .pin.suggestion:before{background:transparent;clip-path:none;border:1px dashed #ff997b;height:13px;width:9px}
+#shortWorkspace .workspace{grid-template-columns:minmax(285px,1fr) minmax(0,2fr)}
+#shortWorkspace .limitFields label{font-size:.85rem;color:var(--sub)}
+#shortWorkspace .limitFields input,#shortWorkspace select{display:block;width:100%;margin-top:4px;color:#fff}
+#shortToggles label{display:flex;align-items:center;font-size:.9rem;gap:8px;padding:3px 0;cursor:pointer}
+#shortToggles input{margin:0;accent-color:var(--accent);width:15px;height:15px}
+#shortWorkspace p,#shortWorkspace small{overflow-wrap:anywhere}
+#shortWorkspace #shortResults{padding-top:16px}
+#shortMessage,#shortDownload{margin:0;white-space:pre-line;font-size:.85rem}
+#shortList{display:grid;gap:6px}
+#shortList button{width:100%;text-align:left;background:#121518;padding:10px 12px}
+#shortList [aria-pressed=true]{border-color:var(--accent);background:#21281d}
+#shortList .quality{font-size:.78rem;color:var(--accent);margin-left:auto}
+#shortList .caution{color:#ffbf7e}
+#shortList small{display:block;margin-top:3px;font-size:.8rem;font-weight:400}
+#shortEmpty{max-width:500px;margin:6% auto 13%}
+#shortEmpty .art{padding:10% 3%}
+#shortEmpty p,#shortMusic,#shortWarning{margin-top:10px}
+#shortWarning{color:#ffd096;background:#35291d;border-radius:8px;padding:8px 12px;font-size:.84rem}
+#previewHint{display:block;margin:10px 0}
+#shortVideo{margin-top:12px;max-height:42vh}
+#shortLegend{margin:18px 0 8px}
+#shortSequence{overflow:auto;max-height:52vh}
+#shortSequence .entry{display:grid;grid-template-columns:55px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 4px}
+#shortSequence .stamp{color:var(--cyan);font-size:.81rem;padding-top:2px}
+#shortSequence .marker-title{font-size:.89rem}
+#shortSequence small{display:block;font-weight:400;margin-top:3px}
+#shortSequence .entry.active{background:#263127}
+#shortSequence .starsText{color:#ffcf80;font-size:.84rem}
+#batchInfo:empty,#shortMessage:empty{display:none}
+@media(max-width:760px){
+  #shortWorkspace .workspace{grid-template-columns:minmax(0,1fr)}
+  #shortSequence{max-height:none}
+  #shortEmpty{margin:0 auto}
+}
+</style>
+<link rel="stylesheet" href="telemetry.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg aria-hidden="true" width="40" height="28" viewBox="0 0 40 28" fill="currentColor">
+    <path d="M1 3h6v22H1zM11 3h6v22h-6zM21 1l8 5-8 17zm10 6 9 7-17 12z"/>
+  </svg><h1>FPV Cut</h1><small id="version">v{{VERSION}}</small></div>
+  <span id="projectBadge" hidden></span>
+  <button class="ghost" id="guideOpen">Quick guide</button>
+  <div class="bar nav" id="nav" hidden>
+    <button id="folder" class="ghost" title="New Project">+ New</button>
+    <button id="open" class="ghost" title="Load Project">Load</button>
+    <button id="save" title="Save Project">Save</button>
+  </div>
+</header>
+<section id="start" hidden>
+  <div>
+    <h2>Cut your flights to the beat.</h2>
+    <p>Choose your footage and music folder to start a project, or open a saved project or marker file. Everything stays on your computer.</p>
+    <div class="bar"><button class="primary" id="startFolder">New Project</button><button id="startOpen">Load Project</button><button id="demo" class="ghost">Try sample project</button><button id="demoShorts" class="ghost">Try shorts demo</button></div>
+    <p id="startStatus"></p>
+  </div>
+  <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div><div id="wave"></div></div>
+</section>
+<div id="desk">
+<nav id="rail" aria-label="Workspace" hidden>
+  <button id="goSetup" title="Project setup and playback copies"><b>01</b>Setup</button>
+  <button id="editMark" title="Mark footage"><b>02</b>Mark</button>
+  <button id="goEdit" title="Edit, shorts and export"><b>03</b>Edit</button>
+</nav>
+<div id="surface">
+<p id="status" role="status"></p>
+<section id="setup" hidden>
+  <div class="workspace">
+    <div class="panel stack">
+      <h2 id="setupTitle">New project</h2>
+      <p id="setupIntro"></p>
+      <label id="nameField">Project name<input id="projectName" maxlength="80" placeholder="Copenhagen Night Flight" autocomplete="off"></label>
+      <div><span class="eyebrow">Footage &amp; music</span><p id="sourcePath" class="path"></p><small id="sourceCount"></small></div>
+      <div><div class="bar"><span class="eyebrow" id="pathLabel">Save project in</span><span class="spacer"></span><button id="workFolder">Choose folder…</button></div>
+        <p id="workPath" class="path"></p><p id="workPreview"></p></div>
+      <button class="primary" id="createProject">Create project →</button>
+      <p id="folderPaths"></p><p id="setupScan" role="status"></p>
+    </div>
+    <aside class="panel stack" id="aboutCopies">
+      <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div></div>
+      <h2>One folder per edit</h2>
+      <p>Your project file, MP4 exports and social shorts will stay together. The original footage stays in place.</p>
+      <p>Next, choose whether to make lightweight playback copies for this browser.</p>
+    </aside>
+    <aside class="panel stack" id="copyCard" hidden>
+      <h2>Playback copies <small>Optional</small></h2>
+      <p>Does your browser show a black screen or struggle with a flight? Make small, silent video copies for review. Exports always use the originals.</p>
+      <div>
+        <button class="primary" id="proxyAll">Create playback copies</button>
+        <progress id="copyProgress" aria-label="Playback copies" hidden></progress>
+        <p id="copyStatus" role="status"></p>
+        <details id="copyFailures" hidden><summary>Files to retry</summary><ul id="failedFiles"></ul></details>
+      </div>
+      <div class="copyTools" id="currentPlayback" hidden>
+        <span id="mediaMode"></span><button id="toggleCopy" hidden>Use original</button>
+      </div>
+      <button id="enterEditor">Skip · Mark footage →</button>
+    </aside>
+  </div>
+</section>
+<main id="editor" hidden>
+  <div class="workspace">
+    <div class="player">
+      <section class="panel">
+        <div class="sourceHead">
+          <button id="prevFile" aria-label="Previous file" title="Previous file">‹</button>
+          <span id="sourceInfo" aria-live="polite"></span>
+          <select id="files" aria-label="Select footage or music"></select>
+          <button id="nextFile" aria-label="Next file" title="Next file">›</button>
+        </div>
+        <div class="monitor"><video id="source" controls playsinline preload="auto"></video></div>
+        <div id="ticks" class="track" role="group" aria-label="Source timeline" hidden></div>
+        <p id="signalKey" hidden><i aria-hidden="true"></i>Analog static · Excluded</p>
+        <div class="bar transport">
+          <div class="bar"><span id="clock" class="time">0:00.00</span><span id="length"></span></div>
+          <button id="mark" class="primary">Mark moment · M</button>
+        </div>
+        <button id="proxy" hidden>Create playback copy</button>
+      </section>
+      <details class="panel" id="crashPanel">
+        <summary>Crash review <small id="crashNav"></small></summary>
+        <p id="scanStatus" role="status"></p>
+        <div id="crashList"></div>
+        <button id="resetIgnored" hidden>Restore ignored for this flight</button>
+      </details>
+      <p id="markReuse" class="reuse info" aria-live="polite" hidden></p>
+    </div>
+    <aside class="panel">
+      <div id="reviewStats">
+        <div aria-live="polite">
+          <span class="eyebrow">Flight review</span><strong id="reviewStat">0%</strong>
+          <progress id="reviewProgress" aria-label="Completed videos"></progress><small id="reviewDetail"></small>
+        </div>
+        <div><span class="eyebrow" id="durationHelp" tabindex="0" title="75–100% of unique marked footage. Includes free shots and counts overlaps once. See Quick guide.">Suggested music ⓘ</span>
+          <strong id="lengthHint" aria-live="polite">—</strong><small id="lengthDetail">Mark a move to start</small>
+          <button id="refreshMusic" title="Find new audio files in the footage folder">↻ Refresh music</button>
+        </div>
+      </div>
+      <section id="clipPanel">
+        <div class="eyebrow statusLabel">Current flight</div>
+        <div id="reviewStatus" role="group" aria-label="Review status for this video">
+          <button data-value="todo" id="todo">To do</button>
+          <button data-value="review" id="reviewing">In progress</button>
+          <button data-value="done" id="done">Done</button>
+        </div>
+        <div class="panelTitle"><h2>Flight moments <small id="nc"></small></h2></div>
+        <div id="clips"></div>
+        <p id="emptyClips" class="empty"><strong>Mark your first move</strong>Press M during playback. Rate it here or adjust its timing in Review / edit.</p>
+      </section>
+      <section id="beatPanel">
+        <div class="panelTitle"><h2>Music accents <small id="nb"></small></h2></div>
+        <div id="beats"></div>
+        <p id="emptyBeats" class="empty"><strong>Mark the drops</strong>Press M where the action should land. Give the strongest accents more stars.</p>
+      </section>
+    </aside>
+  </div>
+</main>
+<section id="montage" hidden>
+  <div class="workspace">
+    <div class="panel">
+      <div class="panelTitle"><h2>Shot sequence</h2><button id="shuffle" title="Shuffle equally rated moments within the same mode">Shuffle tied moments</button></div>
+      <p id="summary"></p><div id="recap"></div>
+    </div>
+    <div class="stack">
+      <section class="panel">
+        <div class="bar"><h2>Export</h2><span class="spacer"></span><label class="modeLabel">Edit mode<select id="editMode"><option value="adaptive">Adaptive</option><option value="classic">Classic</option></select></label></div>
+        <p id="modeInfo"></p><p id="motionInfo" hidden></p><p id="motionWarning" role="status" hidden></p>
+        <p id="cutReuse" class="reuse" aria-live="polite" style="margin-top:8px"></p>
+        <div id="gapTools" class="bar" hidden>
+          <button id="showGap" class="ghost">Show moments</button>
+          <label>Tolerance (s)<input type="number" id="tolerance" min="0" max="86400" step="0.01" value="0.5" required title="Maximum total extension for this gap"></label>
+          <button id="autoFix" class="primary">Auto-fix</button>
+        </div>
+        <div id="undoRow" class="bar" hidden><small>Limits updated</small><button id="undoFix">Undo last fix</button></div>
+        <div id="outputSize"></div><p id="reference"></p>
+        <div id="output" hidden><video id="result" controls playsinline></video></div>
+        <div class="bar" style="margin-top:16px">
+          <button id="preview">Preview edit</button><button class="primary" id="render">Export MP4</button><button id="toShorts">Build shorts →</button>
+        </div>
+        <p id="savedOutputs" role="status"></p>
+        <a id="download" class="btn" download="fpv-edit.mp4" hidden>Download MP4</a>
+      </section>
+      <section class="panel"><h2>Moments per file</h2><div id="counts"></div></section>
+    </div>
+  </div>
+  <div id="ranges" class="range-table panel" hidden><h2>Selected shots</h2><table>
+    <thead><tr><th>Source</th><th>Source range</th><th>Music range</th></tr></thead><tbody id="intervals"></tbody>
+  </table></div>
+</section>
+<section id="shortWorkspace" hidden>
+  <div class="workspace">
+    <div class="stack">
+      <section class="panel stack">
+        <div class="bar"><h2>Build shorts</h2><button id="longEdit">Full edit</button></div>
+        <div class="limitFields">
+          <label>Shorts<select id="shortCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+          <label>Target (s) <small>±3 s</small><input type="number" id="shortDuration" title="20–60 seconds" min="20" max="60" step="1" value="40" required></label>
+        </div>
+        <div id="shortToggles">
+          <label><input id="diversity" type="checkbox" checked> Prefer different tricks</label>
+          <label><input id="avoidReuse" type="checkbox" checked> Use fresh moments first</label>
+          <label><input id="includeCrashes" type="checkbox"> Include crashes</label>
+        </div>
+        <p id="shortInput"></p><small id="shortFormat"></small>
+        <button id="buildShorts" class="primary">Build shorts</button>
+        <small id="batchInfo" role="status"></small>
+      </section>
+      <section class="panel stack" id="shortResults" hidden>
+        <h2>Your shorts</h2>
+        <div id="shortList"></div>
+        <button id="shorts" class="primary">Export shorts</button>
+        <p id="shortMessage" role="status"></p>
+        <a id="shortDownload" class="btn" download="fpv-shorts.zip" hidden>Download shorts ZIP</a>
+      </section>
+    </div>
+    <section class="panel stack" id="shortDetails">
+      <div id="shortEmpty">
+        <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div></div>
+        <h2>Start with your strongest moments</h2>
+        <p>Pick a target from 20 to 60 seconds. Each short gets its own sequence. Different shorts can use the same drop.</p>
+        <p>4–5★ moments and accents have priority. 3★ moments can fill a shortage. Review any compromises before exporting.</p>
+      </div>
+      <div id="shortReview" hidden>
+        <div class="bar"><h2 id="shortTitle"></h2><span class="spacer"></span><button id="previewShort">▶ Preview short</button></div>
+        <p id="shortMusic"></p>
+        <p id="shortWarning" hidden></p>
+        <video id="shortVideo" hidden controls playsinline></video>
+        <small id="previewHint"></small>
+        <div class="bar" id="shortLegend"><h3>Shot sequence</h3><span class="spacer"></span><small id="shortStats"></small></div>
+        <div id="shortSequence"></div>
+      </div>
+    </section>
+  </div>
+</section>
+</div></div>
+<dialog id="fixDialog" aria-labelledby="fixTitle">
+  <h2 id="fixTitle">Review gap fix</h2>
+  <p id="fixInfo"></p>
+  <div id="fixOptions"></div>
+  <p id="fixHint">Only the selected limits will change. Check the extra footage for crashes or rearming. The edit will be recalculated.</p>
+  <p id="fixNotice" role="status"></p>
+  <div class="bar"><button id="cancelFix">Cancel</button><button id="applyFix" class="primary">Apply fix</button></div>
+</dialog>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="bar"><h2 id="guideTitle">Quick guide</h2><button id="guideClose">Close</button></div>
+  <h3>Set up your project</h3>
+  <p>Click <strong>New Project</strong> to pick the folder with your flights and music. Name your project and select where to create its folder. Choose playback copies for unsupported videos or skip ahead. Return to <strong>01 Setup</strong> for copies or to switch back to the original. <strong>Save</strong> writes your work to JSON. <strong>Load Project</strong> also imports older markers. Exported MP4s and shorts go into separate folders beside the JSON.</p>
+  <h3>Mark footage</h3>
+  <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Open <strong>03 Edit</strong> to check export dimensions or switch between Adaptive and Classic.</p>
+  <h3>HDZero recordings</h3>
+  <p>Select the folder containing your <strong>.ts</strong> recordings. The first open prepares a temporary, seekable MP4 without re-encoding the video. If your browser cannot decode it, FPV Cut automatically creates a playback copy. Keep the original .ts files with your footage.</p>
+  <h3>Track your review</h3>
+  <p>Set each flight to <strong>To do</strong> (red), <strong>In progress</strong> (yellow) or <strong>Done</strong> (green). The percentage counts completed videos, including flights without useful moments. It never limits export.</p>
+  <h3>Choose a track</h3>
+  <p><strong>Suggested music</strong> estimates a useful song section before you mark any accents. It uses 75–100% of your combined In / Out windows, leaving up to a quarter for tighter cuts. Free shots count. Overlaps in a flight count once. After a motion scan, Adaptive excludes detected stops and static. The final length depends on accents, extra shots and timing. A longer song works too. Add audio files to the footage folder and click <strong>Refresh music</strong> to list new songs.</p>
+  <h3>Mark the exact trick</h3>
+  <p>Choose a flight. Play or pause at the instant you want to hit the beat and press <strong>M</strong>. Click a marker title or timeline pin to pause there. Open <strong>Review / edit</strong> to refine its timing and change its stars. Click <strong>Save moment</strong> to apply the changes. Choose your music and press <strong>M</strong> on each drop.</p>
+  <h3>Tag a trick</h3>
+  <p>Use <strong>Review / edit</strong> to add optional tags. Search, browse <strong>All tricks</strong> or type your own and press Enter. Click a tag to remove it. Save the moment to apply. Your custom names are available in other projects on this computer.</p>
+  <h3>Review suspected crashes</h3>
+  <p>Local motion analysis starts when you open footage. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
+  <h3>Make independent shorts</h3>
+  <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number and target duration. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
+  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. <strong>Export shorts</strong> renders the batch using originals.</p>
+  <h3>Choose the pace</h3>
+  <p><strong>Adaptive</strong> checks marked flights locally for movement and can use footage outside your windows. Two 1–2★ accents favor longer shots. Two 4–5★ accents favor extra cuts if there is room. Check blue <strong>Auto cut</strong> rows with <strong>Play cut</strong>. Stops of about 0.8 s or longer are filtered. The search can skip a stationary marker or shorten an edit when footage runs out. <strong>Classic</strong> keeps strict windows and ignores the scan for the full edit.</p>
+  <h3>Spot lost video signal</h3>
+  <p>After the first scan, amber stripes show suspected analog static and a short safety margin. Adaptive avoids these sections in every shot, including automatic inserts. If a marker falls inside a stripe, move it to clean footage in <strong>Review / edit</strong>. Classic leaves signal filtering off.</p>
+  <h3>Keep a crash out of the cut</h3>
+  <p>In the review player, pause on the first clean frame and click <strong>Set In</strong>. Pause at the end of the move and click <strong>Set Out</strong>. You can also enter seconds in <strong>Before</strong> and <strong>After</strong>. <strong>Set trick</strong> moves the marker within those limits. Typing a new trick time moves the whole window. Enable <strong>Lock In / Out</strong> to prevent extending this shot. Motion detection can miss crashes, vibration and video noise. Review the final cuts.</p>
+  <p class="sample">Trick at <strong>0:12</strong> · Before <strong>0.5 s</strong> · After <strong>3 s</strong><br>The allowed range runs from 0:11.50 to 0:15.00. Set Before to 0 to start on the trick.</p>
+  <h3>Read the timeline</h3>
+  <p>The white dot follows playback. Click the track to seek or click a pin to pause on its marker. Shading shows the preferred window. Brighter pins mean more stars. Hover for the exact rating. The review timeline zooms in around the trick. Use <strong>Show full flight</strong> to see the whole recording.</p>
+  <h3>On accent or Free shot?</h3>
+  <p><strong>On accent</strong> puts the trick on a music marker. Higher ratings get priority. <strong>Free shot</strong> keeps the move in the sequence without using an accent. Use it for a connecting flight between drops. Lock its limits if needed.</p>
+  <h3>Fix a short gap</h3>
+  <p>In Classic, red rows show the two moments around the first gap. Click <strong>Show moments</strong> to find them. Set the total tolerance per gap (default 0.5 s), then click <strong>Auto-fix</strong>. Compare the new limits and click <strong>Apply fix</strong> or cancel. Review the extra frames before exporting. <strong>Undo last fix</strong> is available until your next edit.</p>
+  <h3>Check the edit</h3>
+  <p>If a gap needs more footage, extend a clean edge or adjust an accent. You can also switch a moment to <strong>Free shot</strong> and use its arrows in <strong>Shot sequence</strong> to move it into the gap. Use <strong>Preview edit</strong> to check the timing and <strong>Save</strong> to keep your work.</p>
+</dialog>
+<dialog id="momentDialog" aria-labelledby="reviewTitle">
+<div class="bar"><h2 id="reviewTitle">Review moment</h2><span class="spacer"></span><button id="closeMoment">Close</button></div>
+<p id="reviewInfo"></p><video id="review" controls playsinline muted preload="metadata"></video>
+<button id="reviewProxy" hidden>Create playback copy</button>
+<div id="reviewTrack" class="track" role="group" aria-label="Moment timeline" hidden></div>
+<div id="reviewExtent" hidden><span id="zoomStart"></span><button type="button" class="ghost" id="toggleZoom">Show full flight</button><span id="zoomEnd"></span></div>
+<div class="bar">
+  <button type="button" id="setIn" title="Start the allowed window at the playhead">Set In</button>
+  <button type="button" id="usePosition" title="Move the trick marker to the playhead">Set trick</button>
+  <button type="button" id="setOut" title="End the allowed window at the playhead">Set Out</button>
+  <span id="reviewClock">0:00.00</span>
+</div>
+<form id="momentForm">
+  <div class="limitFields">
+    <label>Moment name<input id="momentName" autocomplete="off"></label>
+    <label>Trick time (min:sec or s)<input id="momentTime" required></label>
+  </div>
+  <div class="limitFields">
+    <label>Before (s)<input id="momentBefore" type="number" min="0" max="86400" step="any" required></label>
+    <label>After (s)<input id="momentAfter" type="number" min="0" max="86400" step="any" required></label>
+  </div>
+  <div id="momentStars"></div>
+  <div id="tagEditor">
+    <div class="bar"><input id="tagInput" type="text" aria-label="Trick tags" placeholder="Search or add a trick…" maxlength="60" autocomplete="off">
+      <button type="button" id="tagAdd">+ Tag</button><button type="button" id="browseTags" aria-expanded="false">All tricks</button></div>
+    <div id="draftTags" class="chips"></div>
+    <div id="tagChoices"></div>
+  </div>
+  <label id="lockRow"><input type="checkbox" id="momentLock"> Lock In / Out <small>Keep this trick inside its window</small></label>
+  <p id="windowSummary" aria-live="polite"></p>
+  <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
+<p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
+<footer><details><summary>Changelog</summary>
+<p><strong>0.12.1</strong> · Open HDZero .ts recordings directly. Indexed seeking, automatic playback fallback and full-width layout on wide screens.</p>
+<p><strong>0.12.0</strong> · Telemetry layout, per-flight source dimensions and crash review. Jump to markers from the list. Find edit modes and shorts in Edit.</p>
+<p><strong>0.11.0</strong> · Tag tricks, review crash suggestions from import and build 1–5 independent shorts. Check each sequence, music cue and preview before exporting.</p>
+<p><strong>0.10.0</strong> · Named projects, local saves and organized exports. Optional playback copies at setup. Track flight review, estimate music length and change stars inside Review / edit.</p>
+<p><strong>0.9.1</strong> · Adaptive filters analog snow before measuring motion. Amber stripes show excluded footage. Export reports the time excluded around signal loss.</p>
+<p><strong>0.9.0</strong> · Adaptive editing checks for stops, searches alternate matches and adds moving shots on energetic sections. Lock individual windows or choose Classic. Preview each planned cut.</p>
+<p><strong>0.8.0</strong> · Find missing footage with red shot highlights. Auto-fix proposes a bounded extension for one gap at a time. Review, apply or undo the change.</p>
+<p><strong>0.7.0</strong> · Set independent In and Out limits around a trick. See ratings, allowed ranges and a live playhead on the timeline. Zoom in on a trick or move a free shot between accents. Open Quick guide for a walkthrough.</p>
+<p><strong>0.6.0</strong> · Export at the first alphabetical video’s resolution. Prepare fast playback copies for an entire folder, jump to markers and see the reference video before exporting.</p>
+<p><strong>0.5.0</strong> · Export deterministic, non-overlapping social shorts with strong flight moments and music accents.</p>
+<p><strong>0.4.0</strong> · Set action durations. Plan by rating, beat spacing and footage reuse. See the repeated footage in the proposed edit. English interface.</p>
+<p><strong>0.3.0</strong> · File-specific marker lists, editable names and timestamps, individual playback and shuffling among equally rated moments.</p>
+<p><strong>0.2</strong> · Star ratings, matching with unequal marker counts, faster playback copies, and separate marking and export screens.</p>
+<p><strong>0.1</strong> · Local footage review, music accents, free shots, playback copies and MP4 export.</p>
+</details></footer><script>
+'use strict';
+const el = id => document.getElementById(id);
+const source = el('source'), files = el('files');
+const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true};
+let media = [], state = {shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
+const proxyFiles = new Map();
+let cutPlan=null, planningRevision=0, planTimer;
+const originalMode=new Set();
+const fileOptions=new Map();
+const pendingCopies=new Map();
+const copyFailures=new Map();
+let videos=[],batchRunning=false,stopBatch=false,batchFile='',formatError='';
+
+let workspace=null, doc=null, dirty=false, hasEntered=false, leaving=false;
+const lengths=new Map(),moving=new Map(),pendingLengths=new Set();
+let lengthQueue=Promise.resolve();
+const reviewBadges={todo:'🔴',review:'🟡',done:'🟢'};
+const statusButtons=['todo','reviewing','done'].map(el);
+function reviewOf(name){return Object.hasOwn(state.reviews,name)?state.reviews[name]:'todo'}
+function updateBadge(){
+  const badge=el('projectBadge');
+  badge.hidden=!doc&&!workspace?.sample;
+  badge.textContent=doc?.name||'Sample project';
+  badge.title=(doc?.file||'Sample project')+(dirty?' · Unsaved changes':'');
+  badge.classList.toggle('dirty',dirty);
+  document.title=(badge.hidden?'':badge.textContent+' · ')+'FPV Cut '+el('version').textContent
+}
+function snapshot(){
+  return {...state,selected:current()?.name||''}
+}
+function remember(modified=true){
+  if(modified)dirty=true;
+  updateBadge();
+  try{sessionStorage.setItem(location.pathname,JSON.stringify({data:snapshot(),dirty,hasEntered}))}
+  catch(err){tell('Session recovery unavailable. Save to keep your work.',true)}
+}
+window.addEventListener('beforeunload',event=>{
+  if(dirty&&!leaving){event.preventDefault();event.returnValue=''}
+});
+function updateStats(){
+  const total=videos.length,done=videos.filter(v=>reviewOf(v.name)==='done').length;
+  const inProgress=videos.filter(v=>reviewOf(v.name)==='review').length;
+  const complete=total>0&&done===total;
+  el('reviewStat').textContent=complete?'100% ✓':Math.floor(100*done/(total||1))+'%';
+  el('reviewProgress').max=total||1;el('reviewProgress').value=done;
+  el('reviewDetail').textContent=done+' / '+total+' done'+(inProgress?' · '+inProgress+' in progress':'');
+  el('reviewStats').classList.toggle('complete',complete);
+  for(const button of statusButtons){
+    button.setAttribute('aria-pressed',String(reviewOf(current()?.name)===button.dataset.value));
+    button.disabled=busy
+  }
+  musicHint()
+}
+for(const button of statusButtons)button.onclick=()=>{
+  const flight=current();if(!flight||flight.kind!=='video'||busy)return;
+  if(reviewOf(flight.name)===button.dataset.value)return;
+  state.reviews[flight.name]=button.dataset.value;
+  remember();updateStats();showCopyStatus();
+  tell(videos.every(v=>reviewOf(v.name)==='done')?'All flights reviewed. Nice work!':'')
+};
+function durationLabel(value){
+  const n=Math.max(1,Math.round(value));
+  return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
+}
+// Each second of a flight counts once, even when two tricks overlap.
+function markedSeconds(clips,durations,usable){
+  const spans=new Map();
+  for(const clip of clips){
+    const name=clip.name;
+    const a=Math.max(0,clip.t-clip.before);
+    const b=Math.min(durations.get(name)??Infinity,clip.t+clip.after);
+    if(b<=a)continue;
+    if(!spans.has(name))spans.set(name,[]);
+    spans.get(name).push([a,b])
+  }
+  let seconds=0;
+  for(const [name,windows] of spans){
+    const ranges=usable?.get(name)||[[0,Infinity]];
+    let cursor=0,i=0;
+    for(const [start,end] of windows.sort((a,b)=>a[0]-b[0])){
+      const from=Math.max(start,cursor);
+      if(end<=from)continue;
+      while(i<ranges.length&&ranges[i][1]<=from)i++;
+      for(let j=i;j<ranges.length&&ranges[j][0]<end;j++){
+        seconds+=Math.max(0,Math.min(end,ranges[j][1])-Math.max(from,ranges[j][0]))
+      }
+      cursor=end
+    }
+  }
+  return seconds
+}
+function musicHint(){
+  const names=flightNames();
+  const length=markedSeconds(state.clips,lengths,adaptive()?moving:null);
+  const a=durationLabel(length*.75),b=durationLabel(length);
+  el('lengthHint').textContent=length>0?(a===b?'≈ '+b:a+'–'+b):'—';
+  const checked=adaptive()&&names.length&&names.every(n=>moving.has(n));
+  el('lengthDetail').textContent=!names.length?'Mark a move to start':!length?'No usable footage':
+    (syncCount()?state.clips.length+(state.clips.length===1?' moment':' moments')+' · '+(checked?'motion checked':'estimate'):'Add a synced moment');
+  if(el('editor').hidden)return;
+  for(const name of names){
+    if(lengths.has(name)||pendingLengths.has(name))continue;
+    pendingLengths.add(name);
+    lengthQueue=lengthQueue.then(async()=>{
+      try{
+        if(!lengths.has(name))lengths.set(name,(await post('duration',{name})).seconds)
+      }catch(err){lengths.set(name,Infinity)}
+      finally{pendingLengths.delete(name)}
+      musicHint()
+    })
+  }
+}
+function refreshSetup(){
+  if(!workspace?.opened)return;
+  const parent=workspace.parent, name=el('projectName').value.trim();
+  el('setupTitle').textContent=doc?.name||(workspace.importName?'Import markers':workspace.sample?'Save sample as a project':'New project');
+  el('setupIntro').textContent=doc?'Save updates your JSON. Each new export gets its own file.':
+    workspace.importName?'Your markers are ready. Create a project to keep them in a new JSON file.':'Give this edit a name and a home.';
+  el('sourcePath').textContent=workspace.source;
+  el('sourceCount').textContent=videos.length+' videos · '+(media.length-videos.length)+' music files';
+  el('nameField').hidden=el('workFolder').hidden=el('createProject').hidden=!!doc;
+  el('pathLabel').textContent=doc?'Project folder':'Save project in';
+  el('workPath').textContent=doc?.folder||parent||'Choose a parent folder';
+  el('workPreview').textContent=!doc&&name?'Creates a new folder named “'+name+'”.':'';
+  el('folderPaths').textContent=doc?doc.name+'.json\nExports / '+doc.name+'.mp4\nShorts / '+doc.name+'_01.mp4':'';
+  el('folderPaths').hidden=!doc;
+  el('copyCard').hidden=!doc&&!workspace.sample;
+  el('aboutCopies').hidden=!!doc||!!workspace.sample;
+  el('workFolder').disabled=el('projectName').disabled=busy;
+  el('createProject').disabled=busy||batchRunning||pendingCopies.size>0||!parent||!name;
+  el('save').hidden=!doc&&!workspace.sample;
+  el('currentPlayback').hidden=!hasEntered||!current()||!proxyFiles.has(current().name);
+  el('enterEditor').disabled=busy;
+  el('enterEditor').textContent=hasEntered?'Return to marking →':batchRunning?'Mark while preparing →':
+    proxyFiles.size?'Mark footage →':'Skip · Mark footage →';
+  el('enterEditor').classList.toggle('primary',!!proxyFiles.size||hasEntered);
+  el('proxyAll').classList.toggle('primary',!proxyFiles.size&&!hasEntered)
+}
+el('projectName').oninput=refreshSetup;
+function showSetup(){
+  window.scrollTo(0,0);
+  leaveShorts();
+  source.pause();el('result').pause();
+  el('setup').hidden=false;el('editor').hidden=el('montage').hidden=true;
+  tell('');draw()
+}
+el('goSetup').onclick=showSetup;
+el('workFolder').onclick=()=>work('Choose where to create the project folder…',async()=>{
+  const result=await post('work-folder',{});
+  workspace.parent=result.parent;tell('')
+});
+el('createProject').onclick=()=>work('Creating project…',async()=>{
+  const result=await post('create-project',{name:el('projectName').value,state:snapshot()});
+  doc=result.document;resetBatch();
+  if(workspace.sample&&source.hasAttribute('src')){
+    source.removeAttribute('src');source.load()
+  }
+  workspace.sample=null;
+  proxyFiles.clear();originalMode.clear();
+  for(const [i,path] of Object.entries(result.copies))proxyFiles.set(media[Number(i)].name,path);
+  dirty=false;remember(false);tell('Project created. Choose your playback option.')
+});
+function openWorkspace(action,message){
+  if(dirty&&!confirm('Leave this project without saving your changes?'))return;
+  source.pause();el('result').pause();
+  return work(message,async()=>{
+    const {url}=await post(action,{});
+    if(url){leaving=true;location.assign(url)}
+    else tell('Selection cancelled.')
+  })
+}
+window.addEventListener('pageshow',()=>{leaving=false});
+el('startFolder').onclick=el('folder').onclick=()=>openWorkspace('folder','Choose your footage and music folder…');
+el('startOpen').onclick=el('open').onclick=()=>openWorkspace('load-project','Choose a project or legacy marker file…');
+el('demoShorts').onclick=()=>openWorkspace('shorts-demo','Opening shorts demo…');
+el('demo').onclick=()=>openWorkspace('example','Opening sample project…');
+el('save').onclick=()=>{
+  if(!doc){showSetup();tell('Select a location to save this sample as your own project.');return}
+  return work('Saving project…',async()=>{
+    await post('save-project',snapshot());
+    dirty=false;remember(false);tell('Project saved · '+doc.file)
+  })
+};
+
+function showCopyStatus(){
+  refreshSetup();
+  const item=current();
+  const ready=videos.filter(v=>proxyFiles.has(v.name)).length;
+  const allReady=ready===videos.length;
+  const all=el('proxyAll');
+  all.hidden=!videos.length;
+  all.disabled=busy||stopBatch||(!batchRunning&&allReady);
+  if(batchRunning)all.textContent=stopBatch?'Stopping…':'Stop after this file';
+  else if(allReady)all.textContent='All copies ready';
+  else all.textContent=copyFailures.size?'Retry missing copies':'Create all playback copies';
+  const progress=el('copyProgress');
+  progress.hidden=!batchRunning;
+  progress.max=videos.length||1;
+  progress.value=ready+copyFailures.size;
+  el('copyStatus').textContent=videos.length?ready+' / '+videos.length+' videos ready'+
+    (batchFile?' · Preparing '+batchFile:'')+(copyFailures.size?' · '+copyFailures.size+' failed':''):'';
+  el('copyFailures').hidden=!copyFailures.size;
+  const failures=el('failedFiles');
+  failures.replaceChildren();
+  for(const [name,message] of copyFailures){
+    const row=document.createElement('li');
+    row.textContent=name+' — '+message;
+    failures.append(row)
+  }
+  if(!item)return;
+  const hasCopy=proxyFiles.has(item.name);
+  const usingCopy=hasCopy&&!originalMode.has(item.name);
+  el('mediaMode').textContent=item.name+' · '+(usingCopy?'Playback copy':'Original');
+  el('toggleCopy').hidden=!hasCopy;
+  el('toggleCopy').textContent=usingCopy?'Use original':'Use playback copy';
+  el('toggleCopy').disabled=busy;
+  el('proxy').hidden=hasCopy||!(source.error||(item.kind==='video'&&source.readyState>=1&&!source.videoWidth));
+  el('proxy').disabled=busy||pendingCopies.has(item.name);
+  el('proxy').textContent=pendingCopies.has(item.name)?'Preparing…':'Create playback copy';
+  media.forEach((m,index)=>{
+    const option=fileOptions.get(index);
+    if(!option)return;
+    const mark=m.kind==='video'?reviewBadges[reviewOf(m.name)]+' ':'';
+    if(option.textContent!==mark+m.name)option.textContent=mark+m.name
+  })
+}
+function switchPlayback(){
+  const position=source.currentTime;
+  const resume=!source.paused&&!source.ended;
+  loadSource();
+  if(position>0)source.currentTime=position;
+  if(resume)source.play().catch(()=>{})
+}
+el('toggleCopy').onclick=()=>{
+  const name=current().name;
+  if(originalMode.has(name))originalMode.delete(name);else originalMode.add(name);
+  switchPlayback()
+};
+function prepareCopy(item){
+  if(proxyFiles.has(item.name))return Promise.resolve();
+  if(pendingCopies.has(item.name))return pendingCopies.get(item.name);
+  copyFailures.delete(item.name);
+  const task=post('proxy',{index:media.indexOf(item)}).then(({file})=>{
+    proxyFiles.set(item.name,file);
+    if(current()===item&&!originalMode.has(item.name)&&source.hasAttribute('src')){
+      switchPlayback();
+      if(!busy)tell('')
+    }
+  }).catch(err=>{
+    if(item.kind==='video')copyFailures.set(item.name,err.message);
+    throw err
+  }).finally(()=>{
+    pendingCopies.delete(item.name);
+    showCopyStatus()
+  });
+  pendingCopies.set(item.name,task);
+  showCopyStatus();
+  return task
+}
+el('proxy').onclick=async()=>{
+  const item=current();
+  try{await prepareCopy(item)}
+  catch(err){if(item===current())tell(err.message,true)}
+};
+el('proxyAll').onclick=async()=>{
+  if(batchRunning){stopBatch=true;showCopyStatus();return}
+  batchRunning=true;
+  copyFailures.clear();
+  const queue=videos.filter(item=>!proxyFiles.has(item.name));
+  const active=queue.indexOf(current());
+  if(active>0)queue.unshift(queue.splice(active,1)[0]);
+  try{
+    for(const item of queue){
+      if(stopBatch)break;
+      if(proxyFiles.has(item.name))continue;
+      batchFile=item.name;
+      showCopyStatus();
+      try{await prepareCopy(item)}catch(err){copyFailures.set(item.name,err.message)}
+    }
+  }finally{
+    batchRunning=false;stopBatch=false;batchFile='';
+    showCopyStatus()
+  }
+};
+let pairs=[], editing=null, stopAt=Infinity, lastReviewFrame=0;
+const dialog=el('momentDialog'), review=el('review');
+let zoomReview=true;
+const mainTrack=el('ticks'), reviewTrack=el('reviewTrack');
+
+function jumpToMarker(t){
+  source.pause();
+  source.currentTime=t;
+  updatePlayhead(mainTrack,source);
+  const rect=source.getBoundingClientRect();
+  if(rect.top<0||rect.bottom>innerHeight)source.scrollIntoView({block:'center'})
+}
+function bindMarkerRow(row,t){
+  const title=row.querySelector('.marker-title');
+  const jump=action(title.textContent,()=>jumpToMarker(t));
+  jump.className='seekMarker';
+  jump.title='Jump to '+time(t);
+  title.replaceChildren(jump);
+  row.onclick=event=>{
+    if(!busy&&!event.target.closest('button,input,select,a'))jumpToMarker(t)
+  }
+}
+function drawTrack(track,player,markers,audio=false){
+  track.replaceChildren();
+  const duration=player.duration;
+  track.hidden=!(Number.isFinite(duration)&&duration>0);
+  if(track.hidden){if(track===mainTrack)el('signalKey').hidden=true;return}
+  track.classList.toggle('music',audio);
+  let start=0, end=duration;
+  if(track===reviewTrack){
+    const bounds=markers[0];
+    const pad=Math.max(1,(bounds.end-bounds.start)*.25);
+    const left=Math.max(0,bounds.start-pad), right=Math.min(duration,bounds.end+pad);
+    const canZoom=right-left<duration*.9;
+    if(zoomReview&&canZoom){start=left;end=right}
+    el('reviewExtent').hidden=!canZoom;
+    el('zoomStart').textContent=time(start);
+    el('zoomEnd').textContent=time(end);
+    el('toggleZoom').textContent=zoomReview?'Show full flight':'Zoom to trick'
+  }
+  track.rangeStart=start;track.rangeEnd=end;
+  const position=t=>100*Math.max(0,Math.min(t-start,end-start))/(end-start);
+  const flight=track===reviewTrack?editing?.name:current()?.name;
+  const blackouts=!audio&&adaptive()?scanned.get(flight)||[]:[];
+  if(track===mainTrack)el('signalKey').hidden=!blackouts.length;
+  for(const [a,b] of blackouts){
+    if(b<=start||a>=end)continue;
+    const loss=document.createElement('span');
+    loss.className='staticBand';
+    loss.style.left=position(a)+'%';
+    loss.style.width=(position(b)-position(a))+'%';
+    loss.title='Analog static · '+time(a)+' – '+time(b);
+    track.append(loss)
+  }
+  for(const marker of markers){
+    if(!audio){
+      const band=document.createElement('span');
+      band.className='window';
+      const left=position(marker.t-marker.before);
+      band.style.left=left+'%';
+      band.style.width=(position(marker.t+marker.after)-left)+'%';
+      track.append(band)
+    }
+    if(marker.automatic)continue;
+    const tick=document.createElement('button');
+    tick.type='button';
+    tick.className='pin';
+    tick.dataset.rating=marker.rating;
+    if(isCrash(marker))tick.classList.add('crashPin');
+    tick.style.left=position(marker.t)+'%';
+    tick.title=(marker.label||'Jump to marker')+' · '+time(marker.t)+' · '+marker.rating+' / 5'+
+      (audio?'':' · In '+time(Math.max(0,marker.t-marker.before))+' · Out '+time(Math.min(duration,marker.t+marker.after)));
+    if(marker.tags?.length)tick.title+=' · '+marker.tags.join(', ');
+    tick.setAttribute('aria-label',tick.title);
+    tick.onclick=event=>{
+      event.stopPropagation();
+      if(track===mainTrack)return jumpToMarker(marker.t);
+      player.pause();
+      player.currentTime=marker.t;
+      updatePlayhead(track,player)
+    };
+    track.append(tick)
+  }
+  if(track===mainTrack&&!audio){
+    for(const hit of pendingHits().filter(h=>h.name===flight)){
+      const pin=make('button','pin suggestion');
+      pin.style.left=position(hit.t)+'%';pin.title='Jump to possible crash · '+time(hit.t);
+      pin.setAttribute('aria-label',pin.title);
+      pin.onclick=event=>{event.stopPropagation();if(!busy)jumpToMarker(hit.t)};
+      track.append(pin)
+    }
+  }
+  track.onclick=event=>{
+    const rect=track.getBoundingClientRect();
+    const fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+    if(player===review)player.pause();
+    player.currentTime=start+fraction*(end-start);
+    updatePlayhead(track,player)
+  };
+  updatePlayhead(track,player)
+}
+function updatePlayhead(track,player){
+  const start=track.rangeStart||0,end=track.rangeEnd||player.duration;
+  const progress=end>start?Math.max(0,Math.min(1,(player.currentTime-start)/(end-start))):0;
+  track.classList.toggle('outside',player.currentTime<start||player.currentTime>end);
+  track.style.setProperty('--pos',(progress*100)+'%');
+  el(player===source?'clock':'reviewClock').textContent=time(player.currentTime)
+}
+function followPlayer(track,player){
+  let request=0;
+  function refresh(){
+    updatePlayhead(track,player);
+    if(player===review && !player.paused && player.currentTime>=stopAt){
+      stopAt=Infinity;
+      player.pause();
+      player.currentTime=lastReviewFrame
+    }
+  }
+  function animate(){
+    request=0;
+    refresh();
+    if(!player.paused&&!player.ended)request=requestAnimationFrame(animate)
+  }
+  player.addEventListener('playing',()=>{if(!request)animate()});
+  if(player===review)player.addEventListener('seeked',()=>{
+    if(!editing||track.hidden||!zoomReview)return;
+    if(player.currentTime<track.rangeStart-.01||player.currentTime>track.rangeEnd+.01){
+      zoomReview=false;updateWindow()
+    }
+  });
+  for(const event of ['pause','timeupdate','seeking','seeked','ended'])player.addEventListener(event,refresh);
+  player.addEventListener('pause',()=>{cancelAnimationFrame(request);request=0;if(player===review&&player.paused)stopAt=Infinity})
+}
+followPlayer(mainTrack,source);
+followPlayer(reviewTrack,review);
+
+function drawTimeline(){
+  const file=current();
+  if(!file){mainTrack.hidden=true;return}
+  const audio=file.kind==='audio';
+  const markers=audio?(file.name===state.music?state.beats:[]):state.clips.filter(c=>c.name===file.name);
+  drawTrack(mainTrack,source,markers,audio)
+}
+
+function stepFile(delta){
+  const next=files.selectedIndex+delta;
+  if(next>=0&&next<files.options.length){files.selectedIndex=next;loadSource()}
+}
+el('prevFile').onclick=()=>stepFile(-1);
+el('nextFile').onclick=()=>stepFile(1);
+
+const fixDialog=el('fixDialog'), tolerance=el('tolerance');
+let undoFix=null, proposal=null;
+tolerance.value=sessionStorage.getItem('fpv-fix-tolerance')??'0.5';
+
+function highlightGap(row,clip){
+  const gap=cutPlan?.gap;
+  if(!gap)return;
+  const earlier=state.clips[gap.left]===clip;
+  if(!earlier&&state.clips[gap.right]!==clip)return;
+  row.classList.add('gapRow');
+  const tag=document.createElement('span');
+  tag.className='gapTag';
+  tag.textContent=earlier?'Gap · Check After':'Gap · Check Before';
+  row.querySelector('span').append(tag)
+}
+function showGapControls(){
+  el('gapTools').hidden=!cutPlan?.gap;
+  el('undoRow').hidden=!undoFix;
+  for(const id of ['autoFix','undoFix','showGap','tolerance'])el(id).disabled=busy
+}
+el('showGap').onclick=()=>el('recap').querySelector('.gapRow')?.scrollIntoView({block:'center'});
+tolerance.oninput=()=>{
+  if(tolerance.checkValidity())sessionStorage.setItem('fpv-fix-tolerance',tolerance.value)
+};
+function fixNumber(value){return Number(value.toFixed(3))+' s'}
+function showOptions(){
+  const gap=cutPlan?.gap;
+  if(!gap||!tolerance.reportValidity())return;
+  const limit=tolerance.valueAsNumber;
+  const options=gap.options.filter(o=>o.limit<=limit+1e-9);
+  const list=el('fixOptions');
+  list.replaceChildren();
+  proposal=null;
+  el('applyFix').disabled=!options.length;
+  el('applyFix').hidden=!options.length;
+  el('fixNotice').textContent='';
+  el('fixHint').hidden=!options.length;
+  el('cancelFix').textContent=options.length?'Cancel':'Close';
+  const need=gap.frames/cutPlan.fps;
+  el('fixInfo').textContent=gap.frames+' missing frames · '+need.toFixed(2)+' s · '+fixNumber(limit)+' tolerance for this gap';
+  if(!options.length){
+    const min=Math.min(...gap.options.map(o=>o.limit));
+    el('fixNotice').textContent=Number.isFinite(min)?
+      'The smallest fix needs '+(Math.ceil((min-1e-9)*100)/100).toFixed(2)+' s of tolerance. Increase it or add a free shot. Nothing changed.':
+      'No extension fits the source files and locked limits. Try Adaptive, add a free shot or adjust an accent. Nothing changed.'
+  }
+  for(const [index,option] of options.entries()){
+    const label=document.createElement('label');
+    const radio=document.createElement('input');
+    radio.type='radio';radio.name='fixChoice';radio.checked=index===0;
+    radio.onchange=()=>{if(radio.checked)proposal=option};
+    if(radio.checked)proposal=option;
+    const body=document.createElement('div'),title=document.createElement('strong');
+    title.textContent=option.changes.length>1?'Split across both shots':
+      option.changes[0].field==='after'?'Extend the earlier shot':'Start the next shot earlier';
+    body.append(title);
+    for(const c of option.changes){
+      const clip=state.clips[c.clip],after=c.field==='after';
+      const name=document.createElement('small'),detail=document.createElement('span');
+      name.textContent=(clip.label?clip.label+' · ':'')+clip.name+' · Trick '+time(clip.t);
+      const edge=v=>time(clip.t+(after?v:-v));
+      detail.textContent=(after?'After ':'Before ')+fixNumber(c.old)+' → '+fixNumber(c.value)+
+        ' · '+(after?'Out ':'In ')+edge(c.old)+' → '+edge(c.value);
+      body.append(name,detail)
+    }
+    label.append(radio,body);list.append(label)
+  }
+  fixDialog.showModal()
+}
+el('autoFix').onclick=showOptions;
+el('cancelFix').onclick=()=>fixDialog.close();
+fixDialog.onclose=()=>{proposal=null};
+el('applyFix').onclick=async()=>{
+  if(!proposal||busy)return;
+  const original=state.clips,plan=cutPlan,choice=proposal;
+  const clips=original.slice();
+  for(const {clip,field,value} of choice.changes)clips[clip]={...clips[clip],[field]:value};
+  const apply=el('applyFix');
+  apply.disabled=true;
+  const radios=el('fixOptions').querySelectorAll('input');
+  for(const radio of radios)radio.disabled=true;
+  try{
+    const next=await requestPlan(clips);
+    if(!fixDialog.open||cutPlan!==plan||state.clips!==original||proposal!==choice)return;
+    if(!next||next.shortfall>=plan.shortfall)throw Error('The new assignment does not reduce the gap. Try a different option or a free shot.');
+    fixDialog.close();
+    state.clips=clips;
+    changed(next,{clips:original,plan});
+    tell(next.error?'Fix applied. Check the next spacing issue.':'Fix applied. Review the new footage before exporting.')
+  }catch(err){
+    if(!fixDialog.open||proposal!==choice)return;
+    el('fixNotice').textContent=err.message;
+    for(const radio of radios)radio.disabled=false;
+    apply.disabled=false
+  }
+};
+el('undoFix').onclick=()=>{
+  if(!undoFix||busy)return;
+  state.clips=undoFix.clips;
+  changed(undoFix.plan);
+  tell('Previous limits restored.')
+};
+
+const scanned=new Map();
+function adaptive(){return state.mode==='adaptive'}
+function flightNames(){return [...new Set(state.clips.map(c=>c.name))]}
+async function scanFlights(){
+  if(!adaptive()||!syncCount()||!state.beats.length)return;
+  const queue=flightNames().filter(n=>!scanned.has(n));
+  for(const [index,name] of queue.entries()){
+    tell('Checking motion and signal '+(index+1)+' / '+queue.length+' · '+name+' · The first scan may take a while.');
+    await scanOne(name)
+  }
+  tell('Matching tricks and finding moving shots…')
+}
+function modeUI(){
+  el('editMode').value=state.mode;
+  el('editMode').disabled=busy
+  el('modeInfo').textContent=adaptive()?
+    'Uses moving footage from marked flights. Analog static is filtered automatically.':
+    'Strict In / Out limits. Motion and analog static filters are off.';
+  const info=el('motionInfo'), warning=el('motionWarning');
+  info.hidden=!adaptive()||(!cutPlan?.order&&!cutPlan?.staticFrames);
+  warning.hidden=true;
+  if(info.hidden)return;
+  const details=[];
+  if(cutPlan.staticFrames)details.push((cutPlan.staticFrames/cutPlan.fps).toFixed(1)+' s excluded around analog static');
+  if(cutPlan.order){
+    details.push((cutPlan.avoided/cutPlan.fps).toFixed(1)+' s of low motion excluded',
+      cutPlan.extended.length+' extended shots',
+      'Music '+time(cutPlan.start/cutPlan.fps)+' – '+time((cutPlan.start+cutPlan.frames)/cutPlan.fps))
+  }
+  info.textContent=details.join(' · ');
+  const reasons=Object.values(cutPlan.excluded);
+  const notices=[],skips=reasons.filter(s=>s.startsWith('Low motion')).length;
+  const noisy=reasons.filter(s=>s.startsWith('Analog static')).length;
+  if(noisy)notices.push(noisy+(noisy===1?' marker':' markers')+' skipped near analog static.');
+  if(skips)notices.push(skips+' marker(s) skipped in low motion.');
+  if(cutPlan.dropped)notices.push('Shorter edit · '+cutPlan.dropped+' fewer sync point(s) to avoid still or repeated footage.');
+  warning.textContent=notices.join(' ');warning.hidden=!notices.length
+}
+el('editMode').onchange=async e=>{
+  if(busy)return;
+  state.mode=e.target.value;
+  if(!el('montage').hidden){
+    planningRevision++;clearTimeout(planTimer);usePlan(null);invalidate();
+    await work('Updating the edit…',async()=>{
+      try{await scanFlights();changed(await requestPlan(state.clips));tell('')}
+      catch(err){changed({error:err.message});tell(err.message,true)}
+    })
+  }else changed()
+};
+function appendCut(row,segment){
+  const [name,offset,n]=segment, half=n/(2*cutPlan.fps);
+  const button=document.createElement('button');button.textContent='▶ Play cut';button.disabled=busy;
+  button.onclick=()=>openMoment({automatic:true,label:'Planned cut',name,t:offset/cutPlan.fps+half,before:half,after:half});
+  row.append(button)
+}
+
+function displayReuse(){
+  let message='Footage reuse · Mark a synced moment and a music accent to measure the proposed edit.', level='';
+  if(cutPlan?.error)message=cutPlan.error;
+  else if(cutPlan?.frames){
+    const percent=100*cutPlan.reused/cutPlan.frames;
+    level=percent===0?'low':percent<20?'medium':'high';
+    message='Repeated footage · '+percent.toFixed(1)+'% · '+(cutPlan.reused/cutPlan.fps).toFixed(2)+' s reused in '+(cutPlan.frames/cutPlan.fps).toFixed(2)+' s'
+  }else if(syncCount()&&state.beats.length)message=adaptive()&&flightNames().some(n=>!scanned.has(n))?
+    'Edit checks motion and signal quality. Unlocked shots may extend beyond their windows.':'Planning the edit…';
+  el('markReuse').hidden=!cutPlan?.frames&&!cutPlan?.error;
+  for(const id of ['markReuse','cutReuse']){
+    el(id).textContent=message;el(id).dataset.level=cutPlan?.error?'high':level
+  }
+}
+function usePlan(plan){cutPlan=plan;pairs=plan?.pairs||[]}
+async function requestPlan(clips){
+  if(!clips.some(c=>c.sync!==false)||!state.beats.length)return null;
+  return post('assignment',{...state,clips})
+}
+function refreshPlan(){
+  const revision=++planningRevision;
+  clearTimeout(planTimer);
+  if(!syncCount()||!state.beats.length)return;
+  if(adaptive()&&flightNames().some(n=>!scanned.has(n))&&el('montage').hidden)return;
+  planTimer=setTimeout(async()=>{
+    let plan;
+    try{plan=await requestPlan(state.clips)}catch(err){plan={error:err.message}}
+    if(revision===planningRevision){usePlan(plan);draw()}
+  },300)
+}
+function clipTitle(clip){return clip.label||'Moment at '+time(clip.t)}
+function shuffleGroups(){
+  const groups=new Map();
+  state.clips.forEach((clip,index)=>{
+    const key=clip.rating+'-'+(clip.sync!==false);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(index)
+  });
+  return [...groups.values()].filter(indices=>indices.length>1)
+}
+function tell(text, error=false){el('status').textContent=text;el('status').classList.toggle('error',error)}
+function time(t){const cs=Math.round(t*100);return Math.floor(cs/6000)+':'+String(Math.floor(cs/100)%60).padStart(2,'0')+'.'+String(cs%100).padStart(2,'0')}
+function current(){return media[Number(files.value)]}
+function syncCount(){return state.clips.filter(c=>c.sync!==false).length}
+function updateRail(){
+  el('rail').hidden=!workspace?.opened;
+  const active=!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit';
+  for(const id of ['goSetup','editMark','goEdit']){
+    const button=el(id);
+    if(id===active)button.setAttribute('aria-current','step');
+    else button.removeAttribute('aria-current');
+    button.disabled=busy||(id!=='goSetup'&&!doc&&!workspace?.sample);
+  }
+}
+function buttons(){
+  const ready=Boolean(cutPlan?.frames)&&!cutPlan.error&&!formatError;
+  updateRail();
+  el('refreshMusic').disabled=busy;
+  for(const id of ['folder','startOpen','open','save'])el(id).disabled=busy;
+  for(const button of statusButtons)button.disabled=busy;
+  el('startFolder').disabled=busy;el('demo').disabled=el('demoShorts').disabled=busy;
+  el('prevFile').disabled=busy||files.selectedIndex<=0;
+  el('nextFile').disabled=busy||files.selectedIndex>=files.options.length-1;
+  el('save').disabled=busy||!media.length;
+  el('shuffle').disabled=busy||!shuffleGroups().length;
+  shortButtons();el('preview').disabled=busy||!ready;el('render').disabled=busy||!ready;
+  el('mark').disabled=busy||!current()||source.readyState<1;
+  files.disabled=busy||!media.length;
+  showCopyStatus();
+}
+function invalidate(){resetBatch();el('savedOutputs').textContent='';el('ranges').hidden=true;el('result').pause();el('output').hidden=true;el('download').hidden=true}
+function item(text, actions){
+  const row=document.createElement('div');row.className='entry';
+  const label=document.createElement('span');label.className='marker-title';label.textContent=text;row.append(label);
+  for(const [symbol,title,fn] of actions){
+    const b=document.createElement('button');b.textContent=symbol;b.title=title;b.setAttribute('aria-label',title);b.disabled=busy;
+    if(symbol==='×')b.className='remove';
+    b.onclick=()=>{fn();changed()};row.append(b)
+  }
+  return row
+}
+function rating(marker,label,onSelect=changed){
+  const stars=document.createElement('div');
+  stars.className='stars';stars.setAttribute('role','group');stars.setAttribute('aria-label',label);
+  for(let score=1;score<=5;score++){
+    const button=document.createElement('button');
+    button.type='button';button.textContent=score<=marker.rating?'★':'☆';
+    button.setAttribute('aria-label',label+' · '+score+' out of 5');
+    button.setAttribute('aria-pressed',String(score===marker.rating));
+    button.disabled=busy;
+    button.onclick=()=>{marker.rating=score;onSelect()};
+    stars.append(button)
+  }
+  return stars
+}
+function draw(){
+  el('clips').replaceChildren();el('beats').replaceChildren();
+  const file=current();
+  el('clipPanel').hidden=file?.kind!=='video';
+  el('beatPanel').hidden=file?.kind!=='audio';
+  const visible=state.clips.filter(c=>c.name===file?.name);
+  visible.forEach((c,i)=>{
+    const synced=c.sync!==false;
+    const actions=[[synced?'On accent':'Free shot',synced?'Switch to free shot':'Sync to an accent',()=>{c.sync=!synced}]];
+    function swap(other){
+      const a=state.clips.indexOf(c), b=state.clips.indexOf(other);
+      [state.clips[a],state.clips[b]]=[other,c]
+    }
+    if(i>0)actions.push(['↑','Move moment earlier',()=>swap(visible[i-1])]);
+    if(i+1<visible.length)actions.push(['↓','Move moment later',()=>swap(visible[i+1])]);
+    actions.push(['×','Delete moment',()=>state.clips.splice(state.clips.indexOf(c),1)]);
+    const row=item((c.label?c.label+' · '+time(c.t):clipTitle(c))+' · '+limitsText(c),actions);
+    const toggle=row.querySelector('button');toggle.className='mode';toggle.setAttribute('aria-pressed',String(synced));
+    bindMarkerRow(row,c.t);
+    addChips(row.querySelector('span'),c.tags);
+    highlightGap(row,c);appendReview(row,c);
+    const tags=action(c.tags?.length?'Tags':'+ Tag',()=>{
+      openMoment(c);browse=true;showTags();tagInput.focus()
+    });
+    tags.setAttribute('aria-label','Edit tags for '+clipTitle(c));
+    row.append(tags,rating(c,clipTitle(c)));el('clips').append(row)
+  });
+  const visibleBeats=file?.name===state.music?state.beats:[];
+  visibleBeats.forEach((beat,i)=>{
+    const row=item((i+1)+'. '+time(beat.t),[['×','Delete accent',()=>state.beats.splice(i,1)]]);
+    bindMarkerRow(row,beat.t);
+    row.append(rating(beat,'Accent at '+time(beat.t)));el('beats').append(row)
+  });
+  const counts=new Map(media.filter(m=>m.kind==='video').map(m=>[m.name,0]));
+  for(const clip of state.clips)counts.set(clip.name,counts.get(clip.name)+1);
+  el('counts').replaceChildren();
+  for(const [name,count] of counts){
+    const entry=document.createElement('span');entry.textContent=name+' · '+count;el('counts').append(entry)
+  }
+  el('emptyClips').hidden=visible.length>0;
+  el('emptyBeats').hidden=visibleBeats.length>0;
+  drawTimeline();
+  el('nc').textContent=visible.length;el('nb').textContent=visibleBeats.length;
+  drawCrashes();updateStats();displayReuse();showGapControls();modeUI();
+  if(!el('montage').hidden)drawRecap();
+  buttons()
+}
+function appendReview(row,clip){
+  const button=document.createElement('button');button.textContent='▶ Review / edit';button.className='reviewBtn';
+  button.setAttribute('aria-label','Review or edit '+clipTitle(clip));button.disabled=busy;
+  button.onclick=()=>openMoment(clip);row.append(button)
+}
+function drawRecap(){
+  const selectedIndices=new Set(pairs.map(pair=>pair.clip));
+  const beatsByTime=new Map(state.beats.map(beat=>[beat.t,beat]));
+  const selected=pairs.values();
+  const dropped=[];
+  const recap=el('recap');recap.replaceChildren();
+  let shot=0;
+  function add(clip,detail,used=true){
+    let segment;
+    if(used&&cutPlan?.segments&&!cutPlan.error){
+      segment=cutPlan.segments[shot++];
+      const [,offset,length]=segment;
+      detail+=' · Cut '+time(offset/cutPlan.fps)+' – '+time((offset+length)/cutPlan.fps)
+    }
+    const actions=[];
+    if(clip.sync===false&&pairs.length){
+      // A synced slot may contain a different moment after rating-based
+      // matching. Move the free shot across slots, skipping unused moments.
+      const here=state.clips.indexOf(clip);
+      for(const delta of [-1,1]){
+        let dest=here+delta;
+        while(state.clips[dest]&&state.clips[dest].sync!==false&&!selectedIndices.has(dest))dest+=delta;
+        if(!state.clips[dest])continue;
+        actions.push([delta<0?'↑':'↓',delta<0?'Move free shot earlier':'Move free shot later',()=>{
+          state.clips.splice(here,1);
+          state.clips.splice(dest,0,clip)
+        }])
+      }
+    }
+    const row=item('',actions);
+    const label=row.querySelector('span');
+    const heading=document.createElement('strong');
+    heading.textContent=(clip.label||clip.name)+' · '+time(clip.t)+' · '+clip.rating+'★';
+    const meta=document.createElement('small');
+    meta.textContent=(clip.label?clip.name+' · ':'')+limitsText(clip)+' · '+detail;
+    label.append(heading,meta);addChips(label,clip.tags);
+    highlightGap(row,clip);if(segment&&adaptive())appendCut(row,segment);appendReview(row,clip);recap.append(row)
+  }
+  if(cutPlan?.order){
+    const used=new Set(cutPlan.order);
+    const matches=new Map(pairs.map(p=>[p.clip,p.beat]));
+    for(const i of cutPlan.order){
+      if(i===null){
+        const segment=cutPlan.segments[shot++];
+        const [name,offset,size]=segment;
+        const row=item('',[]);
+        row.classList.add('insertRow');
+        const label=row.querySelector('span'),tag=document.createElement('strong'),meta=document.createElement('small');
+        tag.textContent='Auto cut · '+name;
+        meta.textContent='Moving footage · '+time(offset/cutPlan.fps)+' – '+time((offset+size)/cutPlan.fps);
+        label.append(tag,meta);
+        appendCut(row,segment);recap.append(row);
+        continue
+      }
+      const beat=beatsByTime.get(matches.get(i));
+      const detail=beat?'Accent at '+time(beat.t)+' ('+beat.rating+'★)':'Free shot';
+      add(state.clips[i],detail+(cutPlan.extended.includes(i)?' · Extended':''))
+    }
+    state.clips.forEach((c,i)=>{
+      if(!used.has(i))add(c,cutPlan.excluded[i]||'Unassigned',false)
+    });
+    el('summary').textContent=pairs.length+' synced · '+cutPlan.automatic+' auto cuts · '+
+      (state.clips.length-cutPlan.order.length+cutPlan.automatic)+' unused moments · '+
+      (state.beats.length-pairs.length)+' unused accents';
+    return
+  }
+  state.clips.forEach((clip,i)=>{
+    if(clip.sync===false)add(clip,cutPlan?.excluded?.[i]||'Free shot');
+    else if(selectedIndices.has(i)){
+      const pair=selected.next().value;
+      const beat=beatsByTime.get(pair.beat);
+      add(state.clips[pair.clip],'Accent at '+time(beat.t)+' ('+beat.rating+'★)')
+    }else dropped.push(clip)
+  });
+  dropped.forEach(c=>add(c,cutPlan?.excluded?.[state.clips.indexOf(c)]||'Unassigned',false));
+  el('summary').textContent='Matched · '+pairs.length+'　 Unassigned moments · '+dropped.length+
+    '　 Unused accents · '+(state.beats.length-pairs.length)+'　 Free shots · '+(state.clips.length-syncCount())
+}
+el('shuffle').onclick=()=>work('Shuffling tied moments…',async()=>{
+  const clips=state.clips.slice();
+  for(const indices of shuffleGroups()){
+    for(let k=indices.length-1;k>0;k--){
+      const a=indices[k],b=indices[Math.floor(Math.random()*(k+1))];
+      [clips[a],clips[b]]=[clips[b],clips[a]]
+    }
+    if(indices.every(i=>clips[i]===state.clips[i])){
+      const [a,b]=indices;[clips[a],clips[b]]=[clips[b],clips[a]]
+    }
+  }
+  const plan=await requestPlan(clips);
+  state.clips=clips;changed(plan);tell('Ties shuffled. Placement still favors a good duration fit and fresh footage.')
+});
+function changed(plan=null,undo=null){
+  undoFix=undo;
+  planningRevision++;clearTimeout(planTimer);usePlan(plan);
+  if(!plan)refreshPlan();
+  invalidate();remember();draw();
+  const count=Math.min(syncCount(),state.beats.length);
+  tell(count?'Available matches · '+count:'Mark a synced moment and a music accent to build an edit.')
+
+}
+// Read metadata from the original, even when the player is using a proxy.
+const sourceSizes=new Map();
+async function showSourceInfo(file,index){
+  const info=el('sourceInfo');
+  info.textContent=file.kind==='audio'?'AUDIO':'…';
+  info.title='';
+  if(file.kind!=='video')return;
+  try{
+    if(!sourceSizes.has(file)){
+      const response=await fetch('source-info/'+index);
+      const data=await response.json();
+      if(!response.ok)throw Error(data.error||'Source size unavailable');
+      sourceSizes.set(file,data)
+    }
+    if(current()!==file)return;
+    const {width,height,codec}=sourceSizes.get(file);
+    info.textContent=width+' × '+height;
+    info.title='Original · '+codec.toUpperCase()
+  }catch(error){
+    if(current()!==file)return;
+    info.textContent='—';info.title=error.message
+  }
+}
+const isTransport=file=>file?.kind==='video'&&/\.ts$/i.test(file.name);
+function needsTransportCopy(file){
+  return isTransport(file)&&!proxyFiles.has(file.name)&&!originalMode.has(file.name)
+}
+function recoverTransport(file){
+  if(!needsTransportCopy(file))return false;
+  el('length').textContent='Preparing TS playback copy…';
+  prepareCopy(file).catch(error=>{
+    if(current()!==file)return;
+    el('length').textContent='';
+    tell('Could not prepare '+file.name+' · '+error.message,true);
+    buttons()
+  });
+  return true
+}
+function loadSource(){
+  const m=current();if(!m)return;
+  showSourceInfo(m,files.value);
+  for(const id of ['clips','beats','crashList'])el(id).scrollTop=0;
+  el('result').pause();source.pause();source.muted=m.kind==='video';
+  source.classList.toggle('audio',m.kind==='audio');
+  el('length').textContent='';
+  el('clock').textContent=time(0);mainTrack.hidden=true;
+  if(!busy)tell('');
+  el('mark').textContent=m.kind==='video'?'Mark moment · M':'Mark accent · M';
+  const copy=originalMode.has(m.name)?null:proxyFiles.get(m.name);
+  if(isTransport(m)&&!copy)el('length').textContent='Opening TS…';
+  source.src=copy||('media/'+files.value);
+  source.load();draw();if(hasEntered)remember(false)
+}
+source.onloadedmetadata=()=>{
+  if(!source.videoWidth&&recoverTransport(current()))return;
+  if(current()?.kind==='video'&&Number.isFinite(source.duration)&&source.duration>0&&
+      (!proxyFiles.has(current().name)||originalMode.has(current().name))){
+    lengths.set(current().name,source.duration);musicHint()
+  }
+  el('length').textContent=Number.isFinite(source.duration)?'/ '+time(source.duration):'';
+  drawTimeline();buttons();
+  if(current()?.kind==='video' && !source.videoWidth && !el('proxy').hidden){
+    tell('No video frames detected. Click Create playback copy.')
+  }
+};
+source.ondurationchange=drawTimeline;
+source.onerror=()=>{
+  if(!current()||recoverTransport(current()))return;
+  el('length').textContent='';
+  tell(proxyFiles.has(current().name)?'Playback failed. Switch between the copy and original to try again.':'This browser cannot play the file. Create a playback copy to mark it.',true);
+  buttons()
+};
+files.onchange=loadSource;
+el('result').onplay=()=>source.pause();source.onplay=()=>el('result').pause();
+function readMomentTime(){
+  const text=el('momentTime').value.trim().replace(',','.');
+  if(editing&&text===time(editing.t))return editing.t;
+  if(/^\d+(\.\d+)?$/.test(text))return Number(text);
+  const match=/^(\d+):([0-5]?\d(?:\.\d+)?)$/.exec(text);
+  if(match)return Number(match[1])*60+Number(match[2]);
+  throw Error('Enter a time such as 1:12.50 or 72.5.')
+}
+function validLimits(before,after){
+  return [before,after].every(n=>Number.isFinite(n)&&n>=0&&n<=86400)&&before+after>0
+}
+function limitsText(c){
+  return Number(c.before.toFixed(3))+' s before · '+Number(c.after.toFixed(3))+' s after'+(c.locked?' · Locked':'')
+}
+function readWindow(){
+  const t=readMomentTime();
+  const before=el('momentBefore').valueAsNumber,after=el('momentAfter').valueAsNumber;
+  if(!validLimits(before,after))throw Error('Use non-negative seconds and leave time on at least one side.');
+  if(!Number.isFinite(t)||t<0||(Number.isFinite(review.duration)&&t>=review.duration))
+    throw Error('The marker must fall within the footage.');
+  const start=Math.max(0,t-before);
+  const end=Math.min(Number.isFinite(review.duration)?review.duration:Infinity,t+after);
+  return {t,before,after,start,end}
+}
+function updateWindow(){
+  if(!editing)return;
+  try{
+    const bounds=readWindow();
+    el('windowSummary').textContent='In '+time(bounds.start)+(editing.automatic?'':'   /   Trick '+time(bounds.t))+'   /   Out '+time(bounds.end);
+    if(review.readyState>=1)drawTrack(reviewTrack,review,[{...editing,...bounds,...draftRating}]);
+    el('momentError').textContent='';
+    return bounds
+  }catch(err){
+    el('windowSummary').textContent='';
+    reviewTrack.hidden=true;el('reviewExtent').hidden=true;
+    el('momentError').textContent=err.message
+  }
+}
+function playMoment(){
+  const bounds=updateWindow();
+  if(!bounds||!Number.isFinite(review.duration))return;
+  review.pause();
+  stopAt=Infinity;
+  review.currentTime=bounds.start;
+  lastReviewFrame=Math.max(bounds.t,bounds.end-1/30);
+  stopAt=Math.max(bounds.t+1/30,bounds.end);
+  review.play().catch(err=>{
+    if(err.name!=='AbortError')el('momentError').textContent='Press Play to review this passage.'
+  })
+}
+function setEdge(edge){
+  review.pause();
+  stopAt=Infinity;
+  try{
+    const marker=readMomentTime();
+    const before=edge==='before';
+    const delta=before?marker-review.currentTime:review.currentTime-marker;
+    if(delta< -1e-6)throw Error(before?'Move the playhead to or before the trick.':'Move the playhead to or after the trick.');
+    el(before?'momentBefore':'momentAfter').value=Number(Math.max(0,delta).toFixed(9));
+    updateWindow()
+  }catch(err){el('momentError').textContent=err.message}
+}
+el('setIn').onclick=()=>setEdge('before');
+el('setOut').onclick=()=>setEdge('after');
+for(const id of ['momentTime','momentBefore','momentAfter']){
+  el(id).oninput=()=>{review.pause();stopAt=Infinity;updateWindow()}
+}
+function reviewControls(disabled){
+  for(const id of ['setIn','usePosition','setOut','replay'])el(id).disabled=disabled
+}
+
+function loadReview(){
+  const clip=editing, index=media.findIndex(m=>m.name===clip.name);
+  stopAt=Infinity;
+  reviewControls(true);reviewTrack.hidden=true;el('reviewExtent').hidden=true;
+  el('reviewProxy').hidden=proxyFiles.has(clip.name)&&!originalMode.has(clip.name);
+  el('reviewProxy').textContent=proxyFiles.has(clip.name)?'Use playback copy':'Create playback copy';
+  function playbackError(){
+    if(editing!==clip)return;
+    if(needsTransportCopy(media[index])){
+      if(!el('reviewProxy').disabled)requestReviewCopy()
+    }else el('momentError').textContent='Unable to play this file. Try a playback copy.'
+  }
+  review.onloadedmetadata=()=>{
+    if(editing!==clip)return;
+    if(!review.videoWidth){playbackError();return}
+    reviewControls(false);playMoment()
+  };
+  review.onerror=playbackError;
+  review.src=(!originalMode.has(clip.name)&&proxyFiles.get(clip.name))||('media/'+index);review.load()
+}
+let draftRating;
+function drawDraftRating(){
+  const stars=rating(draftRating,'Moment rating',()=>{
+    for(const [index,b] of [...stars.children].entries()){
+      b.textContent=index<draftRating.rating?'★':'☆';
+      b.setAttribute('aria-pressed',String(index+1===draftRating.rating))
+    }
+    updateWindow()
+  });
+  el('momentStars').replaceChildren('Rating',stars)
+}
+function openMoment(clip){
+  editing=clip;startTags(clip);
+  el('applyMoment').textContent=clip.suggestion?'Confirm crash':'Save moment';
+  draftRating={rating:clip.rating??3};
+  if(!clip.automatic)drawDraftRating();
+  dialog.classList.toggle('readOnly',!!clip.automatic);
+  el('momentLock').checked=!!clip.locked;
+  el('limitInfo').textContent=clip.automatic?'Source range in this edit':adaptive()?'Only unlocked windows can extend.':'Classic respects all windows.';
+  zoomReview=true;source.pause();el('result').pause();
+  el('reviewTitle').textContent=clipTitle(clip);
+  el('reviewInfo').textContent=clip.name+(clip.automatic?'':' · '+time(clip.t));
+  el('momentName').value=clip.label||'';
+  el('momentTime').value=time(clip.t);
+  el('momentBefore').value=clip.before;el('momentAfter').value=clip.after;
+  el('windowSummary').textContent='';el('reviewClock').textContent='0:00.00';
+  el('momentError').textContent='';
+  el('applyMoment').disabled=false;el('reviewProxy').disabled=false;
+  dialog.showModal();dialog.scrollTop=0;loadReview()
+}
+el('closeMoment').onclick=()=>dialog.close();
+dialog.onclose=()=>{
+  editing=null;stopAt=Infinity;
+  review.onloadedmetadata=null;review.onerror=null;
+  review.pause();review.removeAttribute('src');review.load()
+};
+el('toggleZoom').onclick=()=>{
+  zoomReview=!zoomReview;
+  const bounds=updateWindow();
+  if(zoomReview&&bounds&&(review.currentTime<reviewTrack.rangeStart||review.currentTime>reviewTrack.rangeEnd)){
+    review.pause();review.currentTime=bounds.t
+  }
+};
+el('replay').onclick=playMoment;
+el('usePosition').onclick=()=>{
+  review.pause();stopAt=Infinity;
+  const t=review.currentTime, bounds=updateWindow();
+  if(!bounds)return;
+  if(t<bounds.start-1e-6||t>bounds.end+1e-6){
+    el('momentError').textContent='The playhead is outside the window. Extend In or Out first, or enter a new trick time to shift the whole window.';
+    return
+  }
+  el('momentBefore').value=Number(Math.max(0,t-bounds.start).toFixed(9));
+  el('momentAfter').value=Number(Math.max(0,bounds.end-t).toFixed(9));
+  el('momentTime').value=String(Number(t.toFixed(9)));updateWindow()
+};
+el('reviewProxy').onclick=requestReviewCopy;
+async function requestReviewCopy(){
+  const clip=editing;
+  el('reviewProxy').disabled=true;el('momentError').textContent='Creating playback copy…';
+  try{
+    await prepareCopy(media.find(m=>m.name===clip.name));
+    if(editing===clip){originalMode.delete(clip.name);el('momentError').textContent='';loadReview()}
+  }catch(err){if(editing===clip)el('momentError').textContent=err.message}
+  finally{if(editing===clip)el('reviewProxy').disabled=false}
+};
+el('momentForm').onsubmit=async event=>{
+  event.preventDefault();
+  const clip=editing;
+  if(!clip||clip.automatic||el('applyMoment').disabled)return;
+  el('applyMoment').disabled=true;
+  try{
+    const {t,before,after}=readWindow(),label=el('momentName').value.trim();
+    await post('check-moment',{name:clip.name,t,before,after});
+    if(editing!==clip||!dialog.open)return;
+    if(tagInput.value.trim())addTag(tagInput.value);
+    const tags=[...draftTags];
+    if(clip.suggestion&&!isCrash({tags}))throw Error('Keep the Crash tag to confirm an impact.');
+    Object.assign(clip,{t,label,before,after,rating:draftRating.rating,locked:el('momentLock').checked,tags});
+    const hit=clip.suggestion;
+    if(hit){
+      state.crashReviews[hit]='confirmed';delete clip.suggestion;
+      state.clips.push(clip)
+    }
+    dialog.close();changed();tell(hit?'Crash confirmed.':'Moment saved.');
+    saveNewTags(tags)
+  }catch(err){if(editing===clip)el('momentError').textContent=err.message}
+  finally{if(editing===clip)el('applyMoment').disabled=false}
+};
+
+function mark(){
+  if(el('editor').hidden||el('mark').disabled||source.ended)return;
+  const m=current(), t=source.currentTime;
+  if(m.kind==='video') state.clips.push({name:m.name,t,rating:3,before:2,after:2});
+  else {
+    if(state.music!==m.name&&state.beats.length&&!confirm('Replace the music track and its accents?'))return;
+    if(state.music!==m.name){state.beats=[];state.music=m.name}
+    if(state.beats.some(b=>Math.round(b.t*30)===Math.round(t*30))){tell('There is already an accent here.');return}
+    state.beats.push({t,rating:3});state.beats.sort((a,b)=>a.t-b.t)
+  }
+  changed();
+  const panel=el(m.kind==='video'?'clips':'beats');
+  panel.scrollTop=panel.scrollHeight
+}
+el('mark').onclick=mark;
+el('guideOpen').onclick=()=>{
+  source.pause();el('result').pause();el('shortVideo').pause();el('guide').showModal()
+};
+el('guideClose').onclick=()=>el('guide').close();
+document.addEventListener('keydown',e=>{
+  if(dialog.open||el('guide').open||el('editor').hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key.toLowerCase()==='m'){e.preventDefault();mark()}
+  if(e.code==='Space'&&!e.target.closest('button,select,input,video,summary')){
+    e.preventDefault();
+    if(source.paused)source.play().catch(()=>{});else source.pause()
+  }
+});
+async function post(action,payload){
+  const res=await fetch(action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const data=await res.json();if(!res.ok)throw Error(data.error||'Processing failed.');return data
+}
+async function work(message,task){
+  busy=true;draw();tell(message);
+  try{await task()}catch(e){tell(e.message,true)}finally{busy=false;draw()}
+}
+async function render(preview){
+  source.pause();el('result').pause();
+  await work(preview?'Rendering preview…':'Exporting MP4…',async()=>{
+    const cut=await post(preview?'preview':'export',state), url=cut.file+'?v='+Date.now();
+    const body=el('intervals');body.replaceChildren();let cursor=cut.start;
+    const range=(a,b)=>time(a/cut.fps)+' – '+time(b/cut.fps);
+    for(const [name,offset,frames] of cut.segments){
+      const row=body.insertRow();
+      for(const value of [name,range(offset,offset+frames),range(cursor,cursor+frames)])row.insertCell().textContent=value;
+      cursor+=frames
+    }
+    el('ranges').hidden=false;
+    if(preview){el('result').src=url;el('output').hidden=false;tell('Preview ready. Press Play.')}
+    else{
+      const link=el('download');link.href=url;link.hidden=false;
+      link.download=doc?doc.name+'.mp4':'fpv-edit.mp4';
+      link.textContent=doc?'Download another copy':'Download MP4';
+      if(cut.saved){
+        el('savedOutputs').textContent=cut.saved.join('\n');tell('Export saved in your project.')
+      }else{link.click();tell('Export complete. Your MP4 is ready.')}
+    }
+  })
+}
+el('preview').onclick=()=>render(true);el('render').onclick=()=>render(false);
+function restore(data){
+  const valid=t=>Number.isFinite(t)&&t>=0;
+  const rated=c=>c.rating===undefined||(Number.isInteger(c.rating)&&c.rating>=1&&c.rating<=5);
+  if(!data||!Array.isArray(data.clips)||!Array.isArray(data.beats))throw Error('Invalid marker file.');
+  function validWindow(c){
+    if('before' in c||'after' in c)return validLimits(c.before,c.after);
+    return c.duration===undefined||(Number.isFinite(c.duration)&&c.duration>0&&c.duration<=86400)
+  }
+  const beats=data.beats.map(b=>typeof b==='number'?{t:b}:b);
+  if(!beats.every(b=>b&&valid(b.t)&&rated(b))||
+    !data.clips.every(c=>c&&valid(c.t)&&rated(c)&&validWindow(c)&&(c.label===undefined||typeof c.label==='string')&&(c.sync===undefined||typeof c.sync==='boolean')&&media.some(m=>m.name===c.name&&m.kind==='video'))||
+    (beats.length&&!media.some(m=>m.name===data.music&&m.kind==='audio')))throw Error('These markers do not match the files in this folder, or contain invalid values.');
+  state={mode:data.mode==='classic'?'classic':'adaptive',clips:data.clips.map(c=>({name:c.name,tags:c.tags||[],locked:c.locked===true,label:c.label||'',before:c.before??(c.duration??4)/2,after:c.after??(c.duration??4)/2,t:c.t,sync:c.sync!==false,rating:c.rating??3})),music:data.music||'',
+         beats:beats.map(b=>({t:b.t,rating:b.rating??3})).sort((a,b)=>a.t-b.t)};
+  state.shortOptions={...defaults,...data.shortOptions};
+  state.crashReviews={...data.crashReviews};
+  state.reviews=Object.create(null);
+  for(const {name} of videos){
+    const value=data.reviews?.[name];
+    if(Object.hasOwn(reviewBadges,value))state.reviews[name]=value
+  }
+  const index=media.findIndex(m=>m.name===data.selected);
+  if(index>=0)files.value=String(index)
+}
+function showEditor(){
+  window.scrollTo(0,0);
+  leaveShorts();
+  el('result').pause();el('editor').hidden=false;el('montage').hidden=el('setup').hidden=true;
+  const first=!hasEntered;hasEntered=true;
+  if(!source.hasAttribute('src'))loadSource();else draw();
+  if(first)refreshPlan();
+  remember(false);tell('')
+}
+el('enterEditor').onclick=el('editMark').onclick=showEditor;
+el('goEdit').onclick=el('longEdit').onclick=()=>{
+  if(!el('montage').hidden||busy)return;
+  leaveShorts();
+  el('setup').hidden=el('editor').hidden=true;
+  el('montage').hidden=false;
+  window.scrollTo(0,0);
+  return work('Planning the edit…',async()=>{
+    source.pause();
+    planningRevision++;clearTimeout(planTimer);
+    try{await scanFlights();usePlan(await requestPlan(state.clips))}
+    catch(err){usePlan({error:err.message})}
+    tell('')
+  })
+};
+async function projectInfo(copies){
+  for(const [i,path] of Object.entries(copies))proxyFiles.set(media[Number(i)].name,path);
+  const response=await fetch('format');
+  const data=await response.json();
+  if(!response.ok){
+    formatError=data.error||'Unable to determine the export size.';
+    el('reference').textContent=formatError;
+    el('reference').classList.add('error');
+    return
+  }
+  const size=data.width+' × '+data.height;
+  el('shortFormat').textContent=data.fps+' fps · H.264 / AAC';
+  el('outputSize').textContent=size+' · '+data.fps+' fps';
+  el('reference').textContent='Source size from '+data.name+' · H.264 / AAC'
+}
+let musicGroup;
+el('refreshMusic').onclick=()=>work('Looking for music in the footage folder…',async()=>{
+  const catalogue=await post('refresh-music',{});
+  const additions=catalogue.slice(media.length);
+  if(!additions.length){
+    tell('No new tracks. Add audio to '+workspace.source+' and click Refresh music.');
+    return
+  }
+  for(const item of additions){
+    const index=media.length;media.push(item);
+    const option=new Option(item.name,String(index));
+    fileOptions.set(index,option);musicGroup.append(option)
+  }
+  if(!musicGroup.parentNode)files.append(musicGroup);
+  tell(additions.length+' new track(s) in the Music section of the file list.')
+});
+async function init(){
+  for(let i=0;i<76;i++){
+    const bar=document.createElement('i');
+    bar.style.height=(9+84*Math.abs(Math.sin(i*.27)*Math.cos(i*.63)))+'%';el('wave').append(bar)
+  }
+  const response=await fetch('workspace');
+  const project=await response.json();
+  if(!response.ok)throw Error(project.error||'Unable to open project.');
+  workspace=project;doc=project.document;
+  el('nav').hidden=!project.opened;
+  el('rail').hidden=!project.opened;
+  el('start').hidden=!!project.opened;
+  if(!project.opened){buttons();return}
+  media=project.media;
+  for(const kind of ['video','audio']){
+    const group=document.createElement('optgroup');group.label=kind==='video'?'Footage':'Music';
+    if(kind==='audio')musicGroup=group;
+    media.forEach((m,i)=>{
+      if(m.kind!==kind)return;
+      const option=new Option(m.name,String(i));
+      fileOptions.set(i,option);
+      group.append(option)
+    });
+    if(group.children.length)files.append(group)
+  }
+  videos=media.filter(m=>m.kind==='video');
+  if(media.length)await projectInfo(project.copies);
+  const preferred=project.sample?.clips[0]?.name||videos[0]?.name;
+  files.value=String(media.findIndex(m=>m.name===preferred));
+  const suggested=project.source.split(/[\\/]/).filter(Boolean).pop();
+  el('projectName').value=(project.importName||(project.sample?'Sample flight':suggested||'')).slice(0,80);
+  let session;
+  try{session=JSON.parse(sessionStorage.getItem(location.pathname))}catch(err){}
+  const initial=session?.data||project.saved||project.sample;
+  if(initial)restore(initial);
+  tricks=project.tags||[];
+  dirty=!!session?.dirty;
+  updateBadge();
+  if(project.sample||(doc&&(session?.hasEntered??true)))showEditor();
+  else showSetup();
+  scanImported();
+}
+</script>
+<script src="features.js"></script>
+<script>init().catch(err=>tell(err.message,true));
+</script></body></html>

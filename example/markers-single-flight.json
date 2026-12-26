@@ -1,0 +1,9 @@
+{"mode":"classic",
+  "music": "accents.wav",
+  "clips": [
+    {"name": "vol-unique.MOV", "t": 3},
+    {"name": "vol-unique.MOV", "t": 9, "sync": false},
+    {"name": "vol-unique.MOV", "t": 14}
+  ],
+  "beats": [2, 5]
+}

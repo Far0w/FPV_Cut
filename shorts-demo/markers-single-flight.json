@@ -1,0 +1,167 @@
+{
+  "music": "timing.m4a",
+  "clips": [
+    {
+      "name": "motion.mp4",
+      "t": 2,
+      "rating": 5,
+      "tags": [
+        "Powerloop"
+      ],
+      "label": "Test 1"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 6,
+      "rating": 5,
+      "tags": [
+        "Trippy Spin"
+      ],
+      "label": "Test 2"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 10,
+      "rating": 4,
+      "tags": [
+        "Dive"
+      ],
+      "label": "Test 3"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 14,
+      "rating": 5,
+      "tags": [
+        "Split S"
+      ],
+      "label": "Test 4"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 18,
+      "rating": 4,
+      "tags": [
+        "Powerloop"
+      ],
+      "label": "Test 5"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 22,
+      "rating": 5,
+      "tags": [
+        "Gap"
+      ],
+      "label": "Test 6"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 26,
+      "rating": 4,
+      "tags": [
+        "Orbit"
+      ],
+      "label": "Test 7"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 30,
+      "rating": 4,
+      "tags": [
+        "Dive"
+      ],
+      "label": "Test 8"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 34,
+      "rating": 5,
+      "tags": [
+        "Inverted Orbit"
+      ],
+      "label": "Test 9"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 38,
+      "rating": 4,
+      "tags": [
+        "Split S"
+      ],
+      "label": "Test 10"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 42,
+      "rating": 3,
+      "tags": [
+        "Trippy Spin"
+      ],
+      "label": "Test 11"
+    },
+    {
+      "name": "motion.mp4",
+      "t": 46,
+      "rating": 3,
+      "tags": [
+        "Gap"
+      ],
+      "label": "Test 12"
+    }
+  ],
+  "beats": [
+    {
+      "t": 2,
+      "rating": 2
+    },
+    {
+      "t": 6,
+      "rating": 2
+    },
+    {
+      "t": 10,
+      "rating": 5
+    },
+    {
+      "t": 14,
+      "rating": 5
+    },
+    {
+      "t": 18,
+      "rating": 5
+    },
+    {
+      "t": 22,
+      "rating": 5
+    },
+    {
+      "t": 26,
+      "rating": 5
+    },
+    {
+      "t": 30,
+      "rating": 2
+    },
+    {
+      "t": 34,
+      "rating": 2
+    },
+    {
+      "t": 38,
+      "rating": 2
+    },
+    {
+      "t": 42,
+      "rating": 2
+    },
+    {
+      "t": 46,
+      "rating": 2
+    }
+  ],
+  "shortOptions": {
+    "count": 2,
+    "duration": 20
+  }
+}
