@@ -2,7 +2,7 @@
 
 **Land the trick. Hit the drop.**
 
-Turn a card full of FPV footage into a music-synced edit or a batch of short clips. FPV Cut runs locally in your browser and keeps your flights on your machine.
+Turn a card full of FPV footage into a music-synced edit or a batch of vertical shorts for TikTok, Reels and YouTube Shorts. FPV Cut runs locally in your browser and keeps your flights on your machine.
 
 [**Download ZIP**](https://github.com/Far0w/FPV_Cut/archive/refs/heads/main.zip) · [Pilot’s guide](docs/guide.md) · [What’s new](CHANGELOG.md)
 
@@ -14,7 +14,23 @@ Turn a card full of FPV footage into a music-synced edit or a batch of short cli
 2. **Check the flight log.** Review possible crashes across all flights and tag tricks in a looping player. Both steps are optional.
 3. **Let Adaptive fill the gaps.** It looks for moving footage across flights, skips likely signal loss and keeps your tricks on beat.
 4. **Be picky.** Review the extra shots with **K** to keep, **X** to replace and **Z** to undo. Save your picks in a `.fpv` project.
-5. **Send it.** Export the full MP4 or build up to five vertical shorts (1080 × 1920). **Focus** keeps the trick large, **Triptych** adds slow footage above and below. Mix 4:3 and 16:9 flights without stretching them. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
+5. **Send it.** Export the full MP4 or a batch of shorts, always with your music. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
+
+## Made for the vertical feed
+
+Build one to five shorts of 20 to 60 seconds from the same session. Each gets its own shots, synced to your music, and exports as an MP4 at 1080 × 1920 and 30 fps.
+
+| Layout | What you get |
+| --- | --- |
+| **Focus** (default) | The trick fills the middle half. The same picture, dark and blurred, extends above and below. |
+| **Triptych** | The trick plays between two calm shots, in slow motion when the source allows it. |
+| **First video’s frame** | The shape and resolution of your first video, instead of 1080 × 1920. |
+
+- **One short, several versions.** Tick more than one layout and each becomes its own file.
+- **Any goggles, any ratio.** Mix 4:3 and 16:9 flights in vertical shorts without stretching them. FPV Cut trims black borders and proposes a camera format, which you can correct per flight.
+- **Check before you post.** Preview roughly where TikTok, Instagram Reels and YouTube Shorts put their icons and text. The overlay is never exported.
+
+You upload the files yourself. FPV Cut never connects to your accounts. Details in the [guide](docs/guide.md#vertical-layouts).
 
 ## Take it for a spin
 
