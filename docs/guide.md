@@ -34,7 +34,7 @@ For a project named *Night Flight*, the new folder will contain the following fi
 | --- | --- |
 | `Night Flight.fpv` | Saved project, including the path to your originals |
 | `Exports/Night Flight.mp4` | Full render |
-| `Shorts/Night Flight_01.mp4` | First social short |
+| `Shorts/Night Flight_01.mp4` | First social short. The layout is added when it has several versions |
 | `.fpv-cut/` | Playback copies and reusable analysis data |
 
 **Save** updates the project file. An amber dot by the name means you have unsaved changes. Save before closing the server. Preview and export use the current edit but do not save changes to the project file. Repeated exports get numbered names such as `Night Flight (2).mp4`. Originals stay where they are. Preserve their names and subfolders. The .fpv file contains a local source path, so check it before sharing.
@@ -118,7 +118,7 @@ Choose **04 Identify** to loop non-crash moments in file and time order. Click a
 
 ## 05 · Edit & export
 
-During MP4 export the bar tracks encoded frames across all shots. For batches it shows the current short and the total count. Speed and remaining time are estimates based on elapsed time. The bar holds at 99% while files are finalized. Reusing an existing batch can finish immediately.
+During MP4 export the bar tracks encoded frames across all shots. For batches it shows the current file and the total count. Speed and remaining time are estimates based on elapsed time. The bar holds at 99% while files are finalized. Reusing an existing batch can finish immediately.
 
 ### Output size
 
@@ -176,7 +176,7 @@ The planner keeps the requested count when a feasible sequence exists. Check **R
 
 ### Vertical layouts
 
-Pick a **Layout** for the batch, or change **This short** in the review panel. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
+Tick one or more **Layouts** for the batch, or change **Export this short as** in the review panel. Each ticked layout becomes its own file, such as `Night Flight_01_focus.mp4` and `Night Flight_01_triptych.mp4`. Use **View** to switch between versions. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
 
 | Layout | Picture | Width kept, 4:3 camera | Width kept, 16:9 camera |
 | --- | --- | ---: | ---: |
@@ -191,7 +191,7 @@ Every shot fills its band without stretching or bars, even when a short mixes fo
 - **Replace** moves to the next calm passage. **Choose…** takes any flight and start time. **Blur** shows the main picture. **Automatic** restores the original choice.
 - Your picks may be faster or repeat footage, but never cross an exclusion.
 
-**App overlay** outlines the areas TikTok, Reels and Shorts usually cover. The margins are approximate and vary with the phone and the caption. The overlay is never exported. A preview made from playback copies is less smooth than the export.
+**App overlay** sketches the icons and texts TikTok, Reels and Shorts draw over a video. Your picture is not cropped. Keep the important action away from them. Positions are approximate and vary with the phone and the caption. The overlay is never exported. A preview made from playback copies is less smooth than the export.
 
 ## Try the included examples
 
