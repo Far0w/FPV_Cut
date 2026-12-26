@@ -1,44 +1,63 @@
 'use strict';
-// Decisions live outside the saved project. A source range survives a reorder,
-// while a different trim must be reviewed again.
+// Subtract previously approved source frames from each new edit range.
+// A small tolerance applies only to extra edges of an overlapping approval.
+function unreviewed(item,approved,tolerance){
+  const spans=approved.filter(a=>a.name===item.name&&a.start<item.end&&a.end>item.start)
+    .sort((a,b)=>a.start-b.start);
+  if(!spans.length)return [item];
+  const result=[];
+  let cursor=item.start;
+  function add(end){
+    if(end-cursor>tolerance)result.push({...item,start:cursor,end,position:item.position+cursor-item.start})
+  }
+  for(const a of spans){
+    add(a.start);
+    cursor=Math.max(cursor,a.end)
+  }
+  add(item.end);
+  return result
+}
 const autoReview=(()=>{
   const modal=el('autoDialog'), video=el('autoVideo'), list=el('autoList');
   const filter=el('autoFilter'), seek=el('autoSeek'), context=el('autoContext');
-  const storage='review:'+location.pathname;
   let history=[], active=null, queue=[], from=0, to=0, raf=0, serial=0, notice='';
-  try{
-    const saved=JSON.parse(sessionStorage.getItem(storage));
-    if(Array.isArray(saved))history=saved
-  }catch{}
-  const frames=a=>[a.name,a.start,a.end];
-  const key=a=>JSON.stringify(frames(a));
-  const signature=clips=>JSON.stringify([state.music,state.beats.map(b=>[b.t,b.rating]),
-    clips.map(c=>[c.name,c.t,c.before,c.after,c.rating,!!c.locked,c.sync!==false])]);
+  const key=a=>JSON.stringify([a.name,a.start,a.end]);
   const additions=()=>cutPlan?.additions||[];
   const rejected=()=>history.filter(h=>h.exclude);
-  let accepted=new Set(history.filter(h=>!h.exclude).map(h=>key(h.item)));
-  const kept=a=>accepted.has(key(a));
-  const pending=()=>additions().filter(a=>!kept(a));
+  let accepted=[];
+  function restore(){
+    history=state.cutHistory;
+    accepted=history.filter(h=>!h.exclude).map(h=>h.item);
+    el('autoTolerance').value=String(state.reviewTolerance)
+  }
+  const unseen=a=>unreviewed(a,accepted,Math.round(state.reviewTolerance*30));
+  const kept=a=>!unseen(a).length;
+  const pending=()=>additions().flatMap(unseen);
   const duration=a=>((a.end-a.start)/cutPlan.fps).toFixed(2)+' s';
   const position=a=>time(a.position/cutPlan.fps);
   function payload(clips,actions=history){
-    const data={...state,clips};
-    if(!adaptive())return data;
-    const blocks=actions.filter(h=>h.exclude);
-    data.reviewExclusions=blocks.map(h=>frames(h.item));
-    const last=blocks[blocks.length-1];
-    if(last&&last.signature===signature(clips))data.reviewPairs=last.pairs;
-    return data
+    return {...state,clips,cutHistory:actions}
   }
+  el('autoTolerance').onchange=()=>{
+    state.reviewTolerance=Number(el('autoTolerance').value);
+    remember();drawQueue(active)
+  };
   function update(){
     const items=additions(), excluded=rejected().length;
     el('autoPanel').hidden=!adaptive()||(!cutPlan?.order&&!history.length);
     el('openAuto').disabled=busy||!items.length;
-    const n=pending().length;
-    const seconds=items.reduce((s,a)=>s+(a.end-a.start),0)/(cutPlan?.fps||30);
+    const ranges=pending(), n=ranges.length, complete=items.filter(kept).length;
+    const length=rows=>rows.reduce((s,a)=>s+(a.end-a.start),0);
+    const total=length(items),remaining=length(ranges),fps=cutPlan?.fps||30;
+    const pct=n?Math.min(99,Math.floor(100*(total-remaining)/total)):100;
+    el('autoPercent').textContent=n?pct+'% reviewed':'100% · Review complete';
+    el('autoProgress').value=pct;
+    el('autoBreakdown').textContent=complete+' cleared · '+excluded+' excluded · '+n+
+      ' pending · '+(remaining/fps).toFixed(2)+' s left';
     el('autoCount').textContent=items.length?
-      n+' / '+items.length+' pending · '+seconds.toFixed(2)+' s added':'No automatic footage to review';
-    el('autoScope').textContent=excluded+' excluded · Inserts and extensions · Adaptive long edit only · Not saved to project';
+      (n?n+' pending · '+(remaining/fps).toFixed(2)+' s left':'Review complete')+' · '+items.length+' additions':'No automatic footage to review';
+    el('autoScope').textContent=excluded+' excluded · '+complete+' cleared · '+(total/fps).toFixed(2)+
+      ' s added · '+(dirty||!doc?'Save to keep decisions':'.fpv saved');
     el('autoNotice').textContent=notice;
     el('undoAuto').hidden=!history.length;
     el('undoAuto').disabled=busy;
@@ -176,36 +195,33 @@ const autoReview=(()=>{
     if(!undo&&kind==='keep'&&kept(item))return;
     const entry=undo?history[history.length-1]:{item,exclude:kind==='exclude'};
     const previous=cutPlan;
-    if(!undo&&entry.exclude){
-      entry.signature=signature(state.clips);
-      entry.pairs=payload(state.clips).reviewPairs||cutPlan.pairs
-    }
     const proposed=undo?history.slice(0,-1):[...history,entry];
     stop();
+    notice='';
     if(entry.exclude){
       planningRevision++;clearTimeout(planTimer);
-      busy=true;buttons();el('autoGrid').inert=true;el('autoDecisions').inert=true;
-      el('autoMessage').textContent='Rebuilding with the same sync points…';
+      busy=true;el('autoTolerance').disabled=el('autoClose').disabled=true;buttons();el('autoGrid').inert=true;el('autoDecisions').inert=true;
+      el('autoMessage').textContent='Finding a local replacement…';
       try{
         const next=syncCount()&&state.beats.length?await post('assignment',payload(state.clips,proposed)):null;
         notice=next?describeChange(previous,next):'';
         if(!notice&&next){
           const added=next.additions.filter(a=>!previous?.additions?.some(old=>key(old)===key(a)));
-          notice=(undo?'Decision undone.':'Range excluded.')+' '+added.length+' new or changed range(s).'
+          notice=(undo?'Decision undone.':next.rebuilt?'No local fit. Edit rebuilt.':'Range excluded.')+
+            ' '+added.length+' new or changed range(s).'
         }
         usePlan(next);
-        // Only the long edit changed. Preserve the independent shorts batch.
+        resetBatch();
         el('result').pause();el('output').hidden=el('download').hidden=el('ranges').hidden=true;
         el('savedOutputs').textContent=''
       }catch(err){
         el('autoMessage').textContent='Review unchanged. '+err.message;tell(err.message,true);return
       }finally{
-        busy=false;el('autoGrid').inert=false;el('autoDecisions').inert=false;buttons()
+        busy=false;el('autoTolerance').disabled=el('autoClose').disabled=false;el('autoGrid').inert=false;el('autoDecisions').inert=false;buttons()
       }
     }
-    history=proposed;
-    accepted=new Set(history.filter(h=>!h.exclude).map(h=>key(h.item)));
-    try{sessionStorage.setItem(storage,JSON.stringify(history))}catch{notice+=' Decisions are only available until refresh.'}
+    state.cutHistory=proposed;
+    restore();remember();
     draw();
     if(modal.open){
       filter.checked=undo?!kept(item):true;
@@ -218,17 +234,19 @@ const autoReview=(()=>{
     modal.showModal();drawQueue()
   };
   el('autoClose').onclick=()=>modal.close();
+  modal.oncancel=e=>{if(busy)e.preventDefault()};
   modal.onclose=()=>{reset();active=null};
   filter.onchange=()=>drawQueue(active);
   el('autoPrev').onclick=()=>move(-1);el('autoNext').onclick=()=>move(1);
   el('autoKeep').onclick=()=>decide('keep');
   el('autoReject').onclick=()=>decide('exclude');
   el('autoUndo').onclick=el('undoAuto').onclick=()=>decide('undo');
-  modal.addEventListener('keydown',e=>{
+  document.addEventListener('keydown',e=>{
+    if(!modal.open)return;
     if(busy||e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
     const fn={k:()=>decide('keep'),x:()=>decide('exclude'),z:()=>decide('undo'),
       arrowleft:()=>move(-1),arrowright:()=>move(1),' ':toggle}[e.key.toLowerCase()];
     if(fn){e.preventDefault();fn()}
   });
-  return {update,payload,confirmExport,clearNotice:()=>{notice=''}}
+  return {restore,update,payload,confirmExport,clearNotice:()=>{notice=''}}
 })();

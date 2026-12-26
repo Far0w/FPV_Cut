@@ -18,16 +18,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from planner import FPS, Placement, time_limits
+from planner import FPS, Placement, time_limits, reused_frames, window
+import analysis_cache
 from shorts import Shorts
 from tags import vocabulary, remember_tags
 from motion import scan
 from adaptive import Adaptive
-from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
+from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges, rejected_rows, replace_local
 from project_files import (Document, FORMAT, LIMIT, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.13.0'
+VERSION = '0.14.0'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
 AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
 
@@ -73,6 +74,9 @@ class Project:
         self.headers = {}
         self.ts_locks = {name:threading.Lock() for name,p in self.paths.items() if p.suffix.lower()=='.ts'}
         self.motion = {}
+        self.scan_status = {}
+        self.review_base = self.review_prefix = None
+        self.review_warning = ''
         self.scan_locks = {m['name']:threading.Lock() for m in self.media if m['kind']=='video'}
         self.short_batch = None
         self.ffmpeg = shutil.which('ffmpeg')
@@ -256,18 +260,37 @@ class Project:
             raise ValueError('File is shorter than one frame.')
         return min(end - 1, round(t * FPS)), end
 
-    def scan_motion(self, name):
-        if name not in self.paths or self.paths[name].suffix.lower() not in VIDEO:
+    def source_id(self, name):
+        stat = self.paths[name].stat()
+        return f'{stat.st_size}-{stat.st_mtime_ns}'
+
+    def scan_motion(self, name, force=False):
+        if name not in self.scan_locks:
             raise ValueError('Choose a video from this folder.')
         path = self.paths[name]
-        stat = path.stat()
-        stamp = stat.st_size, stat.st_mtime_ns
         with self.scan_locks[name]:
-            if name not in self.motion or self.motion[name][0] != stamp:
+            stat = path.stat()
+            stamp = stat.st_size, stat.st_mtime_ns
+            if not force and name in self.motion and self.motion[name][0] == stamp:
+                return self.motion[name][1]
+            track = None if force else analysis_cache.load(self.document, name, stamp)
+            status = 'Loaded from disk'
+            if track is None:
                 w, _, codec = self.video_info(name)
                 end = math.floor(self.duration(name) * FPS)
-                self.motion[name] = stamp, scan(self.ffmpeg, path, end, w>=640 and codec=='mjpeg')
-            return self.motion[name][1]
+                track = scan(self.ffmpeg, path, end, w>=640 and codec=='mjpeg')
+                status = 'Saved to disk' if analysis_cache.store(self.document,name,stamp,track) else 'In memory'
+            self.scan_status[name] = status
+            self.motion[name] = stamp, track
+            self.plan_key = self.review_base = self.review_prefix = self.short_batch = None
+            return track
+
+    def store_scans(self):
+        for name in list(self.motion):
+            with self.scan_locks[name]:
+                stamp, track = self.motion[name]
+                if analysis_cache.store(self.document,name,stamp,track):
+                    self.scan_status[name] = 'Saved to disk'
 
     def plan(self, data):
         clips = data['clips']
@@ -275,16 +298,19 @@ class Project:
         mode = data.get('mode','adaptive')
         if mode not in ('adaptive','classic'):
             raise ValueError('Unknown editing mode.')
-        names = sorted({c['name'] for c in clips})
+        marked = {c['name'] for c in clips}
+        names = sorted(self.scan_locks if mode=='adaptive' and data.get('allFlights',True) else marked)
         stamps = []
         for name in names+[data['music']]:
             if name not in self.paths:
                 raise ValueError('File missing from the selected folder.')
-            stat = self.paths[name].stat()
-            stamps.append((stat.st_size,stat.st_mtime_ns))
-        blocked = exclusions(data.get('reviewExclusions', []), self.paths) if mode=='adaptive' else {}
-        fixed = data.get('reviewPairs') if blocked else None
-        key = json.dumps([mode,clips,beats,data['music'],stamps,blocked,fixed], sort_keys=True)
+            stamps.append((name,self.source_id(name)))
+        rows = rejected_rows(data)
+        # 0.13 API clients can still submit a direct list of blocked ranges.
+        legacy = data.get('reviewExclusions', []) if mode=='adaptive' else []
+        fixed = data.get('reviewPairs') if legacy else None
+        base = json.dumps([mode,clips,beats,data['music'],stamps,legacy,fixed,data.get('excludeCrashes',False)],sort_keys=True)
+        key = json.dumps([base,rows])
         if key == self.plan_key:
             return self.last_plan
         points = [self.frame(c['name'], c['t'], VIDEO) for c in clips]
@@ -292,27 +318,77 @@ class Project:
         if len(set(anchors)) != len(anchors):
             raise ValueError('Two music accents fall on the same frame.')
         music_end = math.floor(self.duration(data['music']) * FPS)
+        initial = list(legacy)
+        if data.get('excludeCrashes'):
+            for clip, point in zip(clips,points):
+                if any(t.casefold()=='crash' for t in clip.get('tags',[])):
+                    initial.append([clip['name'],*window(clip,point)])
+        blocked = exclusions(initial, self.paths)
         if mode=='adaptive':
-            tracks = {name:filtered_track(self.scan_motion(name), blocked.get(name)) for name in names}
-            engine = Adaptive(clips, beats, points, anchors, music_end, tracks)
-            for i, (frame, _) in enumerate(points):
-                if any(a <= frame < b for a,b in blocked.get(clips[i]['name'], ())):
-                    engine.excluded[i] = 'Excluded in Auto cut review'
-            if not engine.candidates:
-                message = 'No moving synced moment found. Mark an active passage or switch to Classic.'
-                if any(reason.startswith('Analog static') for reason in engine.excluded.values()):
-                    message = 'No usable synced moment. Move the marker away from analog static or mark another moving shot.'
-                if blocked:
-                    message = 'No synced footage left. Undo an exclusion or mark another moving moment.'
-                plan = dict(pairs=[],frames=0,fps=FPS,excluded=engine.excluded,error=message)
+            tracks, skipped = {}, []
+            for name in names:
+                try:
+                    tracks[name] = self.scan_motion(name)
+                except (OSError,ValueError):
+                    if name in marked:
+                        raise
+                    skipped.append(name)
+            def rebuild(pairs):
+                filtered = {n:filtered_track(t,blocked.get(n)) for n,t in tracks.items()}
+                engine = Adaptive(clips,beats,points,anchors,music_end,filtered)
+                for i,(frame,_) in enumerate(points):
+                    if any(a<=frame<b for a,b in blocked.get(clips[i]['name'],())):
+                        engine.excluded[i] = 'Excluded range or crash'
+                if not engine.candidates:
+                    message = ('No synced footage left. Review exclusions and crash settings.' if blocked
+                               else 'No moving synced moment found. Mark an active passage or switch to Classic.')
+                    return engine, dict(pairs=[],frames=0,fps=FPS,excluded=engine.excluded,error=message)
+                if pairs and not any(pair['clip'] in engine.candidates for pair in pairs):
+                    pairs = None
+                return engine, engine.optimize(pairs)
+
+            if self.review_base and self.review_base[0]==base:
+                _,engine,plan = self.review_base
             else:
-                plan = engine.optimize(fixed)
+                engine,plan = rebuild(fixed)
+                self.review_base = base,engine,plan
+            # A new rejection usually just appends one mask. Replaying all prior
+            # repairs is only necessary on reopen, undo or a changed base edit.
+            offset = 0
+            prefix = self.review_prefix
+            if prefix and prefix[0] == base and rows[:len(prefix[1])] == prefix[1]:
+                _, prior, engine, plan = prefix
+                offset = len(prior)
+                for name, lo, hi in prior:
+                    blocked.setdefault(name, []).append((lo, hi))
+            fallback = False
+            for row in rows[offset:]:
+                exclusions([row],self.paths)
+                name,lo,hi = row
+                blocked.setdefault(name,[]).append((lo,hi))
+                fallback = False
+                replacement = replace_local(plan,engine,row,blocked)
+                if replacement is None:
+                    engine,plan = rebuild(plan['pairs'])
+                    fallback = True
+                else:
+                    plan = replacement
+            self.review_prefix = base, rows, engine, plan
+            plan = dict(plan, rebuilt=fallback, skipped=skipped, flightCount=len(tracks))
+            if not plan['error']:
                 verify_ranges(plan['segments'], blocked)
+                if reused_frames(plan['segments']):
+                    raise ValueError('Repeated footage detected. Adjust the markers before exporting.')
                 plan['additions'] = review_ranges(plan, engine.windows)
                 plan['reviewId'] = hashlib.sha256(key.encode()).hexdigest()
             plan['staticFrames'] = sum(t.static_frames for t in tracks.values())
         else:
             plan = Placement(clips, beats, points, anchors, music_end).optimize()
+            if not plan['error']:
+                try:
+                    verify_ranges(plan['segments'], exclusions(initial+rows,self.paths))
+                except ValueError:
+                    plan['error'] = 'Classic overlaps an exclusion or crash. Adjust In / Out or use Adaptive.'
         plan['mode'] = mode
         self.plan_key, self.last_plan = key, plan
         return plan
@@ -331,7 +407,8 @@ class Project:
                 raise ValueError('File missing from the selected folder.')
             stat = self.paths[name].stat()
             stamps.append((name,stat.st_size,stat.st_mtime_ns))
-        key = [VERSION,clips,beats,options,stamps,self.document.name if self.document else None]
+        blocked = exclusions(rejected_rows(data),self.paths)
+        key = [VERSION,clips,beats,options,stamps,blocked,self.document.name if self.document else None]
         digest = hashlib.sha256(json.dumps(key,sort_keys=True).encode()).hexdigest()
         if data.get('batchId') and data['batchId'] != digest:
             raise ValueError('The footage or settings changed. Build the shorts again.')
@@ -341,7 +418,9 @@ class Project:
         anchors = [self.frame(music,b['t'],AUDIO)[0] for b in beats]
         end = math.floor(self.duration(music)*FPS)
         tracks = {name:self.scan_motion(name) for name in names}
-        batch = Shorts(clips,points,beats,anchors,end,tracks,options).build()
+        batch = Shorts(clips,points,beats,anchors,end,tracks,options,blocked).build()
+        for plan in batch['plans']:
+            verify_ranges(plan['segments'],blocked)
         batch['id'] = digest
         self.short_batch = batch
         return batch
@@ -528,7 +607,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif project.demo:
                     sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
                 return self.json(dict(media=project.media, opened=True, sample=sample, copies=project.copies(),
-                                      tags=vocabulary(),source=str(project.root), saved=project.saved, importName=project.import_name,
+                                      warning=project.review_warning,tags=vocabulary(),source=str(project.root), saved=project.saved, importName=project.import_name,
                                       parent=str(project.parent or ''),
                                       document=project.document.info() if project.document else None))
             if ep == 'catalogue':
@@ -576,9 +655,13 @@ class Handler(BaseHTTPRequestHandler):
             # Background scans must not block editing, saving or playback.
             if ep == 'motion' and project:
                 name = data['name']
-                track = project.scan_motion(name)
+                if data.get('force'):
+                    with self.server.lock:
+                        track = project.scan_motion(name,force=True)
+                else:
+                    track = project.scan_motion(name)
                 fingerprint = hashlib.sha256(json.dumps([name,project.motion[name][0]]).encode()).hexdigest()[:20]
-                return self.json({'removed':track.removed/FPS,
+                return self.json({'cache':project.scan_status[name],'removed':track.removed/FPS,
                                   'crashes':[dict(hit,id=f"{fingerprint}-{hit['t']}") for hit in track.crashes],
                                   'blackouts':[(a/FPS,b/FPS) for a,b in track.static],
                                   'moving':[(a/FPS,b/FPS) for a,b in track.spans]})
@@ -625,6 +708,7 @@ class Handler(BaseHTTPRequestHandler):
                     with project.proxy_lock:
                         project.document = Document.create(project.parent,data['name'],project,data['state'],VERSION)
                         project.demo = False
+                    project.store_scans()
                     return self.json({'document':project.document.info(),'copies':project.copies()})
                 if ep == 'save-project':
                     if not project.document:
@@ -696,7 +780,7 @@ def picker(kind):
             options['initialdir'] = initial
         if kind=='load':
             return filedialog.askopenfilename(**options,title='Load project or import markers',
-                                              filetypes=[('FPV Cut project','*.json')])
+                                              filetypes=[('FPV Cut projects','*.fpv *.json'),('FPV Cut','*.fpv'),('Legacy JSON','*.json')])
         title = 'Choose where to create the project folder' if kind=='work' else 'Select your footage and music folder'
         return filedialog.askdirectory(**options,title=title,mustexist=True)
     finally:
@@ -714,6 +798,14 @@ def register(server, folder, *, demo=False, loaded=None, create=None):
     if loaded:
         path,data,digest = loaded
         project.saved = validate(data,project.media)
+        sources = data.get('reviewSources',{})
+        actions = project.saved.get('cutHistory',[])
+        if actions:
+            valid = {n for n in project.scan_locks if sources.get(n)==project.source_id(n)}
+            project.saved['cutHistory'] = [a for a in actions if a['item']['name'] in valid]
+            lost = len(actions)-len(project.saved['cutHistory'])
+            if lost:
+                project.review_warning = f'{lost} review decision(s) reset for missing or changed footage. Check your edit.'
         if data.get('format')==FORMAT:
             project.document = Document(path,digest)
             subfolder(path.parent,'.fpv-cut')
@@ -735,6 +827,7 @@ def main():
     parser.add_argument('--pick',choices=('source','work','load','confirm'),help=argparse.SUPPRESS)
     parser.add_argument('--work-dir',help='Parent directory for a new project')
     parser.add_argument('--name',help='New project name')
+    parser.add_argument('--open-fpv',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--load',help='Open an existing project or legacy JSON')
     args = parser.parse_args()
     if args.pick:
@@ -747,6 +840,10 @@ def main():
         data,digest = read_document(path)
         loaded = path,data,digest
         if data.get('format')==FORMAT:
+            if args.open_fpv:
+                root = pick('confirm',data['sourceFolder'])
+                if not root:
+                    return
             root = root or Path(data['sourceFolder']).resolve()
         if not root:
             parser.error('Specify your footage folder to import legacy markers.')

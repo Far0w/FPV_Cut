@@ -73,10 +73,12 @@ function pendingHits(){
   return [...hits.values()].flat().filter(h=>!state.crashReviews[h.id]&&
     !state.clips.some(c=>c.name===h.name&&isCrash(c)&&Math.abs(c.t-h.t)<1))
 }
-async function scanOne(name){
+const cacheStatus=new Map();
+async function scanOne(name,force=false){
   if(scanned.has(name))return;
   if(scanRequests.has(name))return scanRequests.get(name);
-  const job=post('motion',{name}).then(result=>{
+  const job=post('motion',{name,force}).then(result=>{
+    cacheStatus.set(name,result.cache);
     scanned.set(name,result.blackouts);moving.set(name,result.moving);
     hits.set(name,result.crashes.map(h=>({...h,name})));scanErrors.delete(name)
   }).catch(err=>{scanErrors.set(name,err.message);throw err})
@@ -91,6 +93,12 @@ async function scanImported(){
     try{await scanOne(name)}catch(err){/* Report each failed source in Crash review. */}
   }
 }
+el('rescanFlight').onclick=()=>work('Reanalysing this flight…',async()=>{
+  const name=current().name;
+  scanned.delete(name);cacheStatus.delete(name);moving.delete(name);hits.delete(name);
+  invalidate();usePlan(null);
+  await scanOne(name,true);refreshPlan();tell('Motion analysis updated · '+name)
+});
 function reviewCrash(hit){
   openMoment({name:hit.name,label:'Crash',t:hit.t,rating:3,before:2,after:2,
               tags:['Crash'],suggestion:hit.id})
@@ -110,13 +118,15 @@ function drawCrashes(){
   const pending=pendingHits(),done=scanned.size+scanErrors.size;
   const progress=(done<videos.length?'Scanning for crashes · ':'Crash scan complete · ')+done+' / '+videos.length+
     (scanErrors.size?' · '+scanErrors.size+' failed':'');
-  el('setupScan').textContent=progress+' · '+pending.length+' to review in Mark footage';
+  el('setupScan').textContent=progress+' · '+[...cacheStatus.values()].filter(v=>v==='Loaded from disk').length+' cached'+' · '+pending.length+' to review in Mark footage';
   const flight=current();
   const list=el('crashList');list.replaceChildren();
   el('crashPanel').hidden=flight?.kind!=='video';
   if(el('crashPanel').hidden)return;
   const name=flight.name;
   const local=pending.filter(h=>h.name===name);
+  el('analysisStatus').textContent='Motion · '+(cacheStatus.get(name)||'Waiting for analysis');
+  el('rescanFlight').disabled=busy||scanRequests.has(name);
   const failed=scanErrors.has(name);
   el('crashNav').textContent=failed?'Scan failed':!scanned.has(name)?
     (scanRequests.has(name)?'Scanning…':'Queued'):local.length?local.length+' to review':'No pending suggestions';
@@ -275,3 +285,49 @@ el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>
   if(!result.saved)link.click();
   tell(result.saved?'Shorts saved in your project.':'Export complete.')
 });
+
+// Temporary In/Out marks belong to the selected source. Only confirmed
+// exclusions are shared between the project, long edit and short batches.
+const drafts=new Map();
+function drawExclusions(){
+  const m=current();
+  el('rangePanel').hidden=m?.kind!=='video';
+  if(m?.kind!=='video')return;
+  const draft=drafts.get(m.name)||{};
+  el('blockDraft').textContent='In '+(draft.start==null?'—':time(draft.start/30))+
+    '   /   Out '+(draft.end==null?'—':time(draft.end/30))+'   ·   Long edit and shorts';
+  el('blockAdd').disabled=busy||!(draft.end>draft.start);
+  for(const id of ['blockIn','blockOut','blockFile','blockReason'])el(id).disabled=busy;
+  const list=el('blockedList');list.replaceChildren();
+  for(const h of state.cutHistory){
+    const a=h.item;
+    if(!h.exclude||a.name!==m.name)continue;
+    const line=make('div','bar');
+    line.append(action(time(a.start/30)+' – '+time(a.end/30),()=>jumpToMarker(a.start/30)),
+      make('small','',a.reason||a.kind),action('Restore',()=>{
+        state.cutHistory=state.cutHistory.filter(other=>other!==h);
+        autoReview.restore();changed()
+      }));
+    list.append(line)
+  }
+  el('rangeTotal').textContent=list.childElementCount+' in this flight'
+}
+for(const [id,edge] of [['blockIn','start'],['blockOut','end']]){
+  el(id).onclick=()=>{
+    source.pause();
+    const name=current().name,d=drafts.get(name)||{};
+    d[edge]=Math.round(source.currentTime*30);drafts.set(name,d);drawExclusions()
+  }
+}
+function blockSelection(whole){
+  const name=current().name;
+  const range=whole?{start:0,end:Math.ceil(source.duration*30)}:drafts.get(name);
+  if(!range||!(range.end>range.start)||!Number.isFinite(range.end)){
+    tell('Wait for the video and set In before Out.',true);return
+  }
+  if(whole&&!confirm('Exclude all of '+name+' from long edits and shorts?'))return;
+  state.cutHistory.push({exclude:true,item:{name,...range,kind:'Manual',reason:el('blockReason').value}});
+  drafts.delete(name);autoReview.restore();changed()
+}
+el('blockAdd').onclick=()=>blockSelection(false);
+el('blockFile').onclick=()=>blockSelection(true);

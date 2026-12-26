@@ -417,9 +417,19 @@ footer strong{color:var(--accent)}
         </div>
         <button id="proxy" hidden>Create playback copy</button>
       </section>
+      <details class="panel" id="rangePanel">
+        <summary>Excluded footage <small id="rangeTotal"></small></summary>
+        <div class="bar">
+          <button id="blockIn">Set In</button><button id="blockOut">Set Out</button>
+          <select id="blockReason" aria-label="Reason"><option>OSD</option><option>Handling</option><option>Crash</option><option>Other</option></select>
+          <button id="blockAdd">Exclude range</button><button id="blockFile">Exclude flight</button>
+        </div>
+        <small id="blockDraft"></small><div id="blockedList"></div>
+      </details>
       <details class="panel" id="crashPanel">
         <summary>Crash review <small id="crashNav"></small></summary>
         <p id="scanStatus" role="status"></p>
+        <div class="bar"><small id="analysisStatus"></small><button id="rescanFlight">Reanalyse flight</button></div>
         <div id="crashList"></div>
         <button id="resetIgnored" hidden>Restore ignored for this flight</button>
       </details>
@@ -456,6 +466,7 @@ footer strong{color:var(--accent)}
   </div>
 </main>
 <section id="montage" hidden>
+  <p id="reviewWarning" role="alert"></p>
   <div class="workspace">
     <div class="panel">
       <div class="panelTitle"><h2>Shot sequence</h2><button id="shuffle" title="Shuffle equally rated moments within the same mode">Shuffle tied moments</button></div>
@@ -469,6 +480,8 @@ footer strong{color:var(--accent)}
     <div class="stack">
       <section class="panel">
         <div class="bar"><h2>Export</h2><span class="spacer"></span><label class="modeLabel">Edit mode<select id="editMode"><option value="adaptive">Adaptive</option><option value="classic">Classic</option></select></label></div>
+        <div class="bar" id="scopeChoices"><label><input id="allFlights" type="checkbox"> Use unmarked flights for auto cuts</label>
+        <label><input id="excludeCrashes" type="checkbox"> Exclude confirmed crashes</label></div>
         <p id="modeInfo"></p><p id="motionInfo" hidden></p><p id="motionWarning" role="status" hidden></p>
         <p id="cutReuse" class="reuse" aria-live="polite" style="margin-top:8px"></p>
         <div id="gapTools" class="bar" hidden>
@@ -541,6 +554,12 @@ footer strong{color:var(--accent)}
 <dialog id="autoDialog" aria-labelledby="autoTitle">
   <div class="bar"><h2 id="autoTitle">Review auto cuts</h2><span class="spacer"></span>
     <strong id="autoPending"></strong><button id="autoClose">Done</button></div>
+  <div id="autoStats">
+    <div class="bar"><strong id="autoPercent"></strong><progress id="autoProgress" max="100" aria-label="Review progress"></progress>
+    <span id="autoBreakdown"></span></div>
+    <div class="bar"><span>Review is optional. You can export at any time. Check pending footage to catch unwanted shots.</span>
+    <label>Edge tolerance <select id="autoTolerance"><option value="0">Off</option><option value="0.1">0.1 s</option><option value="0.2">0.2 s</option><option value="0.5">0.5 s</option></select></label></div>
+  </div>
   <div id="autoGrid">
     <div>
       <div id="autoScreen">
@@ -565,10 +584,10 @@ footer strong{color:var(--accent)}
   <p id="autoMessage" role="status"></p>
   <div class="bar" id="autoDecisions">
     <button class="primary" id="autoKeep">Keep · K</button>
-    <button id="autoReject">Exclude &amp; rebuild · X</button>
+    <button id="autoReject">Exclude &amp; replace · X</button>
     <button id="autoUndo">Undo · Z</button>
   </div>
-  <small>Only the highlighted range is excluded. Context is for playback only. Adaptive long edit · this session only.</small>
+  <small>Only the yellow range is affected. Exclusions also apply to shorts. Use Save to keep decisions in your .fpv project.</small>
 </dialog>
 <dialog id="fixDialog" aria-labelledby="fixTitle">
   <h2 id="fixTitle">Review gap fix</h2>
@@ -581,7 +600,7 @@ footer strong{color:var(--accent)}
 <dialog id="guide" aria-labelledby="guideTitle">
   <div class="bar"><h2 id="guideTitle">Quick guide</h2><button id="guideClose">Close</button></div>
   <h3>Set up your project</h3>
-  <p>Click <strong>New Project</strong> to pick the folder with your flights and music. Name your project and select where to create its folder. Choose playback copies for unsupported videos or skip ahead. Return to <strong>01 Setup</strong> for copies or to switch back to the original. <strong>Save</strong> writes your work to JSON. <strong>Load Project</strong> also imports older markers. Exported MP4s and shorts go into separate folders beside the JSON.</p>
+  <p>Click <strong>New Project</strong> to pick the folder with your flights and music. Name your project and select where to create its folder. Choose playback copies for unsupported videos or skip ahead. Return to <strong>01 Setup</strong> for copies or to switch back to the original. <strong>Save</strong> writes your work and review decisions to a .fpv file. <strong>Load Project</strong> also imports older markers. Exported MP4s and shorts go into separate folders beside the .fpv file.</p>
   <h3>Mark footage</h3>
   <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Open <strong>03 Edit</strong> to check export dimensions or switch between Adaptive and Classic.</p>
   <h3>HDZero recordings</h3>
@@ -595,13 +614,13 @@ footer strong{color:var(--accent)}
   <h3>Tag a trick</h3>
   <p>Use <strong>Review / edit</strong> to add optional tags. Search, browse <strong>All tricks</strong> or type your own and press Enter. Click a tag to remove it. Save the moment to apply. Your custom names are available in other projects on this computer.</p>
   <h3>Review suspected crashes</h3>
-  <p>Local motion analysis starts when you open footage. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
+  <p>Motion analysis is saved in the project folder. Use <strong>Reanalyse flight</strong> to refresh it. Open <strong>Excluded footage</strong> to block a range or a whole flight. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
   <h3>Make independent shorts</h3>
   <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number and target duration. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
   <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. <strong>Export shorts</strong> renders the batch using originals.</p>
   <h3>Choose the pace</h3>
-  <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Decisions apply only to this Adaptive long edit session. Save does not store them. Classic and shorts are independent.</p>
-  <p><strong>Adaptive</strong> checks marked flights locally for movement and can use footage outside your windows. Two 1–2★ accents favor longer shots. Two 4–5★ accents favor extra cuts if there is room. Check blue <strong>Auto cut</strong> rows with <strong>Play cut</strong>. Stops of about 0.8 s or longer are filtered. The search can skip a stationary marker or shorten an edit when footage runs out. <strong>Classic</strong> keeps strict windows and ignores the scan for the full edit.</p>
+  <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
+  <p><strong>Adaptive</strong> checks motion locally. Auto cuts can also use unmarked flights. Turn this off in Edit to limit the search to marked flights. Two 1–2★ accents favor longer shots. Two 4–5★ accents favor extra cuts if there is room. Check blue <strong>Auto cut</strong> rows with <strong>Play cut</strong>. Stops of about 0.8 s or longer are filtered. The search can skip a stationary marker or shorten an edit when footage runs out. <strong>Classic</strong> keeps strict windows and ignores the scan for the full edit.</p>
   <h3>Spot lost video signal</h3>
   <p>After the first scan, amber stripes show suspected analog static and a short safety margin. Adaptive avoids these sections in every shot, including automatic inserts. If a marker falls inside a stripe, move it to clean footage in <strong>Review / edit</strong>. Classic leaves signal filtering off.</p>
   <h3>Keep a crash out of the cut</h3>
@@ -649,6 +668,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
+<p><strong>0.14.0</strong> · Save .fpv projects, reuse motion analysis and review only new footage. Replace locally using unmarked flights. Manage exclusions in Mark footage.</p>
 <p><strong>0.13.0</strong> · Review auto cuts and extensions in Adaptive. Keep, exclude and rebuild, or undo. Try the auto cuts demo. Decisions last for this session only.</p>
 <p><strong>0.12.1</strong> · Open HDZero .ts recordings directly. Indexed seeking, automatic playback fallback and full-width layout on wide screens.</p>
 <p><strong>0.12.0</strong> · Telemetry layout, per-flight source dimensions and crash review. Jump to markers from the list. Find edit modes and shorts in Edit.</p>
@@ -669,7 +689,7 @@ footer strong{color:var(--accent)}
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
 const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true};
-let media = [], state = {shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
+let media = [], state = {cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;
 const originalMode=new Set();
@@ -781,15 +801,15 @@ function refreshSetup(){
   if(!workspace?.opened)return;
   const parent=workspace.parent, name=el('projectName').value.trim();
   el('setupTitle').textContent=doc?.name||(workspace.importName?'Import markers':workspace.sample?'Save sample as a project':'New project');
-  el('setupIntro').textContent=doc?'Save updates your JSON. Each new export gets its own file.':
-    workspace.importName?'Your markers are ready. Create a project to keep them in a new JSON file.':'Give this edit a name and a home.';
+  el('setupIntro').textContent=doc?'Save writes your .fpv project. Each new export gets its own file.':
+    workspace.importName?'Your markers are ready. Create a project to keep them in a new .fpv file.':'Give this edit a name and a home.';
   el('sourcePath').textContent=workspace.source;
   el('sourceCount').textContent=videos.length+' videos · '+(media.length-videos.length)+' music files';
   el('nameField').hidden=el('workFolder').hidden=el('createProject').hidden=!!doc;
   el('pathLabel').textContent=doc?'Project folder':'Save project in';
   el('workPath').textContent=doc?.folder||parent||'Choose a parent folder';
   el('workPreview').textContent=!doc&&name?'Creates a new folder named “'+name+'”.':'';
-  el('folderPaths').textContent=doc?doc.name+'.json\nExports / '+doc.name+'.mp4\nShorts / '+doc.name+'_01.mp4':'';
+  el('folderPaths').textContent=doc?doc.name+'.fpv\nExports / '+doc.name+'.mp4\nShorts / '+doc.name+'_01.mp4':'';
   el('folderPaths').hidden=!doc;
   el('copyCard').hidden=!doc&&!workspace.sample;
   el('aboutCopies').hidden=!!doc||!!workspace.sample;
@@ -845,7 +865,7 @@ el('demo').onclick=()=>openWorkspace('example','Opening sample project…');
 el('save').onclick=()=>{
   if(!doc){showSetup();tell('Select a location to save this sample as your own project.');return}
   return work('Saving project…',async()=>{
-    await post('save-project',snapshot());
+    doc=await post('save-project',snapshot());
     dirty=false;remember(false);tell('Project saved · '+doc.file)
   })
 };
@@ -1209,18 +1229,23 @@ function adaptive(){return state.mode==='adaptive'}
 function flightNames(){return [...new Set(state.clips.map(c=>c.name))]}
 async function scanFlights(){
   if(!adaptive()||!syncCount()||!state.beats.length)return;
-  const queue=flightNames().filter(n=>!scanned.has(n));
+  const marked=flightNames();
+  const queue=(state.allFlights?videos.map(m=>m.name):marked).filter(n=>!scanned.has(n));
   for(const [index,name] of queue.entries()){
     tell('Checking motion and signal '+(index+1)+' / '+queue.length+' · '+name+' · The first scan may take a while.');
-    await scanOne(name)
+    try{await scanOne(name)}catch(err){if(marked.includes(name))throw err}
   }
   tell('Matching tricks and finding moving shots…')
 }
 function modeUI(){
+  el('allFlights').checked=state.allFlights;
+  el('allFlights').disabled=busy||!adaptive();
+  el('excludeCrashes').checked=state.excludeCrashes;
+  el('excludeCrashes').disabled=busy;
   el('editMode').value=state.mode;
   el('editMode').disabled=busy
   el('modeInfo').textContent=adaptive()?
-    'Uses moving footage from marked flights. Analog static is filtered automatically.':
+    'Moving inserts · '+(cutPlan?.flightCount??(state.allFlights?videos.length:flightNames().length))+' flight(s) in pool. Analog static is filtered.':
     'Strict In / Out limits. Motion and analog static filters are off.';
   const info=el('motionInfo'), warning=el('motionWarning');
   info.hidden=!adaptive()||(!cutPlan?.order&&!cutPlan?.staticFrames);
@@ -1237,11 +1262,15 @@ function modeUI(){
   const reasons=Object.values(cutPlan.excluded);
   const notices=[],skips=reasons.filter(s=>s.startsWith('Low motion')).length;
   const noisy=reasons.filter(s=>s.startsWith('Analog static')).length;
+  if(cutPlan.skipped?.length)notices.push('Skipped unreadable flights: '+cutPlan.skipped.join(', '));
   if(noisy)notices.push(noisy+(noisy===1?' marker':' markers')+' skipped near analog static.');
   if(skips)notices.push(skips+' marker(s) skipped in low motion.');
   if(cutPlan.dropped)notices.push('Shorter edit · '+cutPlan.dropped+' fewer sync point(s) to avoid still or repeated footage.');
   warning.textContent=notices.join(' ');warning.hidden=!notices.length
 }
+for(const id of ['allFlights','excludeCrashes'])el(id).onchange=()=>{
+  state[id]=el(id).checked;changed()
+};
 el('editMode').onchange=async e=>{
   if(busy)return;
   state.mode=e.target.value;
@@ -1398,7 +1427,7 @@ function draw(){
   el('emptyBeats').hidden=visibleBeats.length>0;
   drawTimeline();
   el('nc').textContent=visible.length;el('nb').textContent=visibleBeats.length;
-  drawCrashes();updateStats();displayReuse();showGapControls();modeUI();
+  drawExclusions();drawCrashes();updateStats();displayReuse();showGapControls();modeUI();
   if(!el('montage').hidden)drawRecap();
   buttons()
 }
@@ -1838,6 +1867,10 @@ function restore(data){
     (beats.length&&!media.some(m=>m.name===data.music&&m.kind==='audio')))throw Error('These markers do not match the files in this folder, or contain invalid values.');
   state={mode:data.mode==='classic'?'classic':'adaptive',clips:data.clips.map(c=>({name:c.name,tags:c.tags||[],locked:c.locked===true,label:c.label||'',before:c.before??(c.duration??4)/2,after:c.after??(c.duration??4)/2,t:c.t,sync:c.sync!==false,rating:c.rating??3})),music:data.music||'',
          beats:beats.map(b=>({t:b.t,rating:b.rating??3})).sort((a,b)=>a.t-b.t)};
+  state.cutHistory=data.cutHistory||[];
+  state.allFlights=data.allFlights??true;
+  state.excludeCrashes=data.excludeCrashes??false;
+  state.reviewTolerance=data.reviewTolerance??0.2;
   state.shortOptions={...defaults,...data.shortOptions};
   state.crashReviews={...data.crashReviews};
   state.reviews=Object.create(null);
@@ -1938,6 +1971,8 @@ async function init(){
   try{session=JSON.parse(sessionStorage.getItem(location.pathname))}catch(err){}
   const initial=session?.data||project.saved||project.sample;
   if(initial)restore(initial);
+  autoReview.restore();
+  if(project.warning)el('reviewWarning').textContent=project.warning;
   tricks=project.tags||[];
   dirty=!!session?.dirty;
   updateBadge();

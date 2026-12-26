@@ -172,3 +172,23 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
   #autoVideo{height:29vh}
   #autoDialog{padding:10px}
 }
+
+/* Review progress and per-flight controls */
+#autoStats{margin:12px 0;background:#131c20;padding:10px 12px;border-left:3px solid var(--cyan);font-size:12px}
+#autoStats .bar+.bar{margin-top:7px;justify-content:space-between;color:var(--sub)}
+#autoStats select{padding:3px 6px;font-size:12px}
+#autoStats progress{flex:1;min-width:80px;width:auto;height:7px;accent-color:var(--mint)}
+#autoPercent{color:var(--mint)}
+#autoDialog #autoVideo{height:clamp(125px,36vh,430px)}
+#scopeChoices{font-size:12px;margin:12px 0;gap:8px 18px}
+#scopeChoices input{vertical-align:middle;accent-color:var(--accent)}
+#reviewWarning:not(:empty){border-left:3px solid var(--coral);padding:10px;margin-bottom:12px}
+#rangePanel{padding:10px 14px}
+#rangePanel summary{cursor:pointer;color:var(--cyan);font-weight:bold;text-transform:uppercase}
+#rangePanel .bar{margin:9px 0}
+#rangePanel button,#rangePanel select,#rescanFlight{font-size:12px;padding:5px 8px}
+#blockedList{max-height:160px;overflow:auto}
+#blockedList .bar{border-top:1px solid var(--line);padding-top:6px}
+#blockedList .bar button:last-child{margin-left:auto}
+#blockAdd{color:var(--coral)}
+@media(max-width:780px),(max-height:710px){#autoDialog #autoVideo{height:24vh}#autoStats{margin:6px 0;padding:6px}#autoGrid{margin:6px 0}}

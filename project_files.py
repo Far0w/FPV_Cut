@@ -71,7 +71,23 @@ def validate(data, media):
         raise ValueError('Invalid crash review history.')
     options = data.get('shortOptions', {})
     check_options(options)
-    keys = ('mode','clips','beats','music','reviews','selected','crashReviews','shortOptions')
+    for key in ('allFlights', 'excludeCrashes'):
+        if key in data and type(data[key]) is not bool:
+            raise ValueError('Invalid edit setting.')
+    if type(data.get('reviewTolerance',0)) not in (int,float) or not 0 <= data.get('reviewTolerance',0) <= 1:
+        raise ValueError('Invalid review tolerance.')
+    history = data.get('cutHistory', [])
+    if not isinstance(history,list):
+        raise ValueError('Invalid review history.')
+    for action in history:
+        item = action.get('item') if isinstance(action,dict) else None
+        if (not isinstance(item,dict) or not isinstance(item.get('name'),str)
+                or type(action.get('exclude')) is not bool
+                or type(item.get('start')) is not int or type(item.get('end')) is not int
+                or not 0 <= item['start'] < item['end'] <= 2**53
+                or not isinstance(item.get('reason',''),str)):
+            raise ValueError('Invalid decision in review history.')
+    keys = ('cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','crashReviews','shortOptions')
     return {key:data[key] for key in keys if key in data}
 
 
@@ -87,8 +103,8 @@ def check_options(options):
 
 
 def read_document(path):
-    if path.suffix.lower() != '.json' or not path.is_file() or path.stat().st_size > LIMIT:
-        raise ValueError('Choose a project JSON file up to 16 MB.')
+    if path.suffix.lower() not in ('.json','.fpv') or not path.is_file() or path.stat().st_size > LIMIT:
+        raise ValueError('Choose a .fpv or .json project up to 16 MB.')
     raw = path.read_bytes()
     data = json.loads(raw.decode('utf-8-sig'))
     if not isinstance(data,dict) or 'clips' not in data or 'beats' not in data:
@@ -121,7 +137,7 @@ class Document:
             directory.mkdir()
         except FileExistsError:
             raise ValueError('This folder already exists. Use Load Project or choose a different name.')
-        doc = cls(directory/(name+'.json'))
+        doc = cls(directory/(name+'.fpv'))
         try:
             subfolder(directory,'.fpv-cut')
             doc.save(project, data, version)
@@ -141,6 +157,8 @@ class Document:
     def save(self, project, data, version):
         state = validate(data, project.media)
         payload = dict(state,format=FORMAT,version=version,projectName=self.name,sourceFolder=str(project.root))
+        payload['reviewSources'] = {name: project.source_id(name)
+            for name in {a['item']['name'] for a in state.get('cutHistory', [])} if name in project.paths}
         raw = json.dumps(payload,ensure_ascii=False,allow_nan=False,indent=2).encode('utf-8')
         if len(raw)>LIMIT:
             raise ValueError('Project exceeds the 16 MB limit.')
@@ -154,7 +172,21 @@ class Document:
             if self.path.is_symlink() or (self.path.exists() and
                     (not self.digest or read_document(self.path)[1] != self.digest)):
                 raise ValueError('Project changed on disk. Reload it before saving again.')
-            os.replace(tmp,self.path)
+            if self.path.suffix.lower()=='.json':
+                # Import on first save, preserving the original and any newer sibling.
+                target = self.path.with_suffix('.fpv')
+                try:
+                    target.touch(exist_ok=False)
+                except FileExistsError:
+                    raise ValueError('A .fpv project already exists. Open that file to continue.')
+                try:
+                    os.replace(tmp,target)
+                except OSError:
+                    target.unlink(missing_ok=True)
+                    raise
+                self.path = target
+            else:
+                os.replace(tmp,self.path)
             self.digest = hashlib.sha256(raw).digest()
             project.saved = state
         finally:

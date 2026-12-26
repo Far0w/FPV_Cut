@@ -114,6 +114,7 @@ def moving_ranges(scores, end, samples):
 
 class Motion:
     def __init__(self, scores, end, static_flags=None):
+        self.samples = (scores, end, static_flags) if static_flags is not None else None
         scanned = len(static_flags) if static_flags is not None else (len(scores)+1)*STEP
         self.end = min(end, scanned)
         self.static = static_intervals(static_flags or (),self.end)

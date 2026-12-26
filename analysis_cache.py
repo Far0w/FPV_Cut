@@ -1,0 +1,67 @@
+"""Rebuildable local motion data. Never load executable objects from a project."""
+import gzip
+import hashlib
+import json
+import math
+import os
+import tempfile
+import zlib
+from pathlib import Path
+
+from motion import Motion, STEP
+from planner import FPS
+from project_files import subfolder
+
+SCHEMA = 'motion-1'
+MAX_BYTES = 64 * 1024 * 1024
+
+
+def location(doc, name):
+    folder = subfolder(subfolder(doc.directory, '.fpv-cut'), 'analysis')
+    return folder / (hashlib.sha256(name.encode()).hexdigest() + '.json.gz')
+
+
+def load(doc, name, stamp):
+    if not doc:
+        return None
+    try:
+        path = location(doc, name)
+        if path.is_symlink() or not path.is_file():
+            return None
+        with gzip.open(path, 'rb') as f:
+            raw = f.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            return None
+        key, end, scores, flags = json.loads(raw)
+        if key != [SCHEMA, FPS, STEP, name, *stamp] or type(end) is not int or end < 1:
+            return None
+        if not isinstance(flags, str) or not flags or set(flags)-set('01'):
+            return None
+        if not isinstance(scores, list) or len(scores) != (len(flags)-1)//STEP:
+            return None
+        if any(s is not None and (type(s) not in (int,float) or not math.isfinite(s)) for s in scores):
+            return None
+        return Motion(scores, end, bytes(ord(c)-48 for c in flags))
+    except (OSError, EOFError, ValueError, TypeError, RecursionError, OverflowError, zlib.error):
+        return None
+
+
+def store(doc, name, stamp, track):
+    if not doc or not getattr(track, 'samples', None):
+        return False
+    tmp = None
+    try:
+        path = location(doc, name)
+        scores, end, flags = track.samples
+        data = [[SCHEMA, FPS, STEP, name, *stamp], end, scores,
+                ''.join('1' if v else '0' for v in flags)]
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+            tmp = Path(out.name)
+            out.write(gzip.compress(json.dumps(data, separators=(',', ':')).encode(), compresslevel=3))
+        os.replace(tmp, path)
+        return True
+    except (OSError, ValueError):
+        return False
+    finally:
+        if tmp:
+            tmp.unlink(missing_ok=True)

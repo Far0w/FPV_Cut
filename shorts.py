@@ -31,7 +31,7 @@ def containing(ranges, frame):
 
 
 class Shorts:
-    def __init__(self, clips, points, beats, anchors, music_end, tracks, options):
+    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None):
         check_options(options)
         self.count = options.get('count', 3)
         self.target = options.get('duration', 40)*FPS
@@ -50,6 +50,7 @@ class Shorts:
         self.usage = Counter()
         self.previous = []
         self.excluded = Counter()
+        self.blocked = blocked or {}
         self.prepare(clips, points, options.get('includeCrashes',False))
         if not any(s.sync for s in self.shots.values()):
             raise ValueError('No eligible synced moment. Mark a moving shot at 3★ or higher, '
@@ -64,7 +65,7 @@ class Shorts:
             groups[c['name']].append(i)
         for name, indices in groups.items():
             track = self.tracks[name]
-            masks, guard, choices = [], [], {}
+            masks, guard, choices = list(self.blocked.get(name, ())), [], {}
             for i in indices:
                 c = clips[i]
                 mark = points[i][0]

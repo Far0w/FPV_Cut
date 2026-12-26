@@ -1,5 +1,13 @@
 # FPV Cut release history
 
+## 0.14.0
+
+- Save .fpv projects with Auto cut and extension review history. Older JSON projects remain readable. Windows users can register the FPV Cut icon and double-click action with Register-FPV-Windows.bat.
+- Reuse motion and signal scans across sessions. Reanalyse a flight on demand.
+- Search unmarked flights for Adaptive inserts. Try a local replacement on rejection and check for repeated source frames before rendering.
+- Review just the uncovered portion of a changed shot, with adjustable edge tolerance. See remaining seconds and review progress. Review stays optional.
+- Exclude footage or a whole flight in Mark footage, restore individual exclusions and filter confirmed crashes in long edits. Shorts respect rejected footage too.
+
 ## 0.13.0
 
 - Review inserted shots and extended edges in edit order with optional source context, continuous playback, keyboard controls and a pending-only filter.
