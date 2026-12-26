@@ -141,12 +141,79 @@ class Planning(unittest.TestCase):
         self.assertLessEqual(abs(plan['frames']/FPS-40),3)
 
     def test_bad_options_and_ineligible_footage(self):
-        for opts in ({'count':0},{'count':6},{'duration':19},{'duration':61},{'includeCrashes':1}):
+        for opts in ({'count':0},{'count':6},{'duration':4},{'structure':'loop'},{'duration':61},{'includeCrashes':1}):
             with self.assertRaises(ValueError):
                 simulate(clips(),**opts)
         for marks in ([],[dict(name='V',t=3,rating=2)],[dict(name='V',t=3,sync=False)]):
             with self.assertRaises(ValueError):
                 simulate(marks)
+
+
+class Hooks(Planning):
+    """Structures and edits of one short. Also runs every check of Planning."""
+    def test_impact_opens_on_the_trick(self):
+        marks = clips()
+        marks[7]['tags'].append('hook')
+        for duration in (5,7,12,20,40):
+            plans = simulate(marks,duration=duration,structure='impact',count=3)
+            self.assertEqual(plans[0]['order'][0],7)
+            self.assertEqual(len({p['order'][0] for p in plans}),3)
+            for p in plans:
+                self.assert_valid(p,marks)
+                first = p['order'][0]
+                self.assertEqual(p['opening'],first)
+                lead = round(marks[first]['t']*FPS)-p['segments'][0][1]
+                self.assertLessEqual(lead,FPS)
+                # The opening lands on an accent, exactly.
+                self.assertEqual(p['pairs'][0]['clip'],first)
+                self.assertLessEqual(abs(p['frames']/FPS-duration),max(1,.15*duration))
+
+    def test_build_up_ends_on_the_best(self):
+        marks = clips(8)
+        for i,c in enumerate(marks):
+            c['rating'] = 3+(i%3)
+        for duration in (12,24):
+            p = simulate(marks,duration=duration,structure='build')[0]
+            self.assert_valid(p,marks)
+            stars = [marks[i]['rating'] for i in p['order'] if i is not None]
+            self.assertEqual(stars,sorted(stars))
+            self.assertEqual(stars[-1],5)
+
+    def test_one_edited_short_leaves_the_others_alone(self):
+        marks = clips()
+        engine = Shorts(marks,[(round(c['t']*FPS),150*FPS) for c in marks],
+                        [dict(t=t,rating=4) for t in range(2,90,4)],[t*FPS for t in range(2,90,4)],
+                        90*FPS,{'V':Motion([8]*1500,150*FPS)},dict(duration=20,count=3,structure='impact'))
+        plans = engine.build()['plans']
+        copy = json.loads(json.dumps(plans))
+        p = engine.revise(plans,1,opening=9)
+        self.assert_valid(p,marks)
+        self.assertEqual((p['order'][0],p['opening']),(9,9))
+        self.assertEqual(json.loads(json.dumps(plans)),copy)
+        self.assertEqual(p,engine.revise(plans,1,opening=9))
+        # The first short has no earlier one to share moments with.
+        self.assertEqual(engine.revise(plans,0,structure='build')['shared'],[])
+        gone = engine.revise(plans,1,opening=-1)
+        self.assertIn('not usable',gone['warnings'][0])
+
+    def test_replace_an_automatic_cut(self):
+        marks = clips(4)
+        track = Motion([8]*1500,150*FPS)
+        engine = Shorts(marks,[(round(c['t']*FPS),150*FPS) for c in marks],[dict(t=t,rating=5) for t in (5,30)],
+                        [150,900],90*FPS,{'V':track},dict(duration=40,count=1))
+        plan = engine.build()['plans'][0]
+        k = plan['order'].index(None)
+        old = plan['segments'][k]
+        new = engine.revise([plan],0,swaps=[list(old)])
+        self.assert_valid(new,marks)
+        self.assertEqual((new['replaced'],new['frames'],new['pairs']),(1,plan['frames'],plan['pairs']))
+        self.assertEqual(new['segments'][k][2],old[2])
+        self.assertTrue(new['segments'][k][1]>=old[1]+old[2] or new['segments'][k][1]+old[2]<=old[1])
+        # Refused passages never come back.
+        third = engine.revise([plan],0,swaps=[list(old),list(new['segments'][k])])['segments'][k]
+        self.assertNotIn(third,(old,new['segments'][k]))
+        # An outdated request changes nothing.
+        self.assertEqual(engine.revise([plan],0,swaps=[['V',1,2]])['segments'],plan['segments'])
 
 
 class CrashReview(unittest.TestCase):

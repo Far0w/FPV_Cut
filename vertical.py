@@ -1,7 +1,8 @@
 """1080 x 1920 compositions: Focus and Triptych. Source times are 30 fps ticks.
 
-The planned sequence of a short never changes with its layout. Triptych adds
-slow, calm footage above and below. Every outer cut falls on a main cut.
+The planned sequence of a short never changes with its layout. Triptych is an
+accent: the short stays in Focus, and one action gets slow, calm footage above
+and below. The trick and the music do not move by a single frame.
 """
 import hashlib
 import json
@@ -11,15 +12,17 @@ from collections import defaultdict
 
 from framing import cover, even
 from motion import STEP
-from planner import FPS, subtract
+from planner import FPS, STRUCTURES, subtract
 
 WIDTH, HEIGHT = 1080, 1920
 LAYOUTS = ('focus', 'triptych', 'original')
 BANDS = {'focus': (480, 960, 480), 'triptych': (640, 640, 640)}
-HOLD = 3*FPS            # Shortest time an outer shot stays on screen
+ACCENT = 2              # Seconds of Triptych from the trick on
+SLIVER = 10             # Never flash back to Focus for a few frames
 SAFETY = 3*FPS          # Keep clear of signal loss
 ENDING = 8*FPS         # Landing, disarming and handling
 CALM = 3.4, 5.0         # Average and peak change on screen, at playback speed
+GROUNDED = 3           # Below this change at normal speed, the drone hardly flies
 LINE = 4
 
 
@@ -59,27 +62,80 @@ def check_compositions(items):
                     isinstance(pick, dict) and isinstance(pick.get('name'), str)
                     and type(pick.get('start')) is int and 0 <= pick['start'] < 2**40):
                 raise ValueError('Invalid outer shot.')
+        accent = item.get('accent', {})
+        if (not isinstance(accent, dict) or accent.get('seconds', ACCENT) not in (0, 1, 1.5, 2, 3, 4)
+                or not all(moment(m) for m in (accent.get('clip'), item.get('opening')))
+                or item.get('structure', 'free') not in STRUCTURES):
+            raise ValueError('Invalid short opening or accent.')
+        swaps = item.get('swaps', [])
+        if not isinstance(swaps, list) or len(swaps) > 500 or not all(
+                isinstance(s, list) and len(s) == 3 and isinstance(s[0], str)
+                and all(type(n) is int and 0 <= n < 2**40 for n in s[1:]) for s in swaps):
+            raise ValueError('Invalid replaced cut.')
 
 
-def groups(plan):
-    """Merge short main shots, so the outer pictures do not flicker."""
-    result, start, size, cursor = [], 0, 0, 0
-    for _, _, n in plan['segments']:
-        size += n
-        cursor += n
-        if size >= HOLD:
-            result.append((start, size))
-            start, size = cursor, 0
-    if size:
-        if result and size < HOLD*2//3:
-            start, before = result.pop()
-            size += before
-        result.append((start, size))
+def moment(value):
+    """Clips have no identity of their own: name them by flight and time."""
+    return value is None or (isinstance(value, dict) and isinstance(value.get('name'), str)
+                             and type(value.get('t')) in (int, float) and 0 <= value['t'] < 1e9)
+
+
+def accent_range(plan, marks, stars, clip=None, seconds=None):
+    """The passage of one short shown as a Triptych: clip, first frame, length.
+
+    It begins on the trick, so the layout changes on the beat. By default it
+    underlines the best trick after the opening, which stays large, and leaves
+    room to come back to Focus before the end when another trick allows it.
+    None when the short only holds automatic cuts.
+    """
+    seconds = ACCENT if seconds is None else seconds
+    ratings = {p['clip']: p['rating'] for p in plan['pairs']}
+    shots, cursor = {}, 0
+    for index, (_, start, size) in zip(plan['order'], plan['segments']):
+        if index is not None:
+            shots[index] = cursor, size, marks[index]-start
+        cursor += size
+    if not shots:
+        return None
+    if clip not in shots:
+        def order(i):
+            first, size, lead = shots[i]
+            opening = len(shots) > 1 and not first
+            ending = first+size == cursor and size-lead < seconds*FPS+SLIVER
+            return opening, ending, -stars[i], -ratings.get(i, 0), first
+        clip = min(shots, key=order)
+    first, size, lead = shots[clip]
+    if not seconds:
+        return clip, first, size
+    length = min(size, round(seconds*FPS))
+    # A trick close to the end of its shot starts the accent a little earlier.
+    begin = min(lead, max(0, size-min(length, FPS)))
+    end = min(size, begin+length)
+    if begin < SLIVER:
+        begin = 0
+    if size-end < SLIVER:
+        end = size
+    return clip, first+begin, end-begin
+
+
+def pieces(segments, accent=None):
+    """Split the shots where the layout changes: name, source, length, inside."""
+    result, cursor = [], 0
+    begin, end = (accent['start'], accent['start']+accent['frames']) if accent else (0, 0)
+    for name, start, size in segments:
+        cuts = sorted({0, size} | {t-cursor for t in (begin, end) if 0 < t-cursor < size})
+        for a, b in zip(cuts, cuts[1:]):
+            result.append((name, start+a, b-a, begin <= cursor+a < end))
+        cursor += size
     return result
 
 
 def calm_windows(track, spans, need, rate):
-    """Continuous passages slow enough for an outer band, calmest first."""
+    """Continuous passages slow enough for an outer band, calmest first.
+
+    A drone waiting on the ground is calmer than any flight, so passages that
+    hardly move come last.
+    """
     ticks = [b-a for a, b in zip(track.energy, track.energy[1:])]
     found = []
     for a, b in spans:
@@ -91,19 +147,22 @@ def calm_windows(track, spans, need, rate):
             # Ignore the single most extreme sample, often a compression pulse.
             peak = (sorted(values)[-2] if len(values) > 5 else max(values))*rate
             if mean <= CALM[0] and peak <= CALM[1]:
-                found.append((round(mean+peak/2, 3), start))
+                still = 10 if mean < GROUNDED*rate else 0
+                found.append((round(mean+peak/2+still, 3), start))
     return sorted(found)
 
 
-def outer_shots(plan, tracks, rates, blocked, lengths, picks=None):
-    """Fill the outer bands, without reusing a frame anywhere in this short.
+def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None):
+    """Fill the outer bands of each passage, a (first frame, length) pair.
+
+    No frame may appear twice anywhere in this short.
 
     A slot holds None as a name when no calm footage is left. It then shows
     the blurred main picture. Manual picks only have to respect exclusions.
     """
     picks = picks or {}
     slots = [dict(slot=f'{band}-{k}', band=band, start=start, frames=frames)
-             for k, (start, frames) in enumerate(groups(plan)) for band in ('top', 'bottom')]
+             for k, (start, frames) in enumerate(passages) for band in ('top', 'bottom')]
     used = defaultdict(list)
     for name, start, size in plan['segments']:
         used[name].append((start, start+size))

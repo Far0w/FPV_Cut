@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 
 from planner import FPS, Placement, time_limits, reused_frames, window
 import analysis_cache
+import plan_store
 import transport
 from shorts import Shorts
 from tags import vocabulary, remember_tags
@@ -73,12 +74,13 @@ class Project:
                 continue
             name = path.relative_to(root).as_posix()
             self.paths[name] = path
-            self.media.append({'name': name, 'kind': 'video' if ext in VIDEO else 'audio'})
+            self.media.append({'name': name, 'kind': 'video' if ext in VIDEO else 'audio', 'size': path.stat().st_size})
         self.media.sort(key=lambda m: (Path(m['name']).name.casefold(), m['name'].casefold(), m['name']))
         self.reference = next((m['name'] for m in self.media if m['kind']=='video'), None)
         self.proxy_lock = threading.Lock()
         self.headers = {}
         self.used = {}
+        self.scanning = {}
         self.ts_locks = {name:threading.Lock() for name,p in self.paths.items() if p.suffix.lower()=='.ts'}
         self.motion = {}
         self.scan_status = {}
@@ -86,6 +88,10 @@ class Project:
         self.review_warning = ''
         self.scan_locks = {m['name']:threading.Lock() for m in self.media if m['kind']=='video'}
         self.short_batch = None
+        self.short_edits = {}
+        self.plans = plan_store.empty()
+        self.planning = {}
+        self.unreadable = {}
         self.borders = {}
         self.border_locks = {name:threading.Lock() for name in self.scan_locks}
         self.ffmpeg = shutil.which('ffmpeg')
@@ -127,6 +133,10 @@ class Project:
                 raise ValueError(errors.read().decode(errors='replace')[-1500:] or 'FFmpeg failed.')
         if expected and frames != expected:
             raise ValueError('A source ended before the planned cut. Check the original file and try a different marker.')
+
+    def step(self, stage, done=0, total=0):
+        """Tell the page what planning is doing. Never estimate what is unknown."""
+        self.planning = dict(stage=stage, done=done, total=total)
 
     def begin_export(self, data, plans):
         self.progress = dict(job=data.get('job'), done=0, total=sum(p['frames'] for p in plans),
@@ -374,16 +384,29 @@ class Project:
             stamp = stat.st_size, stat.st_mtime_ns
             if not force and name in self.motion and self.motion[name][0] == stamp:
                 return self.motion[name][1]
+            # A damaged file can take minutes to fail. Try again on demand only.
+            if not force and self.unreadable.get(name, (None,))[0] == stamp:
+                raise ValueError(self.unreadable[name][1])
             track = None if force else analysis_cache.load(self.document, name, stamp)
             status = 'Loaded from disk'
             if track is None:
                 w, _, codec = self.video_info(name)
                 end = math.floor(self.duration(name) * FPS)
-                track = scan(self.ffmpeg, self.readable(name), end, w>=640 and codec=='mjpeg')
+                try:
+                    track = scan(self.ffmpeg, self.readable(name), end, w>=640 and codec=='mjpeg',
+                                 lambda frames: self.scanning.update({name:min(1, frames/max(1, end))}))
+                except ValueError as err:
+                    self.unreadable[name] = stamp, str(err)
+                    raise
+                finally:
+                    self.scanning.pop(name, None)
                 status = 'Saved to disk' if analysis_cache.store(self.document,name,stamp,track) else 'In memory'
             self.scan_status[name] = status
             self.motion[name] = stamp, track
+            self.unreadable.pop(name, None)
             self.plan_key = self.review_base = self.review_prefix = self.short_batch = None
+            if force:
+                self.plans = plan_store.empty()
             return track
 
     def store_scans(self):
@@ -414,6 +437,14 @@ class Project:
         key = json.dumps([base,rows])
         if key == self.plan_key:
             return self.last_plan
+        stored_key = plan_store.fingerprint(base)
+        saved = plan_store.find(self.plans,'long',stored_key) if mode=='adaptive' else None
+        if saved:
+            saved = self.revive_long(saved,clips,rows,data)
+        if saved and saved['rows']==rows:
+            self.plan_key, self.last_plan = key, saved['plan']
+            return saved['plan']
+        self.open_sources(marked | {data['music']})
         points = [self.frame(c['name'], c['t'], VIDEO) for c in clips]
         anchors = [self.frame(data['music'], b['t'], AUDIO)[0] for b in beats]
         if len(set(anchors)) != len(anchors):
@@ -427,19 +458,24 @@ class Project:
         blocked = exclusions(initial, self.paths)
         if mode=='adaptive':
             tracks, skipped = {}, []
-            for name in names:
+            for i,name in enumerate(names):
+                self.step('Loading motion analysis',i,len(names))
                 try:
                     tracks[name] = self.scan_motion(name)
                 except (OSError,ValueError):
                     if name in marked:
                         raise
                     skipped.append(name)
-            def rebuild(pairs):
+            self.step('Matching tricks with the music')
+            def prepare():
                 filtered = {n:filtered_track(t,blocked.get(n)) for n,t in tracks.items()}
                 engine = Adaptive(clips,beats,points,anchors,music_end,filtered)
                 for i,(frame,_) in enumerate(points):
                     if any(a<=frame<b for a,b in blocked.get(clips[i]['name'],())):
                         engine.excluded[i] = 'Excluded range or crash'
+                return engine
+            def rebuild(pairs):
+                engine = prepare()
                 if not engine.candidates:
                     message = ('No synced footage left. Review exclusions and crash settings.' if blocked
                                else 'No moving synced moment found. Mark an active passage or switch to Classic.')
@@ -447,34 +483,45 @@ class Project:
                 if pairs and not any(pair['clip'] in engine.candidates for pair in pairs):
                     pairs = None
                 return engine, engine.optimize(pairs)
+            def block(items):
+                for name,lo,hi in items:
+                    exclusions([[name,lo,hi]],self.paths)
+                    blocked.setdefault(name,[]).append((lo,hi))
 
-            if self.review_base and self.review_base[0]==base:
+            # A new rejection usually just appends one mask. Replaying all prior
+            # repairs is only necessary on undo or a changed base edit.
+            # built is the number of rejections known to the engine in use.
+            offset = built = 0
+            prefix = self.review_prefix
+            if prefix and prefix[0]==base and rows[:len(prefix[1])]==prefix[1]:
+                _, prior, engine, plan, built = prefix
+                offset = len(prior)
+                block(prior)
+            elif saved and rows[:len(saved['rows'])]==saved['rows']:
+                offset, built, plan = len(saved['rows']), saved['built'], saved['plan']
+                block(rows[:built])
+                engine = prepare()
+                block(rows[built:offset])
+            elif self.review_base and self.review_base[0]==base:
                 _,engine,plan = self.review_base
+            elif saved:
+                engine,plan = prepare(),saved['first']
+                self.review_base = base,engine,plan
             else:
                 engine,plan = rebuild(fixed)
                 self.review_base = base,engine,plan
-            # A new rejection usually just appends one mask. Replaying all prior
-            # repairs is only necessary on reopen, undo or a changed base edit.
-            offset = 0
-            prefix = self.review_prefix
-            if prefix and prefix[0] == base and rows[:len(prefix[1])] == prefix[1]:
-                _, prior, engine, plan = prefix
-                offset = len(prior)
-                for name, lo, hi in prior:
-                    blocked.setdefault(name, []).append((lo, hi))
             fallback = False
-            for row in rows[offset:]:
-                exclusions([row],self.paths)
-                name,lo,hi = row
-                blocked.setdefault(name,[]).append((lo,hi))
+            for i,row in enumerate(rows[offset:],offset):
+                self.step('Replacing excluded cuts',i,len(rows))
+                block([row])
                 fallback = False
                 replacement = replace_local(plan,engine,row,blocked)
                 if replacement is None:
                     engine,plan = rebuild(plan['pairs'])
-                    fallback = True
+                    fallback, built = True, i+1
                 else:
                     plan = replacement
-            self.review_prefix = base, rows, engine, plan
+            self.review_prefix = base, rows, engine, plan, built
             plan = dict(plan, rebuilt=fallback, skipped=skipped, flightCount=len(tracks))
             if not plan['error']:
                 verify_ranges(plan['segments'], blocked)
@@ -483,6 +530,10 @@ class Project:
                 plan['additions'] = review_ranges(plan, engine.windows)
                 plan['reviewId'] = hashlib.sha256(key.encode()).hexdigest()
             plan['staticFrames'] = sum(t.static_frames for t in tracks.values())
+            first = self.review_base[2] if self.review_base and self.review_base[0]==base else saved and saved['first']
+            if first and not legacy and not plan['error'] and not first['error']:
+                plan_store.put(self.plans,'long',stored_key,rows=rows,built=built,first=first,plan=plan)
+                plan_store.store(self.document,self.plans)
         else:
             plan = Placement(clips, beats, points, anchors, music_end).optimize()
             if not plan['error']:
@@ -493,6 +544,40 @@ class Project:
         plan['mode'] = mode
         self.plan_key, self.last_plan = key, plan
         return plan
+
+    def revive_long(self, entry, clips, rows, data):
+        """A stored edit, checked again against every exclusion."""
+        first, plan = (plan_store.revive(entry.get(k),clips,self.paths) for k in ('first','plan'))
+        done, built = entry.get('rows'), entry.get('built')
+        if not first or not plan or not isinstance(done,list) or type(built) is not int or not 0<=built<=len(done):
+            return None
+        masks = list(done)
+        if data.get('excludeCrashes'):
+            # Without opening the footage, its length is unknown: mask more.
+            for c in clips:
+                if any(t.casefold()=='crash' for t in c.get('tags',[])):
+                    masks.append([c['name'],*window(c,(round(c['t']*FPS),2**40))])
+        try:
+            verify_ranges(plan['segments'],exclusions(masks,self.paths))
+        except ValueError:
+            return None
+        return dict(rows=done,built=built,first=first,plan=plan)
+
+    def open_sources(self, names):
+        """Read several file headers at once: each one starts FFmpeg."""
+        names = sorted(n for n in names if n in self.paths)
+        done = 0
+        def read(name):
+            nonlocal done
+            try:
+                self.duration(name)
+            except (OSError,ValueError):
+                pass  # Reported with its context by the caller.
+            done += 1
+            self.step('Reading the files',done,len(names))
+        self.step('Reading the files',0,len(names))
+        with ThreadPoolExecutor(6) as pool:
+            list(pool.map(read,names))
 
     def plan_shorts(self, data):
         clips = data['clips']
@@ -510,23 +595,73 @@ class Project:
             stat = self.paths[name].stat()
             stamps.append((name,stat.st_size,stat.st_mtime_ns))
         blocked = exclusions(rejected_rows(data),self.paths)
-        key = [VERSION,clips,beats,options,stamps,blocked,self.document.name if self.document else None]
-        digest = hashlib.sha256(json.dumps(key,sort_keys=True).encode()).hexdigest()
+        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked)
         if data.get('batchId') and data['batchId'] != digest:
             raise ValueError('The footage or settings changed. Build the shorts again.')
-        if self.short_batch and self.short_batch['id']==digest:
-            return self.short_batch
-        points = [self.frame(c['name'],c['t'],VIDEO) for c in clips]
-        anchors = [self.frame(music,b['t'],AUDIO)[0] for b in beats]
-        end = math.floor(self.duration(music)*FPS)
-        tracks = {name:self.scan_motion(name) for name in names}
-        batch = Shorts(clips,points,beats,anchors,end,tracks,options,blocked).build()
-        for plan in batch['plans']:
-            verify_ranges(plan['segments'],blocked)
-            plan['key'] = vertical.plan_key(plan)
-        batch['id'] = digest
-        self.short_batch = batch
-        return batch
+        engine = None
+        def shorts():
+            nonlocal engine
+            if not engine:
+                self.open_sources({*names,music})
+                points = [self.frame(c['name'],c['t'],VIDEO) for c in clips]
+                anchors = [self.frame(music,b['t'],AUDIO)[0] for b in beats]
+                end = math.floor(self.duration(music)*FPS)
+                tracks = {}
+                for i,name in enumerate(names):
+                    self.step('Loading motion analysis',i,len(names))
+                    tracks[name] = self.scan_motion(name)
+                self.step('Building the shorts')
+                engine = Shorts(clips,points,beats,anchors,end,tracks,options,blocked)
+            return engine
+        batch = self.short_batch
+        if not batch or batch['id']!=digest:
+            batch = self.revive_shorts(plan_store.find(self.plans,'shorts',digest),clips,blocked)
+            if not batch:
+                batch = shorts().build()
+                for plan in batch['plans']:
+                    self.verify_short(plan,blocked)
+                    plan['key'] = vertical.plan_key(plan)
+                plan_store.put(self.plans,'shorts',digest,batch=batch)
+                plan_store.store(self.document,self.plans)
+            batch = dict(batch,id=digest)
+            self.short_batch, self.short_edits = batch, {}
+        # Edits belong to one short and never move the others.
+        plans = list(batch['plans'])
+        for number,plan in enumerate(plans):
+            edit = data.get('compositions',{}).get(plan['key'],{})
+            change = {k:edit[k] for k in ('opening','structure','swaps') if edit.get(k)}
+            if not change:
+                continue
+            vertical.check_compositions({plan['key']:edit})
+            stamp = plan['key']+json.dumps(change,sort_keys=True)
+            if stamp not in self.short_edits:
+                opening = change.get('opening')
+                index = opening and next((i for i,c in enumerate(clips) if c['name']==opening['name']
+                                          and round(c['t']*FPS)==round(opening['t']*FPS)),-1)
+                revised = shorts().revise(batch['plans'],number,index,change.get('structure'),change.get('swaps',()))
+                self.verify_short(revised,blocked)
+                self.short_edits[stamp] = dict(revised,key=plan['key'])
+            plans[number] = self.short_edits[stamp]
+        return dict(batch,plans=plans)
+
+    def verify_short(self, plan, blocked):
+        verify_ranges(plan['segments'],blocked)
+        if reused_frames(plan['segments']):
+            raise ValueError('Repeated footage detected. Adjust the markers before exporting.')
+
+    def revive_shorts(self, entry, clips, blocked):
+        try:
+            batch = entry['batch']
+            plans = [plan_store.revive(plan,clips,self.paths) for plan in batch['plans']]
+            if not plans or None in plans or not isinstance(batch['excluded'],dict):
+                return None
+            for plan in plans:
+                self.verify_short(plan,blocked)
+                if plan['key'] != vertical.plan_key(plan):
+                    return None
+            return dict(plans=plans,excluded=batch['excluded'])
+        except (KeyError,TypeError,ValueError):
+            return None
 
     def layouts(self, data, plan):
         check_options(data.get('shortOptions', {}))
@@ -543,11 +678,20 @@ class Project:
         choice = data.get('compositions', {}).get(plan['key'], {})
         if layout == 'original':
             width, height = self.output_size()
-            return dict(layout=layout, width=width, height=height, outer=[], pictures={})
+            return dict(layout=layout, width=width, height=height, outer=[], accent=None, pictures={})
         names = {name for name,_,_ in plan['segments']}
-        outer = []
+        outer, accent = [], None
         if layout == 'triptych':
             clips = data['clips']
+            wanted = choice.get('accent', {})
+            place = wanted.get('clip')
+            index = place and next((i for i in plan['order'] if i is not None and clips[i]['name']==place['name']
+                                    and round(clips[i]['t']*FPS)==round(place['t']*FPS)), None)
+            marks = {i:self.frame(clips[i]['name'], clips[i]['t'], VIDEO)[0] for i in plan['order'] if i is not None}
+            found = vertical.accent_range(plan, marks, [c.get('rating', 3) for c in clips],
+                                          index, wanted.get('seconds'))
+            if found:
+                accent = dict(zip(('clip', 'start', 'frames'), found), manual=index is not None)
             picks = choice.get('picks', {})
             marked = {c['name'] for c in clips}
             sources = sorted(marked | {p['name'] for p in picks.values() if p and p['name'] in self.scan_locks})
@@ -562,13 +706,15 @@ class Project:
             # would stutter, so they play at normal speed.
             rates = {name:.5 if self.video_shape(name)[1] >= 49 else 1 for name in sources}
             lengths = {name:math.floor(self.duration(name)*FPS) for name in sources}
-            outer = vertical.outer_shots(plan, tracks, rates, blocked, lengths, picks)
+            outer = vertical.outer_shots(plan, [(accent['start'], accent['frames'])] if accent else [],
+                                         tracks, rates, blocked, lengths, picks)
             verify_ranges(vertical.outer_ranges(outer), blocked)
             names |= {s['name'] for s in outer if s['name']}
         formats, names = data.get('framing', {}), sorted(names)
         with ThreadPoolExecutor(3) as pool:
             pictures = dict(zip(names, pool.map(lambda name: self.picture(name, formats.get(name)), names)))
-        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, pictures=pictures)
+        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, accent=accent,
+                    pictures=pictures)
 
     def compose_short(self, data):
         batch = self.plan_shorts(data)
@@ -604,7 +750,7 @@ class Project:
                 path = self.proxy_path(i)
                 if path.is_file():
                     copies[m['name']] = path
-        key = hashlib.sha256(json.dumps([batch['id'],index,sorted(copies),composition]).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([batch['id'],plan['segments'],plan['start'],sorted(copies),composition]).encode()).hexdigest()
         dest = self.cache/f'short-preview-{key}.mp4'
         if not dest.exists():
             self.render_plan(data, True, plan, dest, copies, composition)
@@ -616,7 +762,7 @@ class Project:
                     for layout in self.layouts(data, plan)]
         self.begin_export(data, [plan for _,plan,_ in versions])
         compositions = [self.compose(data, plan, layout) for _,plan,layout in versions]
-        key = hashlib.sha256(json.dumps([batch['id'],compositions]).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([batch['id'],[[p['start'],p['segments']] for p in batch['plans']],compositions]).encode()).hexdigest()
         archive = self.cache/f'shorts-{key}.zip'
         if not archive.exists():
             with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
@@ -663,7 +809,7 @@ class Project:
             # In this case only, decode linearly from the first frame.
             return self.readable(name), 0, [], False
 
-    def vertical_cut(self, plan, composition, i, cursor, size, copies, preview):
+    def vertical_cut(self, shots, composition, i, cursor, size, copies, preview):
         """FFmpeg inputs and filter graph for one main shot and its outer bands."""
         inputs = []
 
@@ -680,23 +826,26 @@ class Project:
             if playback:
                 vf += ',tpad=stop_mode=clone:stop_duration=1'
             return vf, composition['pictures'][name], self.video_shape(name)[2]
-        name, offset, frames = plan['segments'][i]
+        name, offset, frames, inside = shots[i]
         main = chain(name, offset, frames)
         outer = []
-        for band in ('top', 'bottom'):
+        for band in ('top', 'bottom') if inside else ():
             shot = next((s for s in composition['outer'] if s['band'] == band and
                          s['start'] <= cursor < s['start']+s['frames']), None)
             outer.append(chain(shot['name'], shot['source'], frames, shot['rate'], cursor-shot['start'])
                          if shot and shot['name'] else None)
-        return [*inputs, '-filter_complex', vertical.graph(composition['layout'], *size, main, outer,
+        return [*inputs, '-filter_complex', vertical.graph('triptych' if inside else 'focus', *size, main, outer or [None, None],
                                                          'bilinear' if preview else 'lanczos'),
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
 
     def render_plan(self, data, preview, plan, out, copies=None, composition=None):
-        segments, start = plan['segments'], plan['start']
+        start = plan['start']
         stop = start + plan['frames']
         tall = composition and composition['layout'] != 'original'
+        # The layout changes in the middle of a shot, so render it in parts.
+        shots = vertical.pieces(plan['segments'], composition['accent'] if tall else None)
+        segments = [shot[:3] for shot in shots]
         w, h = (composition['width'], composition['height']) if tall else self.output_size()
         if preview:
             factor = min(1, 640/max(w,h))
@@ -716,7 +865,7 @@ class Project:
                         self.progress = dict(self.progress, done=base+sum(counts.values()))
                 if tall:
                     cursor = sum(n for _,_,n in segments[:i])
-                    args = self.vertical_cut(plan, composition, i, cursor, (w,h), copies, preview)
+                    args = self.vertical_cut(shots, composition, i, cursor, (w,h), copies, preview)
                 else:
                     # Fit each source, including portrait footage, without stretching it.
                     scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
@@ -776,7 +925,7 @@ class Project:
                       '-t', (stop-start)/FPS, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
                       '-movflags', '+faststart', tmp.name], cwd=work)
             os.replace(tmp, out)
-            return {'file': out.name, 'segments': segments, 'start': start, 'fps': FPS}
+            return {'file': out.name, 'segments': plan['segments'], 'start': start, 'fps': FPS}
 
 
 class Server(ThreadingHTTPServer):
@@ -852,6 +1001,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.blob(Path(__file__).with_name(ep).read_bytes(), 'text/javascript; charset=utf-8')
             if ep == 'export-progress' and project:
                 return self.json(project.progress)
+            if ep == 'plan-progress' and project:
+                return self.json(dict(project.planning, scanning=project.scanning))
             if ep == 'workspace':
                 sample = None
                 if not project:
@@ -988,14 +1139,15 @@ class Handler(BaseHTTPRequestHandler):
                 if ep == 'remember-tags':
                     remember_tags(data['tags'])
                     return self.json({'tags':vocabulary()})
-                if ep == 'plan-shorts':
-                    return self.json(project.plan_shorts(data))
+                if ep in ('plan-shorts','assignment'):
+                    try:
+                        return self.json((project.plan if ep=='assignment' else project.plan_shorts)(data))
+                    finally:
+                        project.planning = {}
                 if ep == 'compose-short':
                     return self.json(project.compose_short(data))
                 if ep == 'preview-short':
                     return self.json(project.short_preview(data))
-                if ep == 'assignment':
-                    return self.json(self.project.plan(data))
                 if ep == 'shorts':
                     result = project.export_shorts(data)
                     if project.document and result['file']:
@@ -1070,6 +1222,7 @@ def register(server, folder, *, demo=False, loaded=None, create=None):
         if data.get('format')==FORMAT:
             project.document = Document(path,digest)
             subfolder(path.parent,'.fpv-cut')
+            project.plans = plan_store.load(project.document,data.get('plans'))
         else:
             project.import_name = path.stem
     if create:

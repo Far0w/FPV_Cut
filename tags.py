@@ -4,8 +4,9 @@ import os
 from pathlib import Path
 import tempfile
 
+HOOK = 'Hook'   # Opens a short. See shorts.py.
 PRESETS = [
-    'Split S', 'Powerloop', 'Trippy Spin', 'Inverted Orbit', 'Matty Flip',
+    HOOK, 'Split S', 'Powerloop', 'Trippy Spin', 'Inverted Orbit', 'Matty Flip',
     'Dive', 'Gap', 'Orbit', 'Roll', 'Back Flip', 'Front Flip', 'Barrel Roll',
     'Immelmann', 'Juicy Flick', 'Rewind', "Rubik's Cube", 'Inverted Hang',
     'Thread the Needle', 'Proximity', 'Skimming', 'Carving', 'Swoop', 'Fly Through',
