@@ -89,7 +89,7 @@ h2{font-size:1.07rem;color:var(--accent);line-height:1.35}
 .entry button:not(.seekMarker){font-size:12px;letter-spacing:0;padding:4px 7px}
 .entry .stars{margin-left:auto}
 .stars button,.entry .stars button:not(.seekMarker){color:var(--accent);font-size:17px;padding:0 1px}
-.entry button.mode[aria-pressed=true],#shortList [aria-pressed=true],#fixOptions label:has(input:checked),#shortSequence .entry.active{background:#2c2716;border-color:#a98c22}
+.entry button.mode[aria-pressed=true],#shortList [aria-pressed=true],#fixOptions label:has(input:checked),#shortSequence .entry.active,#outerShots .entry.active{background:#2c2716;border-color:#a98c22}
 #crashNav{color:var(--coral)}
 #crashPanel summary:hover{color:var(--accent)}
 #scanStatus{overflow-wrap:anywhere}
@@ -240,18 +240,18 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 .shotTools{gap:6px;margin-top:6px}
 .shotTools button,#undoSwaps{font-size:12px;padding:3px 9px}
 #outerInfo{margin:12px 0}
-#shortSequence .seekMarker:before{content:none}
-#shortSequence .seekMarker:disabled{opacity:1;color:var(--cyan);cursor:default}
+#shortSequence .seekMarker:before,#outerShots .seekMarker:before{content:none}
+#shortSequence .seekMarker:disabled,#outerShots .seekMarker:disabled{opacity:1;color:var(--cyan);cursor:default}
 #layoutTabs button{font-size:12px;padding:5px 10px}
 #layoutTabs [aria-pressed=true]{background:var(--accent);color:#101112}
 #shortWorkspace #layoutTools select,#shortWorkspace .modeLabel select{display:inline-block;width:auto;margin:0 0 0 6px}
-#outerShots .entry{justify-content:space-between;padding:9px 4px}
+#shortSequence .outer{margin-left:26px;padding:7px 4px}
+#shortSequence .outer .marker-title{font-weight:400}
 #outerShots .marker-title{flex:1;min-width:210px;font-size:13px}
 #outerShots small{display:block;font-weight:400}
 #outerShots button,#outerShots select,#outerShots input{font-size:12px;padding:5px 8px;width:auto;display:inline-block;margin:0}
-#outerShots .chooser{padding:8px;background:#131c20}
+.chooser{padding:8px;background:#131c20}
 #layoutTools{margin-top:12px}
-#shortPictures{display:block;margin:4px 0 10px}
 #outerPanel{margin-bottom:12px}
 /* Layout changes along one short */
 #switchingField,#oneSwitchingField{display:block;font-size:.85rem;color:var(--sub)}

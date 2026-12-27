@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.17.0
+# FPV Cut ⚡ v0.17.1
 
 **Land the trick. Hit the drop.**
 

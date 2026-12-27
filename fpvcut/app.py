@@ -36,7 +36,7 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.17.0'
+VERSION = '0.17.1'
 WEB = Path(__file__).resolve().parent/'web'
 DEMOS = Path(__file__).resolve().parent.parent/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
@@ -724,8 +724,13 @@ class Project:
             passages = vertical.switches(plan, marks, beats, [c.get('rating', 3) for c in clips],
                                          vertical.switching(data.get('shortOptions', {}), choice))
             picks = choice.get('picks', {})
-            marked = {c['name'] for c in clips}
-            sources = sorted(marked | {p['name'] for p in picks.values() if p and p['name'] in self.scan_locks})
+            # A flight marked only for its crashes or its weak moments is no
+            # better around the main picture than in the middle.
+            marked = {}
+            for clip in clips:
+                if clip.get('rating', 3) >= 3 and not any(t.casefold()=='crash' for t in clip.get('tags', [])):
+                    marked.setdefault(clip['name'], []).append(round(clip['t']*FPS))
+            sources = sorted(set(marked) | {p['name'] for p in picks.values() if p and p['name'] in self.scan_locks})
             tracks = {name:self.scan_motion(name) for name in sorted(marked)}
             blocked = exclusions(rejected_rows(data), self.paths)
             # Outer shots stay quiet even in a short that includes crashes.
@@ -737,7 +742,7 @@ class Project:
             # would stutter, so they play at normal speed.
             rates = {name:.5 if self.video_shape(name)[1] >= 49 else 1 for name in sources}
             lengths = {name:math.floor(self.duration(name)*FPS) for name in sources}
-            outer = vertical.outer_shots(plan, passages, tracks, rates, blocked, lengths, picks)
+            outer = vertical.outer_shots(plan, passages, tracks, rates, blocked, lengths, picks, marked)
             verify_ranges(vertical.outer_ranges(outer), blocked)
             names |= {s['name'] for s in outer if s['name']}
         formats, names = data.get('framing', {}), sorted(names)

@@ -210,6 +210,7 @@ The other shorts of the batch keep their sequence.
 - **Opens with** puts a chosen moment first, on an accent. **Structure** overrides the batch. Changing either one gives a new sequence, so replaced cuts and outer videos of that short start over.
 - In **Shot sequence**, **Replace** swaps an auto cut for another moving passage of the same length, in this short only. **Restore replaced cuts** brings the first ones back.
 - **Exclude** bans the passage from shorts and from the long edit, then builds the batch again. Restore it in **02 Mark → Excluded footage**.
+- In **Focus and Triptych**, the sequence also lists the videos **▲ Top** and **▼ Bottom**, under the shot they appear with. During the preview, what is on screen is highlighted. **Replace**, **Exclude** and the other buttons work on each of them.
 - Click a time in the sequence to jump there in the preview.
 
 ### Vertical layouts
@@ -236,9 +237,9 @@ The slider under **Look** applies to every short. The one under the preview chan
 
 **Zoom on impact** enlarges the middle picture by 12% when the action lands, then lets go in a third of a second. Each cut gets a smaller one. **More contrast** gives the middle picture deeper blacks and stronger colours. The outer bands stay as they are. Neither applies to the full edit.
 
-Open **Outer videos** for the footage above and below. FPV Cut searches the marked flights for little movement. It stays clear of your exclusions, Crash windows, signal loss, the seconds after a possible crash, the end of each flight and every frame already used in that short. Recordings at 50 fps or more play at half speed, slower ones at normal speed. Footage in flight comes before a drone that hardly moves on the ground. When nothing is calm enough, the band shows the blurred main picture. The measure is the amount of change, so check the preview: it cannot recognise an on-screen menu or a slow roll.
+The footage above and below is listed in the **Shot sequence** of 05 Edit and under **Outer videos** here. FPV Cut searches for little movement in the flights where you marked a moment of 3★ or more that is not a crash, preferably within 30 seconds of one. It stays 5 seconds away from your exclusions, and clear of Crash windows, signal loss, the seconds after a possible crash, the end of each flight and every frame already used in that short. Recordings at 50 fps or more play at half speed, slower ones at normal speed. Footage in flight comes before a drone that hardly moves on the ground. When nothing is calm enough, the band shows the blurred main picture. The measure is the amount of change, so check the preview: it cannot recognise a room, an on-screen menu or a slow roll.
 
-- **Replace** moves to the next calm passage. **Choose…** takes any flight and start time. **Blur** shows the main picture. **Automatic** restores the original choice.
+- **Replace** moves to the next calm passage. **Exclude** bans the passage from shorts and from the long edit, and builds the batch again. **Choose…** takes any flight and start time. **Blur** shows the main picture. **Automatic** restores the original choice.
 - Your picks may be faster or repeat footage, but never cross an exclusion.
 
 **App overlay** sketches the icons and texts TikTok, Reels and Shorts draw over a video. Your picture is not cropped. Keep the important action away from them. Positions are approximate and vary with the phone and the caption. The overlay is never exported. A preview made from playback copies is less smooth than the export.

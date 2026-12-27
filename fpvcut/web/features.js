@@ -240,7 +240,7 @@ el('shortFlights').onchange=()=>{state.allFlights=el('shortFlights').checked;cha
 
 // The times of the sequence are links while a preview is on screen.
 function drawSeek(){
-  for(const button of el('shortSequence').querySelectorAll('.seekMarker'))button.disabled=busy||shortVideo.hidden
+  for(const button of document.querySelectorAll('#shortSequence .seekMarker,#outerShots .seekMarker'))button.disabled=busy||shortVideo.hidden
 }
 function clearVideo(){
   shortVideo.pause();shortVideo.removeAttribute('src');shortVideo.load();shortVideo.hidden=true;drawZones();drawSeek();
@@ -319,7 +319,7 @@ function selectShort(i,at=0){
   el('shortStats').textContent=marked.length+' moments · '+plan.pairs.length+' synced · '+plan.average+'★ avg.'
 }
 shortVideo.ontimeupdate=()=>{
-  for(const row of el('shortSequence').children)
+  for(const row of document.querySelectorAll('#shortSequence .entry,#outerShots .entry'))
     row.classList.toggle('active',!shortVideo.hidden&&shortVideo.currentTime>=+row.dataset.start&&shortVideo.currentTime<+row.dataset.stop)
 };
 function drawShortList(){
