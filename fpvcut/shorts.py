@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from heapq import nsmallest
 from statistics import median
 
+import moves
+import rhythm
 from adaptive import moving_bridge
-from planner import FPS, distribute, rating, subtract, window, reused_frames
+from planner import FPS, PACES, distribute, rating, subtract, window, reused_frames
 from project_files import check_options
 from tags import HOOK, clean_tags
 
@@ -35,7 +37,7 @@ def containing(ranges, frame):
 
 
 class Shorts:
-    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None):
+    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None):
         check_options(options)
         self.count = options.get('count', 3)
         self.target = options.get('duration', 40)*FPS
@@ -48,7 +50,13 @@ class Shorts:
         self.music_end = music_end
         self.accents = sorted((t, rating(b)) for t,b in zip(anchors,beats))
         self.times = [t for t,_ in self.accents]
-        if not self.times:
+        # Without a pace, or a track to listen to, only marked accents count.
+        self.pace = options.get('pace', 1)
+        self.speed = options.get('speed', True)
+        self.beat = None
+        if music and PACES[self.pace]:
+            self.beat = rhythm.Beat(music, self.accents, music_end)
+        if not self.times and not (self.beat and self.beat.points):
             raise ValueError('Mark at least one music accent for your shorts.')
         if len(set(self.times)) != len(self.times):
             raise ValueError('Two accents fall on the same frame.')
@@ -59,7 +67,11 @@ class Shorts:
         self.previous = []
         self.excluded = Counter()
         self.blocked = blocked or {}
+        self.masks = {}
+        self.passages, self.spent = [], defaultdict(list)
         self.prepare(clips, points, options.get('includeCrashes',False))
+        if self.beat:
+            self.footage = rhythm.Footage(self, {c['name'] for c in clips})
         if not any(s.sync for s in self.shots.values()):
             raise ValueError('No eligible synced moment. Mark a moving shot at 3★ or higher, '
                              'outside crash windows and signal loss, and select On accent. ' +
@@ -92,6 +104,7 @@ class Shorts:
                     masks.append((mark,mark+1))
                 elif mark not in choices or rating(c)>choices[mark][0]:
                     choices[mark] = (rating(c),i,a,b,tags,hook)
+            self.masks[name] = masks
             moving = list(subtract(track.spans,masks))
             clean = list(subtract([(0,track.end)],track.static + masks))
             marks = sorted(choices)
@@ -153,6 +166,10 @@ class Shorts:
             flights[pick.name] += 1
         return selected
 
+    def shared(self, start, duration):
+        """Share of a music passage that earlier shorts already use."""
+        return min(1,sum(max(0,min(start+duration,b)-max(start,a)) for a,b in self.passages)/duration)
+
     def windows(self, duration, structure, lead=None):
         # Candidate offsets put an accent near either edge or the middle.
         # Rank with prefix sums, so long music tracks stay inexpensive.
@@ -170,6 +187,7 @@ class Shorts:
             for shift in (margin,duration//2,duration-margin):
                 starts.add(max(0,min(limit,t-shift)))
         def value(a):
+            fresh = 1-self.shared(a,duration)
             p = bisect_left(self.times,a)
             q = bisect_left(self.times,a+duration)
             total = prefix[q]-prefix[p]
@@ -178,7 +196,7 @@ class Shorts:
             if structure=='build':
                 late = bisect_left(self.times,a+round(.6*duration))
                 total += 2*max((WEIGHT[e] for _,e in self.accents[late:q]),default=0)
-            return total
+            return total*fresh
         return nsmallest(10,starts,key=lambda start:(-value(start),start))
 
     def slots(self, start, duration, shots, number, structure, lead=None):
@@ -374,10 +392,25 @@ class Shorts:
         # visual arrangement when it is impossible to use all-new moments.
         distinct = plan['segments'] not in self.previous
         limit = self.tolerance/FPS
-        return (diff<=limit, -max(0,diff-limit), any(p['rating']>=4 for p in plan['pairs']), distinct,
+        return (diff<=limit, -max(0,diff-limit), -round(self.shared(plan['start'],plan['frames']),1), any(p['rating']>=4 for p in plan['pairs']), distinct,
                 strength+4*marked-diff*3-filler/FPS-.6*tiny)
 
     def make_one(self, number, structure, opening=None):
+        if self.beat:
+            plan = rhythm.make(self,number,structure,opening)
+            if plan:
+                leads = opening or structure=='impact'
+                return dict(plan,structure=structure,opening=plan['order'][0] if leads else None)
+            if not self.times:
+                raise ValueError('Not enough moving footage for this pace. Lower Pace or the target, or mark more moments.')
+        plan = self.make_long(number,structure,opening)
+        # Zoom on the tricks that land on an accent.
+        synced = {pair['clip'] for pair in plan['pairs']}
+        plan['moves'] = [[self.shots[i].mark-a,*moves.NORMAL] if i in synced else None
+                         for i,(_,a,_) in zip(plan['order'],plan['segments'])]
+        return dict(plan,slower=bool(self.beat))
+
+    def make_long(self, number, structure, opening=None):
         available = self.music_end
         target = min(self.target,available)
         # Very short videos need quicker cuts: 2.5 s per trick at 5 s,
@@ -435,13 +468,16 @@ class Shorts:
         ratings = [self.shots[i].stars for i in indices]
         target = self.target/FPS
         warns = []
+        rhythmic = 'hits' in plan
+        if plan.get('slower'):
+            warns.append('Not enough moving footage for this pace, so shots are longer')
         if len(plan['pairs']) < sum(self.shots[i].sync for i in indices):
             warns.append('Extra moments between accents')
         if min(ratings)<4:
             warns.append(f'{ratings.count(3)} supporting 3★ moment(s)')
         if target>=15 and (len(indices)<3 or len(plan['segments'])<4) or 8<=target<15 and len(indices)<2:
             warns.append('Few distinct shots')
-        if not any(p['rating']>=4 for p in plan['pairs']):
+        if not rhythmic and not any(p['rating']>=4 for p in plan['pairs']):
             warns.append('No 4–5★ music accent')
         if abs(plan['frames']-self.target)>self.tolerance:
             warns.append(f'Outside target ±{self.tolerance/FPS:.2g} s')
@@ -449,14 +485,17 @@ class Shorts:
             warns.append(f'{len(reused)} moment(s) shared with earlier shorts')
         if plan['segments'] in self.previous:
             warns.append('Same footage as an earlier short')
-        if sum(n for i,(_,_,n) in zip(plan['order'],plan['segments']) if i is None)>plan['frames']*.5:
-            warns.append('More than half automatic inserts')
+        if sum(n for i,(_,_,n) in zip(plan['order'],plan['segments']) if i is None)>plan['frames']*(.7 if rhythmic else .5):
+            warns.append('Mostly automatic cuts' if rhythmic else 'More than half automatic inserts')
         self.count_plan(plan)
-        plan.update(warnings=warns,shared=reused,average=round(sum(ratings)/len(ratings),2))
+        plan.update(sources=moves.sources(plan),warnings=warns,shared=reused,average=round(sum(ratings)/len(ratings),2))
         return plan
 
     def count_plan(self, plan):
         self.previous.append(plan['segments'])
+        self.passages.append((plan['start'],plan['start']+plan['frames']))
+        for name,a,n in moves.sources(plan):
+            self.spent[name].append((a,a+n))
         self.usage.update(i for i in plan['order'] if i is not None)
         if plan['opening'] is not None:
             self.opened[plan['opening']] += 1
@@ -469,6 +508,7 @@ class Shorts:
         """Rework one short of a batch. The others keep their sequence."""
         def count(others):
             self.usage, self.opened, self.previous = Counter(), Counter(), []
+            self.passages, self.spent = [], defaultdict(list)
             for other in others:
                 self.count_plan(other)
         count(plans[:number]+plans[number+1:])
@@ -499,6 +539,14 @@ class Shorts:
         if not found:
             return None
         k, size = found[0], old[2]
+        if 'hits' in plan and self.beat:
+            other = rhythm.swap(self,plan,k,refused)
+            if not other:
+                plan['exhausted'] = True
+                return None
+            segments, speeds = list(plan['segments']), list(plan['moves'])
+            segments[k], speeds[k] = other
+            return dict(plan,segments=segments,moves=speeds,replaced=plan['replaced']+1)
         taken = defaultdict(list)
         for name,a,n in [s for j,s in enumerate(plan['segments']) if j!=k]+refused:
             taken[name].append((a,a+n))

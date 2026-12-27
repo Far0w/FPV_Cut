@@ -67,10 +67,12 @@ class Planning(unittest.TestCase):
         self.assertEqual(plans,simulate(marks,count=2))
         a,b = plans
         self.assertFalse((set(a['order'])&set(b['order']))-{None})
-        self.assertEqual(a['start'],b['start'])
+        # The first short takes the strongest accents.
+        self.assertTrue(all(pair['rating']==5 for pair in a['pairs']))
+        # Each short plays its own part of the track.
+        self.assertTrue(a['start']+a['frames']<=b['start'] or b['start']+b['frames']<=a['start'])
         for p in plans:
             self.assert_valid(p,marks)
-            self.assertTrue(all(pair['rating']==5 for pair in p['pairs']))
             self.assertLessEqual(abs(p['frames']/FPS-20),3)
 
     def test_one_star_for_a_new_tag(self):

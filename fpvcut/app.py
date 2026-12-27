@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from planner import FPS, Placement, time_limits, reused_frames, window
+from planner import FPS, PACES, Placement, time_limits, reused_frames, window
 import analysis_cache
 import plan_store
 import transport
@@ -28,13 +28,15 @@ from shorts import Shorts
 from tags import vocabulary, remember_tags
 from motion import scan
 import framing
+import moves
 import vertical
+from music import Music, levels
 from adaptive import Adaptive
 from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges, rejected_rows, replace_local
 from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.16.0'
+VERSION = '0.17.0'
 WEB = Path(__file__).resolve().parent/'web'
 DEMOS = Path(__file__).resolve().parent.parent/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
@@ -95,6 +97,7 @@ class Project:
         self.planning = {}
         self.unreadable = {}
         self.borders = {}
+        self.tracks = {}
         self.border_locks = {name:threading.Lock() for name in self.scan_locks}
         self.ffmpeg = shutil.which('ffmpeg')
         if not self.ffmpeg:
@@ -248,6 +251,22 @@ class Project:
         else:
             matrix = 'bt709' if 'bt709' in line or min(width, height) >= 720 else 'bt601'
         return display, float(rate[1]) if rate else FPS, matrix
+
+    def listen(self, name):
+        """Hits, tempo and drops of a track. None when it cannot be read."""
+        stamp = self.source_id(name)
+        if self.tracks.get(name, (None,))[0] != stamp:
+            found = analysis_cache.load_music(self.document, name, stamp)
+            if not found:
+                self.step('Listening to the music')
+                try:
+                    found = levels(self.ffmpeg, self.paths[name])
+                except (OSError, ValueError):
+                    found = None
+                if found:
+                    analysis_cache.store_music(self.document, name, stamp, found)
+            self.tracks[name] = stamp, Music(*found) if found else None
+        return self.tracks[name][1]
 
     def find_borders(self, name):
         stamp = self.source_id(name)
@@ -584,11 +603,16 @@ class Project:
     def plan_shorts(self, data):
         clips = data['clips']
         beats = [b if isinstance(b,dict) else {'t':b} for b in data['beats']]
-        if not beats or not clips:
+        check_options(data.get('shortOptions',{}))
+        # These only change the rendering, never the planned sequence.
+        options = {k:v for k,v in data.get('shortOptions',{}).items()
+                   if k not in ('layout','layouts','switching','zoom','contrast')}
+        paced = PACES[options.get('pace',1)]
+        if not clips or not beats and not paced:
             raise ValueError('Mark flight moments and music accents first.')
-        # The layout only changes the rendering, never the planned sequence.
-        options = {k:v for k,v in data.get('shortOptions',{}).items() if k not in ('layout','layouts','switching')}
-        names = sorted({c['name'] for c in clips})
+        marked = {c['name'] for c in clips}
+        # Quick cuts need more footage than the marked flights may hold.
+        names = sorted(self.scan_locks if paced and data.get('allFlights',True) else marked)
         music = data['music']
         stamps = []
         for name in names+[music,self.reference]:
@@ -604,16 +628,21 @@ class Project:
         def shorts():
             nonlocal engine
             if not engine:
-                self.open_sources({*names,music})
+                self.open_sources({*marked,music})
                 points = [self.frame(c['name'],c['t'],VIDEO) for c in clips]
                 anchors = [self.frame(music,b['t'],AUDIO)[0] for b in beats]
                 end = math.floor(self.duration(music)*FPS)
                 tracks = {}
                 for i,name in enumerate(names):
                     self.step('Loading motion analysis',i,len(names))
-                    tracks[name] = self.scan_motion(name)
+                    try:
+                        tracks[name] = self.scan_motion(name)
+                    except (OSError,ValueError):
+                        if name in marked:
+                            raise
+                heard = self.listen(music) if paced else None
                 self.step('Building the shorts')
-                engine = Shorts(clips,points,beats,anchors,end,tracks,options,blocked)
+                engine = Shorts(clips,points,beats,anchors,end,tracks,options,blocked,heard)
             return engine
         batch = self.short_batch
         if not batch or batch['id']!=digest:
@@ -625,7 +654,8 @@ class Project:
                     plan['key'] = vertical.plan_key(plan)
                 plan_store.put(self.plans,'shorts',digest,batch=batch)
                 plan_store.store(self.document,self.plans)
-            batch = dict(batch,id=digest)
+            heard = self.listen(music) if paced else None
+            batch = dict(batch,id=digest,tempo=heard and heard.tempo)
             self.short_batch, self.short_edits = batch, {}
         # Edits belong to one short and never move the others.
         plans = list(batch['plans'])
@@ -647,8 +677,9 @@ class Project:
         return dict(batch,plans=plans)
 
     def verify_short(self, plan, blocked):
-        verify_ranges(plan['segments'],blocked)
-        if reused_frames(plan['segments']):
+        used = moves.sources(plan)
+        verify_ranges(used,blocked)
+        if reused_frames(used):
             raise ValueError('Repeated footage detected. Adjust the markers before exporting.')
 
     def revive_shorts(self, entry, clips, blocked):
@@ -678,9 +709,11 @@ class Project:
         if layout not in available:
             raise ValueError('Tick this layout first.')
         choice = data.get('compositions', {}).get(plan['key'], {})
+        options = data.get('shortOptions', {})
+        effects = {k:options.get(k, True) for k in ('zoom', 'contrast')}
         if layout == 'original':
             width, height = self.output_size()
-            return dict(layout=layout, width=width, height=height, outer=[], passages=[], pictures={})
+            return dict(effects=effects, layout=layout, width=width, height=height, outer=[], passages=[], pictures={})
         names = {name for name,_,_ in plan['segments']}
         outer, passages = [], []
         if layout == 'triptych':
@@ -710,7 +743,7 @@ class Project:
         formats, names = data.get('framing', {}), sorted(names)
         with ThreadPoolExecutor(3) as pool:
             pictures = dict(zip(names, pool.map(lambda name: self.picture(name, formats.get(name)), names)))
-        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, passages=passages,
+        return dict(effects=effects, layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, passages=passages,
                     pictures=pictures)
 
     def compose_short(self, data):
@@ -806,7 +839,20 @@ class Project:
             # In this case only, decode linearly from the first frame.
             return self.readable(name), 0, [], False
 
-    def vertical_cut(self, shots, composition, i, cursor, size, copies, preview):
+    def main_chain(self, name, offset, frames, begin, size, move, copies):
+        """Read part of a shot at its own speed. Input arguments, then filters."""
+        chosen, first, last = moves.picker(size, move, begin, frames)
+        first += 2*offset
+        source, seek, start_at, playback = self.cut_input(name, first//2, copies)
+        skip = first-seek*FPS*2
+        vf = '' if start_at else 'setpts=PTS-STARTPTS,'
+        vf += (f"fps={2*FPS}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+last},"
+               f"setpts=N/({2*FPS}*TB),select='{chosen}',setpts=N/({FPS}*TB),fps={FPS}")
+        if playback:
+            vf += ',tpad=stop_mode=clone:stop_duration=1'
+        return [*start_at, '-i', source], vf
+
+    def vertical_cut(self, plan, shots, composition, i, cursor, size, copies, preview):
         """FFmpeg inputs and filter graph for one main shot and its outer bands."""
         inputs = []
 
@@ -823,8 +869,15 @@ class Project:
             if playback:
                 vf += ',tpad=stop_mode=clone:stop_duration=1'
             return vf, composition['pictures'][name], self.video_shape(name)[2]
-        name, offset, frames, inside = shots[i]
-        main = chain(name, offset, frames)
+        name, offset, frames, inside, k, begin = shots[i]
+        move, total = plan.get('moves', {k: None})[k], plan['segments'][k][2]
+        if move and max(move[1:]) > 1:
+            source, vf = self.main_chain(name, offset-begin, frames, begin, total, move, copies)
+            inputs.extend(source)
+            main = vf, composition['pictures'][name], self.video_shape(name)[2]
+        else:
+            main = chain(name, offset, frames)
+        effects = composition['effects']
         outer = []
         for band in ('top', 'bottom') if inside else ():
             shot = next((s for s in composition['outer'] if s['band'] == band and
@@ -832,7 +885,9 @@ class Project:
             outer.append(chain(shot['name'], shot['source'], frames, shot['rate'], cursor-shot['start'])
                          if shot and shot['name'] else None)
         return [*inputs, '-filter_complex', vertical.graph('triptych' if inside else 'focus', *size, main, outer or [None, None],
-                                                         'bilinear' if preview else 'lanczos'),
+                                                         'bilinear' if preview else 'lanczos',
+                                                         moves.zoom(move, begin, not k) if effects['zoom'] else '',
+                                                         effects['contrast']),
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
 
@@ -862,17 +917,27 @@ class Project:
                         self.progress = dict(self.progress, done=base+sum(counts.values()))
                 if tall:
                     cursor = sum(n for _,_,n in segments[:i])
-                    args = self.vertical_cut(shots, composition, i, cursor, (w,h), copies, preview)
+                    args = self.vertical_cut(plan, shots, composition, i, cursor, (w,h), copies, preview)
                 else:
                     # Fit each source, including portrait footage, without stretching it.
                     scale = (f"scale='max({unit},{unit}*round(min({w},{h}*dar)/{unit}))':"
                              f"'max({unit},{unit}*round(min({h},{w}/dar)/{unit}))'")
+                    move = plan.get('moves', {i: None})[i] if composition else None
                     source, seek, start_at, playback = self.cut_input(name, offset, copies)
                     skip = offset - seek * FPS
                     vf = (f'fps={FPS}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+frames},'
-                          f'setpts=PTS-STARTPTS,{scale},format={pixel_format},setsar=1,'
-                          f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2')
-                    if not start_at:
+                          'setpts=PTS-STARTPTS')
+                    faster = move and max(move[1:]) > 1
+                    if faster:
+                        (*start_at, _, source), vf = self.main_chain(name, offset, frames, 0, frames, move, copies)
+                    if composition and composition['effects']['zoom']:
+                        punch = moves.zoom(move, 0, not i)
+                        vf += ','+punch if punch else ''
+                    vf += (f',{scale},format={pixel_format},setsar=1,'
+                           f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2')
+                    if composition and composition['effects']['contrast']:
+                        vf += ','+vertical.CONTRAST
+                    if not start_at and not faster:
                         vf = 'setpts=PTS-STARTPTS,'+vf
                     if plan['mode']=='classic' or playback:
                         vf += ',tpad=stop_mode=clone:stop_duration=1'
@@ -917,9 +982,11 @@ class Project:
             listing = work/'plans.txt'
             listing.write_text('\n'.join(files), encoding='utf-8')
             tmp = work/'output.mp4'
+            # A short stops in the middle of a track: do not end on a click.
+            fade = ['-af', f"afade=t=out:st={max(0, plan['frames']/FPS-.35):.3f}:d=0.35"] if composition else []
             self.run(['-f', 'concat', '-safe', 1, '-i', listing.name, '-ss', start/FPS,
                       '-i', self.paths[data['music']], '-map', '0:v:0', '-map', '1:a:0',
-                      '-t', (stop-start)/FPS, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+                      '-t', (stop-start)/FPS, '-c:v', 'copy', *fade, '-c:a', 'aac', '-b:a', '192k',
                       '-movflags', '+faststart', tmp.name], cwd=work)
             os.replace(tmp, out)
             return {'file': out.name, 'segments': plan['segments'], 'start': start, 'fps': FPS}

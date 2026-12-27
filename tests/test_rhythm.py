@@ -1,0 +1,261 @@
+"""Cuts on the music, speed changes and zoom. Uses Python and FFmpeg only."""
+import math
+from array import array
+from pathlib import Path
+import random
+import subprocess
+import tempfile
+import unittest
+import wave
+
+import moves
+import music
+from app import Project
+from motion import Motion
+from planner import FPS, reused_frames
+from project_files import check_options
+from shorts import Shorts
+
+DEMOS = Path(__file__).resolve().parent.parent/'demos'
+RATE = 22050
+
+
+def write_track(path, bpm, seconds, pattern, quiet=0, silent=False):
+    """Kicks (k), snares (s) and hats (h) on sixteenth notes. quiet: seconds without bass."""
+    rng, step = random.Random(1), 15/bpm
+    data = [0.0]*(seconds*RATE)
+    sounds = {'k': [.8*math.sin(2*math.pi*60*i/RATE)*math.exp(-18*i/RATE) for i in range(RATE//7)],
+              's': [.5*rng.uniform(-1, 1)*math.exp(-30*i/RATE) for i in range(RATE//7)],
+              'h': [.1*rng.uniform(-1, 1)*math.exp(-80*i/RATE) for i in range(RATE//20)]}
+    n = 0
+    while not silent and n*step < seconds:
+        kind = pattern[n % len(pattern)]
+        if kind in sounds and not (kind == 'k' and n*step < quiet):
+            at = int(n*step*RATE)
+            for i, v in enumerate(sounds[kind][:len(data)-at]):
+                data[at+i] += v
+        n += 1
+    with wave.open(str(path), 'wb') as out:
+        out.setparams((1, 2, RATE, 0, 'NONE', ''))
+        out.writeframes(array('h', [int(max(-1, min(1, v))*32000) for v in data]).tobytes())
+
+
+class Listening(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.root = Path(temp.name)
+        cls.ffmpeg = Project(DEMOS/'example', temp.name).ffmpeg
+
+    def hear(self, *args, **options):
+        path = self.root/'track.wav'
+        write_track(path, *args, **options)
+        return music.Music(*music.levels(self.ffmpeg, path))
+
+    def test_tempo_hits_and_drop(self):
+        heard = self.hear(128, 40, 'khshkhshkhshkhsh', quiet=15)
+        self.assertEqual(heard.tempo, 128)
+        beat = 60/128
+        strong = [t for t, strength in heard.hits if strength > .6]
+        self.assertGreater(len(strong), 60)
+        for t in strong:
+            self.assertLess(abs(t/(beat/2)-round(t/(beat/2)))*beat/2, .025)
+        self.assertLess(abs(heard.drops[0]-15), .5)
+
+    def test_silence_has_no_rhythm(self):
+        heard = self.hear(120, 12, 'k', silent=True)
+        self.assertEqual((heard.hits, heard.tempo, heard.drops), ([], None, []))
+
+
+class Moves(unittest.TestCase):
+    def test_a_shot_never_repeats_a_picture(self):
+        for size, move in ((30, [20, 2.1, 1.5]), (12, [5, 1.4, 1]), (40, [39, 3, 1.5]), (20, [0, 1, 1.5]), (9, None)):
+            steps = [round(2*moves.offset(n, size, move)) for n in range(size+1)]
+            self.assertTrue(all(b-a >= 2 for a, b in zip(steps, steps[1:])))
+            self.assertGreaterEqual(moves.span(size, move), size)
+
+    def test_parts_of_a_shot_join_up(self):
+        def shown(begin, frames):
+            text, first, length = moves.picker(30, [20, 2.1, 1.5], begin, frames)
+            check = eval('lambda n:'+text.replace('not(', 'int(not ').replace('mod(n-', '(n-').replace(',2))', ')%2)'),
+                         dict(eq=lambda a, b: a == b, between=lambda n, a, b: a <= n <= b, int=int))
+            return [first+n for n in range(length) if check(n)]
+        self.assertEqual(shown(0, 30), shown(0, 13)+shown(13, 17))
+        self.assertEqual(len(shown(0, 30)), 30)
+
+
+class FakeMusic:
+    def __init__(self, seconds, drops=()):
+        self.hits = [(round(n*.35, 2), 1 if n % 2 == 0 else .6) for n in range(int(seconds/.35))]
+        self.drops, self.tempo = list(drops), 171
+
+
+def waves(seconds):
+    """Flying with a lively instant every four seconds."""
+    return [5+4*math.exp(-((n % 40)-20)**2/20) for n in range(seconds*10)]
+
+
+def simulate(marks, seconds=400, heard=None, beats=((30, 5), (60, 4), (120, 5), (150, 4)), scores=None, **options):
+    end = seconds*FPS
+    names = sorted({m['name'] for m in marks} | {'C'})
+    tracks = {name: Motion(scores or waves(seconds), end) for name in names}
+    options = {'duration': 15, 'count': 1, 'pace': 4, 'structure': 'impact', **options}
+    check_options(options)
+    engine = Shorts(marks, [(round(m['t']*FPS), end) for m in marks], [dict(t=t, rating=r) for t, r in beats],
+                    [round(t*FPS) for t, _ in beats], 200*FPS, tracks, options, {},
+                    heard or FakeMusic(200, [60.2]))
+    return engine, engine.build()['plans']
+
+
+def marks(count=16):
+    return [dict(name='AB'[i % 2], t=20+20*i, rating=3+i % 3, tags=[f'Move {i}'], before=2, after=2) for i in range(count)]
+
+
+class Cutting(unittest.TestCase):
+    def check(self, engine, plan, clips):
+        hits = set(engine.beat.times) | {engine.music_end}
+        cursor = plan['start']
+        self.assertEqual(reused_frames(plan['sources']), 0)
+        self.assertTrue(moves.valid(plan['moves'], plan['segments']))
+        landings = {}
+        for k, (index, (name, start, size), move) in enumerate(zip(plan['order'], plan['segments'], plan['moves'])):
+            if k:
+                self.assertIn(cursor, hits)
+            if index is not None:
+                self.assertEqual(start+moves.landing(move), round(clips[index]['t']*FPS))
+                landings[index] = cursor+move[0]
+            cursor += size
+        self.assertEqual(cursor, plan['start']+plan['frames'])
+        for pair in plan['pairs']:
+            self.assertEqual(landings[pair['clip']], round(pair['beat']*FPS))
+        self.assertLessEqual(abs(plan['frames']-engine.target), engine.tolerance)
+
+    def test_every_pace(self):
+        shots = []
+        for pace in (2, 3, 4, 5):
+            engine, (plan,) = simulate(marks(), pace=pace)
+            self.check(engine, plan, marks())
+            self.assertFalse(plan.get('slower'))
+            self.assertLessEqual(plan['moves'][0][0], FPS)
+            shots.append(len(plan['segments']))
+        self.assertEqual(shots, sorted(set(shots)))
+        # Close to the reference edit: 15 shots in 14 s.
+        self.assertTrue(12 <= shots[2] <= 19)
+
+    def test_each_short_has_its_own_music_and_tricks(self):
+        engine, plans = simulate(marks(), count=3)
+        spans = sorted((p['start'], p['start']+p['frames']) for p in plans)
+        self.assertTrue(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])))
+        used = [i for p in plans for i in p['order'] if i is not None]
+        self.assertEqual(len(used), len(set(used)))
+        for plan in plans:
+            self.check(engine, plan, marks())
+        self.assertTrue(any(plan['drops'] for plan in plans))
+
+    def test_speed_only_when_asked(self):
+        _, (fast,) = simulate(marks())
+        _, (plain,) = simulate(marks(), speed=False)
+        self.assertTrue(any(move[1] > 1.3 for move in fast['moves']))
+        self.assertTrue(all(move[1:] == [1, 1] for move in plain['moves']))
+        self.assertEqual([s[2] for s in plain['sources']], [s[2] for s in plain['segments']])
+
+    def test_structures_and_no_accents(self):
+        for structure in ('build', 'free'):
+            engine, (plan,) = simulate(marks(), structure=structure)
+            self.check(engine, plan, marks())
+        engine, (plan,) = simulate(marks(), beats=())
+        self.check(engine, plan, marks())
+
+    def test_limits_and_crashes_are_respected(self):
+        clips = marks()
+        clips[0].update(locked=True, before=.6, after=.6)
+        clips[1].update(tags=['Crash'])
+        engine, plans = simulate(clips, count=4)
+        for plan in plans:
+            self.assertNotIn(1, plan['order'])
+            for index, (name, start, size) in zip(plan['order'], plan['sources']):
+                if name == 'B':
+                    self.assertTrue(start+size <= 38*FPS or start >= 42*FPS)
+                if index == 0:
+                    self.assertTrue(start >= 19.4*FPS-1 and start+size <= 20.6*FPS+1)
+
+    def test_too_little_footage_falls_back_to_longer_shots(self):
+        clips = [dict(name='C', t=t, rating=5) for t in (6, 13)]
+        _, (plan,) = simulate(clips, seconds=20, beats=((10, 5), (14, 4)))
+        self.assertTrue(plan['slower'])
+        self.assertTrue(any('longer' in w for w in plan['warnings']))
+
+    def test_replace_keeps_the_rhythm(self):
+        engine, plans = simulate(marks(5))
+        plan = plans[0]
+        k = plan['order'].index(None)
+        revised = engine.revise(plans, 0, swaps=[plan['segments'][k]])
+        self.assertEqual(revised['replaced'], 1)
+        self.assertNotEqual(revised['segments'][k], plan['segments'][k])
+        self.assertEqual([s[2] for s in revised['segments']], [s[2] for s in plan['segments']])
+        self.check(engine, revised, marks(5))
+
+    def test_options(self):
+        for bad in (dict(pace=0), dict(pace=6), dict(pace=2.5), dict(zoom=1), dict(contrast='yes'), dict(speed=None)):
+            with self.assertRaises(ValueError):
+                check_options(bad)
+
+
+class Rendering(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.root = Path(temp.name)/'media'
+        cls.root.mkdir()
+        cache = Path(temp.name)/'cache'
+        cache.mkdir()
+        ffmpeg = Project(DEMOS/'example', str(cache)).ffmpeg
+        # Every picture of this 60 fps source has its own brightness.
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=160x120:r=60:d=3,format=yuv420p,'
+                        "geq=lum='20+N':cb=128:cr=128", '-c:v', 'libx264', '-qp', '0', str(cls.root/'A.mp4')], check=True)
+        write_track(cls.root/'m.wav', 120, 4, 'khsh')
+        cls.p = Project(cls.root, str(cache))
+
+    def brightness(self, path, size):
+        raw = subprocess.run([self.p.ffmpeg, '-v', 'error', '-i', str(path), '-vf', 'crop=8:8,extractplanes=y',
+                              '-f', 'rawvideo', 'pipe:1'], capture_output=True, check=True).stdout
+        frames = [raw[i:i+64] for i in range(0, len(raw), 64)]
+        self.assertEqual(len(frames), size)
+        return [sum(f)/64 for f in frames]
+
+    def test_exact_pictures_across_a_layout_change(self):
+        move, size = [14, 2, 1.5], 24
+        plan = dict(start=0, frames=size+10, mode='adaptive', order=[0, None], moves=[move, None],
+                    segments=[('A.mp4', 10, size), ('A.mp4', 60, 10)])
+        expected = [20+20+round(2*moves.offset(n, size, move)) for n in range(size)]+[20+120+2*n for n in range(10)]
+        picture = dict(crop=[0, 0, 1, 1], ratio=4/3)
+        for layout, passages in (('original', []), ('focus', []), ('triptych', [(6, 8)])):
+            composition = dict(layout=layout, width=160 if layout == 'original' else 216, passages=passages, outer=[],
+                               height=120 if layout == 'original' else 384, pictures={'A.mp4': picture},
+                               effects=dict(zoom=True, contrast=False))
+            out = self.root.parent/f'{layout}.mp4'
+            self.p.render_plan(dict(music='m.wav'), False, plan, out, composition=composition)
+            seen = self.brightness(out, size+10)
+            for n, (a, b) in enumerate(zip(seen, expected)):
+                self.assertLess(abs(a-b), 1.6, (layout, n))
+
+    def test_zoom_on_the_landing_and_on_the_cut(self):
+        def width(frame, move, opening):
+            punch = moves.zoom(move, 0, opening) or 'null'
+            raw = subprocess.run([self.p.ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=200x120:r=30:d=1',
+                                  '-vf', f"drawbox=50:30:100:60:white:fill,{punch},select='eq(n,{frame})',format=gray",
+                                  '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'], capture_output=True, check=True).stdout
+            return sum(v > 128 for v in raw[60*200:61*200])
+        move = [10, 2, 1.5]
+        self.assertEqual(width(0, move, True), 100)
+        self.assertEqual(width(9, move, True), 100)
+        self.assertAlmostEqual(width(10, move, True), 112, delta=1)
+        self.assertLess(width(16, move, True), 104)
+        self.assertAlmostEqual(width(0, move, False), 105, delta=1)
+        self.assertEqual(moves.zoom(None, 0, True), '')
+
+
+if __name__ == '__main__':
+    unittest.main()

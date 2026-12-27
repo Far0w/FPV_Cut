@@ -162,40 +162,81 @@ el('resetIgnored').onclick=()=>{
 
 // An independent workspace. The client never supplies render segments.
 const shortVideo=el('shortVideo'),shortPanel=el('shortWorkspace');
-const toggles=['diversity','avoidReuse','includeCrashes'];
-let batch=null,chosen=0;
+const toggles=['speed','diversity','avoidReuse','includeCrashes'];
+let batch=null,chosen=0,renderKind='full';
+const paceNames=['','Calm · about 4 s per shot','Relaxed · about 2.4 s','Lively · about 1.5 s','Punchy · about 1 s','Frantic · about 0.6 s'];
+const showPace=()=>{el('paceName').textContent=paceNames[el('pace').value]};
 function shortButtons(){
-  for(const id of ['longEdit','shortCount','shortDuration','shortStructure','openWith','oneStructure','undoSwaps',...toggles])el(id).disabled=busy;
+  for(const id of ['longEdit','shortCount','shortDuration','shortStructure','pace','shortFlights','zoom','contrast','shortsToRender','toRender','renderFullTab','renderShortsTab','renderBuild','backToFull','openWith','oneStructure','undoSwaps',...toggles])el(id).disabled=busy;
   el('toShorts').disabled=busy;
   el('shorts').disabled=el('previewShort').disabled=busy||!batch||!!formatError;
-  for(const button of [...el('shortList').children,...shortPanel.querySelectorAll('.shotTools button')])button.disabled=busy;
+  for(const control of [...el('shortList').children,...el('renderList').querySelectorAll('button,input'),...shortPanel.querySelectorAll('.shotTools button')])control.disabled=busy;
+  if(!el('renderPage').hidden)drawRender();
   drawSeek();
   layoutButtons();
   const eligible=state.clips.filter(c=>c.rating>=3&&c.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(c)));
-  const canPlan=eligible.length&&state.beats.length;
+  // From the second pace up, the hits of the track are enough.
+  const paced=state.shortOptions.pace>1,canPlan=eligible.length&&(state.beats.length||paced&&state.music);
   el('buildShorts').disabled=busy||!canPlan;
   const count=pendingHits().length;
   el('shortInput').textContent=(!eligible.length?'Mark a synced 3–5★ moment outside a crash.':
-    !state.beats.length?'Mark at least one music accent.':
-    eligible.length+' synced candidate(s) · '+(state.shortOptions.structure==='impact'?eligible.filter(isHook).length+' tagged Hook · ':'')+state.beats.filter(b=>b.rating>=4).length+' strong accents')+
+    !canPlan?'Choose your music and mark at least one accent.':
+    eligible.length+' synced candidate(s) · '+(state.shortOptions.structure==='impact'?eligible.filter(isHook).length+' tagged Hook · ':'')+state.beats.filter(b=>b.rating>=4).length+' strong accents'+(state.beats.length?'':'. The music alone sets the cuts.'))+
     (videos.length>scanned.size+scanErrors.size?' · Crash scan in progress.':'')+
     (count?' · '+count+' possible crash(es) pending review. Unconfirmed suggestions do not exclude footage.':'')+
     (formatError?' · '+formatError:'')
 }
-function leaveShorts(){shortVideo.pause();shortPanel.hidden=true}
+function leaveShorts(){shortVideo.pause();shortPanel.hidden=el('renderPage').hidden=true}
+// One player serves steps 5 and 6, so a preview follows from one to the other.
+const placeScreen=slot=>{const screen=el('shortScreen');if(screen.parentElement!==el(slot)){shortVideo.pause();el(slot).append(screen)}};
 function showShorts(){
   source.pause();el('result').pause();
-  el('editor').hidden=el('montage').hidden=el('setup').hidden=true;
-  shortPanel.hidden=false;
+  el('editor').hidden=el('montage').hidden=el('setup').hidden=el('renderPage').hidden=true;
+  shortPanel.hidden=false;placeScreen('screenEdit');
   el('shortCount').value=state.shortOptions.count;
   el('shortDuration').value=state.shortOptions.duration;showMargin();
   el('shortStructure').value=state.shortOptions.structure;
   for(const id of toggles)el(id).checked=state.shortOptions[id];
+  el('pace').value=state.shortOptions.pace;showPace();el('shortFlights').checked=state.allFlights;
   drawLayouts();showShortFormat();
-  if(batch)loadComposition();
+  if(batch&&!composition)loadComposition();
   tell('');shortButtons();window.scrollTo(0,0)
 }
-el('toShorts').onclick=showShorts;
+el('toShorts').onclick=el('renderBuild').onclick=showShorts;
+
+// Step 6: the look of the shorts, and every export.
+function showRender(kind){
+  if(busy)return;
+  renderKind=kind;leaveQueue();leaveShorts();
+  source.pause();el('result').pause();
+  const planned=!el('montage').hidden;
+  el('editor').hidden=el('montage').hidden=el('setup').hidden=true;
+  el('renderPage').hidden=false;placeScreen('screenRender');
+  for(const id of ['zoom','contrast'])el(id).checked=state.shortOptions[id];
+  drawLayouts();showShortFormat();tell('');window.scrollTo(0,0);draw();
+  if(kind==='full'){if(!planned&&state.clips.length&&state.beats.length)return loadPlan()}
+  else if(batch&&!composition)loadComposition()
+}
+function drawRender(){
+  const full=renderKind==='full';
+  el('renderFull').hidden=!full;el('renderEmpty').hidden=full||!!batch;el('renderShorts').hidden=full||!batch;
+  el('renderFullTab').setAttribute('aria-pressed',String(full));el('renderShortsTab').setAttribute('aria-pressed',String(!full));
+  el('renderFullInfo').textContent=cutPlan?.error||(cutPlan?.frames?cutPlan.segments.length+' shots · '+time(cutPlan.frames/cutPlan.fps):
+    'Mark a moment and a music accent in 02 Mark first.');
+  el('renderFullInfo').classList.toggle('error',!!cutPlan?.error)
+}
+el('goRender').onclick=()=>{
+  if(!el('renderPage').hidden)return;
+  // Render what was on screen. Coming from an earlier step, shorts go first.
+  return showRender(!shortPanel.hidden||batch&&el('montage').hidden?'shorts':'full')
+};
+el('toRender').onclick=el('renderFullTab').onclick=()=>showRender('full');
+el('shortsToRender').onclick=el('renderShortsTab').onclick=()=>showRender('shorts');
+for(const id of ['zoom','contrast'])el(id).onchange=()=>{
+  state.shortOptions[id]=el(id).checked;previews.clear();exportOutdated();
+  if(batch)showVersion()
+};
+el('shortFlights').onchange=()=>{state.allFlights=el('shortFlights').checked;changed()};
 
 // The times of the sequence are links while a preview is on screen.
 function drawSeek(){
@@ -210,7 +251,7 @@ function resetBatch(){
   el('shortResults').hidden=el('shortReview').hidden=el('shortDownload').hidden=true;
   el('shortEmpty').hidden=false;
   el('shortMessage').textContent=el('batchInfo').textContent='';
-  el('shortList').replaceChildren();el('shortSequence').replaceChildren()
+  el('shortList').replaceChildren();el('renderList').replaceChildren();el('shortSequence').replaceChildren()
 }
 function shortSettings(){
   resetBatch();
@@ -218,11 +259,13 @@ function shortSettings(){
   options.count=Number(el('shortCount').value);
   if(el('shortDuration').checkValidity())options.duration=el('shortDuration').valueAsNumber;
   options.structure=el('shortStructure').value;
+  options.pace=Number(el('pace').value);showPace();
   for(const id of toggles)options[id]=el(id).checked;
   showMargin();
   remember();shortButtons()
 }
 for(const id of ['shortCount','shortDuration','shortStructure',...toggles])el(id).oninput=shortSettings;
+el('pace').oninput=showPace;el('pace').onchange=shortSettings;
 function showMargin(){
   const margin=Math.min(3,.15*state.shortOptions.duration);
   el('shortMargin').textContent='±'+Number(margin.toFixed(1))+' s'
@@ -234,9 +277,11 @@ function selectShort(i,at=0){
   chosen=i;showVersion(at);
   const plan=batch.plans[i];
   [...el('shortList').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+  drawFiles();el('renderTitle').textContent=shortName(i)+' · '+durationText(plan);
   el('shortReview').hidden=false;el('shortEmpty').hidden=true;
   el('shortTitle').textContent=shortName(i)+' · '+durationText(plan);
-  el('shortMusic').textContent=state.music+' · '+musicRange(plan);
+  el('shortMusic').textContent=state.music+' · '+musicRange(plan)+(batch.tempo?' · about '+batch.tempo+' BPM':'')+
+    (plan.drops?.length?' · drop at '+plan.drops.map(t=>time(t/plan.fps)).join(', '):'');
   el('shortWarning').hidden=!plan.warnings.length;
   el('shortWarning').textContent=plan.warnings.join(' · ');
   const sequence=el('shortSequence');sequence.replaceChildren();
@@ -247,8 +292,9 @@ function selectShort(i,at=0){
     const index=plan.order[k],clip=index===null?null:state.clips[index],beat=pairByClip.get(index);
     const row=make('div','entry'),label=make('span','marker-title',clip?clipTitle(clip):'Auto cut');
     row.dataset.start=cursor/plan.fps;row.dataset.stop=(cursor+size)/plan.fps;
-    const info=[name,time(offset/plan.fps)+' – '+time((offset+size)/plan.fps)];
-    if(beat)info.push('Accent '+time(beat.beat)+' · '+beat.rating+'★');
+    const used=plan.sources[k][2],info=[name,time(offset/plan.fps)+' – '+time((offset+used)/plan.fps)];
+    if(used>size*1.05)info.push('×'+(used/size).toFixed(1));
+    if(beat)info.push(beat.rating?'Accent '+time(beat.beat)+' · '+beat.rating+'★':'On the beat');
     else if(clip)info.push(clip.sync===false?'Free shot':'Extra moment');
     if(plan.shared.includes(index))info.push('Shared');
     if(index!==null&&index===plan.opening)info.push('Opening');
@@ -258,7 +304,7 @@ function selectShort(i,at=0){
       const tools=make('span','bar shotTools');
       const swap=action('Replace',()=>reviseShort({swaps:[...(shortEdit().swaps||[]),[name,offset,size]]},'Finding another passage…'));
       swap.title='Another passage of the same length, in this short only';
-      const drop=action('Exclude',()=>excludeShot(name,offset,size));
+      const drop=action('Exclude',()=>excludeShot(name,offset,used));
       drop.title='Never use this passage again, in shorts or in the long edit';
       tools.append(swap,drop);label.append(tools)
     }

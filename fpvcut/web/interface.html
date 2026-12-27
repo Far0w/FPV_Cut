@@ -362,7 +362,8 @@ footer strong{color:var(--accent)}
   <button id="editMark" title="Mark footage"><b>02</b>Mark</button>
   <button id="goCrashes" title="Review crashes across flights"><b>03</b>Crashes</button>
   <button id="goTags" title="Identify tricks"><b>04</b>Identify</button>
-  <button id="goEdit" title="Edit, shorts and export"><b>05</b>Edit</button>
+  <button id="goEdit" title="Edit and shorts"><b>05</b>Edit</button>
+  <button id="goRender" title="Look and export"><b>06</b>Render</button>
 </nav>
 <div id="surface">
 <section id="encoding" hidden role="status"><strong id="encodeLabel"></strong>
@@ -512,7 +513,7 @@ footer strong{color:var(--accent)}
     </div>
     <div class="stack">
       <section class="panel">
-        <div class="bar"><h2>Export</h2><span class="spacer"></span><label class="modeLabel">Edit mode<select id="editMode"><option value="adaptive">Adaptive</option><option value="classic">Classic</option></select></label></div>
+        <div class="bar"><h2>Full edit</h2><span class="spacer"></span><label class="modeLabel">Edit mode<select id="editMode"><option value="adaptive">Adaptive</option><option value="classic">Classic</option></select></label></div>
         <div class="bar" id="scopeChoices"><label><input id="allFlights" type="checkbox"> Use unmarked flights for auto cuts</label>
         <label><input id="excludeCrashes" type="checkbox"> Exclude confirmed crashes</label></div>
         <p id="modeInfo"></p><p id="motionInfo" hidden></p><p id="motionWarning" role="status" hidden></p>
@@ -523,13 +524,10 @@ footer strong{color:var(--accent)}
           <button id="autoFix" class="primary">Auto-fix</button>
         </div>
         <div id="undoRow" class="bar" hidden><small>Limits updated</small><button id="undoFix">Undo last fix</button></div>
-        <div id="outputSize"></div><p id="reference"></p>
         <div id="output" hidden><video id="result" controls playsinline></video></div>
         <div class="bar" style="margin-top:16px">
-          <button id="preview">Preview edit</button><button class="primary" id="render">Export MP4</button><button id="toShorts">Build shorts →</button>
+          <button id="preview">Preview edit</button><button id="toShorts">Build shorts →</button><button class="primary" id="toRender">Render →</button>
         </div>
-        <p id="savedOutputs" role="status"></p>
-        <a id="download" class="btn" download="fpv-edit.mp4" hidden>Download MP4</a>
       </section>
       <section class="panel"><h2>Moments per file</h2><div id="counts"></div></section>
     </div>
@@ -545,62 +543,103 @@ footer strong{color:var(--accent)}
         <div class="bar"><h2>Build shorts</h2><button id="longEdit">Full edit</button></div>
         <div class="limitFields">
           <label>Shorts<select id="shortCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
-          <label>Target (s) <small id="shortMargin">±3 s</small><input type="number" id="shortDuration" title="5–60 seconds" min="5" max="60" step="1" value="40" required></label>
+          <label>Target (s) <small id="shortMargin">±3 s</small><input type="number" id="shortDuration" title="5–60 seconds" min="5" max="60" step="1" value="15" required></label>
         </div>
         <label id="structureField">Structure<select id="shortStructure"><option value="impact">Impact · opens on a trick</option><option value="build">Build-up · best trick last</option><option value="free">Free · follows the music</option></select></label>
-        <fieldset id="batchLayouts" class="layoutBoxes"><legend>Layouts <small>one file per ticked box</small></legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Focus and Triptych</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
-        <label id="switchingField">Layout changes · <span id="switchingName"></span><input type="range" id="switching" min="1" max="5" step="1"></label>
+        <label id="paceField">Pace · <span id="paceName"></span><input type="range" id="pace" min="1" max="5" step="1"></label>
         <div id="shortToggles">
+          <label><input id="speed" type="checkbox" checked> Speed up between tricks</label>
           <label><input id="diversity" type="checkbox" checked> Prefer different tricks</label>
           <label><input id="avoidReuse" type="checkbox" checked> Use fresh moments first</label>
+          <label><input id="shortFlights" type="checkbox" checked> Use unmarked flights for auto cuts</label>
           <label><input id="includeCrashes" type="checkbox"> Include crashes</label>
         </div>
-        <p id="shortInput"></p><small id="shortFormat"></small>
+        <p id="shortInput"></p>
         <button id="buildShorts" class="primary">Build shorts</button>
         <small id="batchInfo" role="status"></small>
       </section>
       <section class="panel stack" id="shortResults" hidden>
         <h2>Your shorts</h2>
         <div id="shortList"></div>
-        <button id="shorts" class="primary">Export shorts</button>
-        <p id="shortMessage" role="status"></p>
-        <a id="shortDownload" class="btn" download="fpv-shorts.zip" hidden>Download shorts ZIP</a>
+        <button id="shortsToRender" class="primary">Render →</button>
       </section>
     </div>
     <section class="panel stack" id="shortDetails">
       <div id="shortEmpty">
         <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div></div>
         <h2>Start with your strongest moments</h2>
-        <p>Pick a target from 5 to 60 seconds. Each short gets its own sequence. Different shorts can use the same drop.</p>
+        <p>Pick a target from 5 to 60 seconds. Each short gets its own sequence and its own part of the track. <strong>Pace</strong> sets how fast it cuts, always on the hits of the music.</p>
         <p>Impact opens right on a trick, on the beat. Tag a moment <strong>Hook</strong> in 04 Identify to make it open a short.</p>
         <p>4–5★ moments and accents have priority. 3★ moments can fill a shortage. Review any compromises before exporting.</p>
       </div>
       <div id="shortReview" hidden>
-        <div class="bar"><h2 id="shortTitle"></h2><span class="spacer"></span><button id="previewShort">▶ Preview short</button></div>
+        <div class="bar"><h2 id="shortTitle"></h2></div>
         <p id="shortMusic"></p>
         <p id="shortWarning" hidden></p>
         <div class="limitFields" id="shortEdit">
           <label>Opens with<select id="openWith"></select></label>
           <label>Structure<select id="oneStructure"><option value="">Same as the batch</option><option value="impact">Impact · opens on a trick</option><option value="build">Build-up · best trick last</option><option value="free">Free · follows the music</option></select></label>
         </div>
-        <div id="layoutTools">
-          <fieldset id="oneLayouts" class="layoutBoxes"><legend>Export this short as</legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Focus and Triptych</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
-        </div>
+        <div id="screenEdit">
+        <div id="shortScreen">
         <div class="bar" id="previewTools">
-          <div class="bar" id="layoutTabs" role="group" aria-label="Version shown" hidden></div><span class="spacer"></span>
+          <button id="previewShort">▶ Preview short</button><div class="bar" id="layoutTabs" role="group" aria-label="Version shown" hidden></div><span class="spacer"></span>
           <label class="modeLabel">App overlay <select id="zoneApp"><option value="">Off</option><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select></label>
         </div>
         <div id="shortStage"><video id="shortVideo" hidden controls playsinline></video><div id="zones" aria-hidden="true" hidden></div></div>
         <small id="zoneHint" hidden>Your video keeps its full picture: nothing is cropped. The app draws these icons and texts on top. Positions are approximate and are not exported.</small>
         <small id="previewHint"></small>
         <small id="shortPictures"></small>
+        </div>
+        </div>
+        <div class="bar" id="shortLegend"><h3>Shot sequence</h3><button id="undoSwaps" hidden>Restore replaced cuts</button><span class="spacer"></span><small id="shortStats"></small></div>
+        <div id="shortSequence"></div>
+      </div>
+    </section>
+  </div>
+</section>
+<section id="renderPage" hidden>
+  <div class="bar" id="renderTabs" role="group" aria-label="What to render"><button id="renderFullTab">Full edit</button><button id="renderShortsTab">Shorts</button></div>
+  <section class="panel stack" id="renderFull">
+    <h2>Full edit</h2>
+    <div id="outputSize"></div><p id="reference"></p>
+    <p id="renderFullInfo" role="status"></p>
+    <div class="bar"><button class="primary" id="render">Export MP4</button><button id="backToFull">Back to the edit</button></div>
+    <p id="savedOutputs" role="status"></p>
+    <a id="download" class="btn" download="fpv-edit.mp4" hidden>Download MP4</a>
+  </section>
+  <section class="panel stack" id="renderEmpty">
+    <h2>No shorts yet</h2>
+    <p>Build your shorts in 05 Edit. Then choose their look and export them here.</p>
+    <div class="bar"><button class="primary" id="renderBuild">Build shorts →</button></div>
+  </section>
+  <div class="workspace" id="renderShorts">
+    <div class="stack">
+      <section class="panel stack">
+        <h2>Look</h2>
+        <fieldset id="batchLayouts" class="layoutBoxes"><legend>Layouts <small>one file per ticked box</small></legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Focus and Triptych</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
+        <label id="switchingField">Layout changes · <span id="switchingName"></span><input type="range" id="switching" min="1" max="5" step="1"></label>
+        <div class="layoutBoxes" id="effects">
+          <label><input id="zoom" type="checkbox" checked> Zoom on impact</label>
+          <label><input id="contrast" type="checkbox" checked> More contrast</label>
+        </div>
+        <small id="shortFormat"></small>
+      </section>
+      <section class="panel stack">
+        <h2>Your files</h2>
+        <div id="renderList"></div>
+        <button id="shorts" class="primary">Export shorts</button>
+        <p id="shortMessage" role="status"></p>
+        <a id="shortDownload" class="btn" download="fpv-shorts.zip" hidden>Download shorts ZIP</a>
+      </section>
+    </div>
+    <section class="panel stack">
+      <h2 id="renderTitle"></h2>
+      <div id="screenRender"></div>
         <div id="outerPanel" hidden><h3>Focus and Triptych</h3>
           <label id="oneSwitchingField">Layout changes · <span id="oneSwitchingName"></span><input type="range" id="oneSwitching" min="1" max="5" step="1"></label>
           <div id="layoutStrip"></div>
           <p id="outerInfo"></p><details id="outerList"><summary>Outer videos <small id="outerCount"></small></summary><div id="outerShots"></div></details></div>
-        <div class="bar" id="shortLegend"><h3>Shot sequence</h3><button id="undoSwaps" hidden>Restore replaced cuts</button><span class="spacer"></span><small id="shortStats"></small></div>
-        <div id="shortSequence"></div>
-      </div>
     </section>
   </div>
 </section>
@@ -656,7 +695,7 @@ footer strong{color:var(--accent)}
   <h3>Set up your project</h3>
   <p>Click <strong>New Project</strong> to pick the folder with your flights and music. Name your project and select where to create its folder. Choose playback copies for unsupported videos or skip ahead. Return to <strong>01 Setup</strong> for copies or to switch back to the original. <strong>Save</strong> writes your work and review decisions to a .fpv file. <strong>Load Project</strong> also imports older markers. Exported MP4s and shorts go into separate folders beside the .fpv file.</p>
   <h3>Mark footage</h3>
-  <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>03 Crashes</strong> and tag your moves in <strong>04 Identify</strong>. Both steps are optional. Open <strong>05 Edit</strong> to check export dimensions or switch between Adaptive and Classic.</p>
+  <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>03 Crashes</strong> and tag your moves in <strong>04 Identify</strong>. Both steps are optional. Open <strong>06 Render</strong> to check export dimensions or switch between Adaptive and Classic.</p>
   <h3>HDZero recordings</h3>
   <p>Select the folder containing your <strong>.ts</strong> recordings. The first open prepares a temporary, seekable MP4 without re-encoding the video. If your browser cannot decode it, FPV Cut automatically creates a playback copy. Keep the original .ts files with your footage.</p>
   <h3>Track your review</h3>
@@ -670,9 +709,9 @@ footer strong{color:var(--accent)}
   <h3>Review suspected crashes</h3>
   <p>Motion analysis is saved in the project folder. Use <strong>Reanalyse flight</strong> to refresh it. Open <strong>Excluded footage</strong> to block a range or a whole flight. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
   <h3>Make independent shorts</h3>
-  <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number and a target from 5 to 60 seconds. <strong>Impact</strong> opens on a trick, <strong>Build-up</strong> keeps the best trick for last and <strong>Free</strong> follows the music. Tag a moment <strong>Hook</strong> to make it open a short. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
+  <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number, a target from 5 to 60 seconds and the <strong>Pace</strong>. Cuts and tricks fall on the hits of your track, and shots speed up between tricks. <strong>Impact</strong> opens on a trick, <strong>Build-up</strong> keeps the best trick for last and <strong>Free</strong> follows the music. Tag a moment <strong>Hook</strong> to make it open a short. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
   <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Focus and Triptych</strong> adds slow, calm footage above and below on the way to a trick, then returns to Focus right on it. The <strong>Layout changes</strong> slider sets how often, for the batch or under the preview for one short. Tick one or more layouts for the batch, or for one short. Each ticked layout becomes its own file. Replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
-  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>Export shorts</strong> renders the batch using originals.</p>
+  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>06 Render</strong> sets their look, and <strong>Export shorts</strong> renders the batch using originals.</p>
   <h3>Choose the pace</h3>
   <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
   <p><strong>Adaptive</strong> checks motion locally. Auto cuts can also use unmarked flights. Turn this off in Edit to limit the search to marked flights. Two 1–2★ accents favor longer shots. Two 4–5★ accents favor extra cuts if there is room. Check blue <strong>Auto cut</strong> rows with <strong>Play cut</strong>. Stops of about 0.8 s or longer are filtered. The search can skip a stationary marker or shorten an edit when footage runs out. <strong>Classic</strong> keeps strict windows and ignores the scan for the full edit.</p>
@@ -723,6 +762,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
+<p><strong>0.17.0</strong> · Shorts cut on the music. FPV Cut finds the hits, tempo and drops of your track. Set the Pace from calm to frantic, speed up between tricks and zoom in when they land. Each short gets its own part of the track. Export everything from the new step 06 Render.</p>
 <p><strong>0.16.0</strong> · Shorts from 5 seconds. Open on a trick with Impact, or keep the best for last with Build-up. Tag a moment Hook or choose the opening yourself. Focus and Triptych alternate on the way to each trick, as often as you like. Replace or exclude the auto cuts of a short. Finished edits are kept with the project, with a progress bar while they are made.</p>
 <p><strong>0.15.0</strong> · Vertical 1080 × 1920 shorts. Focus by default, or Triptych with slow outer videos you can replace. Tick both to get two versions. Faster previews and exports. Set the camera format of each flight in Mark, trim black borders and mix 4:3 with 16:9.</p>
 <p><strong>0.14.1</strong> · Confirm a crash with C. Review all flights in 03 Crashes, tag moves in 04 Identify and track MP4 exports in 05 Edit. Transparent project icon.</p>
@@ -746,7 +786,7 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3};
+const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,zoom:true,contrast:true};
 let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;
@@ -1404,8 +1444,8 @@ function current(){return media[Number(files.value)]}
 function syncCount(){return state.clips.filter(c=>c.sync!==false).length}
 function updateRail(){
   el('rail').hidden=!workspace?.opened;
-  const active=queueMode||(!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit');
-  for(const id of ['goSetup','editMark','goCrashes','goTags','goEdit']){
+  const active=queueMode||(!el('renderPage').hidden?'goRender':!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit');
+  for(const id of ['goSetup','editMark','goCrashes','goTags','goEdit','goRender']){
     const button=el(id);
     if(id===active)button.setAttribute('aria-current','step');
     else button.removeAttribute('aria-current');
@@ -1985,13 +2025,19 @@ function showEditor(){
   remember(false);tell('')
 }
 el('enterEditor').onclick=el('editMark').onclick=showEditor;
-el('goEdit').onclick=el('longEdit').onclick=()=>{
+// Step 5 comes back to the shorts when step 6 was showing them.
+el('goEdit').onclick=()=>!el('renderPage').hidden&&renderKind==='shorts'?busy||showShorts():showFull();
+el('longEdit').onclick=el('backToFull').onclick=()=>showFull();
+function showFull(){
   if(!el('montage').hidden||busy)return;
   leaveQueue();
   leaveShorts();
   el('setup').hidden=el('editor').hidden=true;
   el('montage').hidden=false;
   window.scrollTo(0,0);
+  return loadPlan()
+}
+function loadPlan(){
   return work('Planning the edit…',async()=>{
     source.pause();
     planningRevision++;clearTimeout(planTimer);
@@ -1999,7 +2045,7 @@ el('goEdit').onclick=el('longEdit').onclick=()=>{
     catch(err){usePlan({error:err.message})}
     tell('')
   })
-};
+}
 async function projectInfo(copies){
   for(const [i,path] of Object.entries(copies))proxyFiles.set(media[Number(i)].name,path);
   const response=await reach('format');
