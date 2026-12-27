@@ -28,6 +28,23 @@ def message(text, style=ERROR, handle=0):
     return ctypes.windll.user32.MessageBoxW(handle, text, NAME, style | 0x10000)   # MB_SETFOREGROUND
 
 
+def sharp():
+    """Draw text for the real pixels of each screen.
+
+    Without this, Windows enlarges a picture of the window as soon as a screen
+    is set above 100 %, and every letter looks blurred. It must come before the
+    first window.
+    """
+    user32 = ctypes.windll.user32
+    try:
+        user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+        if user32.SetProcessDpiAwarenessContext(-4):    # Each screen its own, version 2
+            return
+    except AttributeError:
+        pass    # Before Windows 10, 1703
+    user32.SetProcessDPIAware()
+
+
 class Desktop:
     """What the page tells the window, and what the window asks the page."""
 
@@ -133,6 +150,7 @@ def run(project=None):
 
 
 def main():
+    sharp()
     DATA.mkdir(parents=True, exist_ok=True)
     journal = open(DATA/'fpv-cut.log', 'w', encoding='utf-8', buffering=1)
     if sys.stdout is None or sys.stderr is None:

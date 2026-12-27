@@ -1,5 +1,22 @@
 # FPV Cut release history
 
+## 0.22.0
+
+- Give each moment a quality and an energy in 05 Identify. The stars you already gave become the quality. The energy uses the levels of the music, from Calm to Peak. FPV Cut suggests it from the movement on screen, and you correct it.
+- Put each clip where the music has the same energy. Quality comes first: a good clip of the nearest energy is better than a weak clip of the right one.
+- Stop the order of the list from deciding which moments are used. Between equal moments, the liveliest comes first, then a draw. The arrows are gone from 02 Mark, where moments now follow the time of the flight. **Shuffle tied moments** makes another draw.
+- Slow down the landing of fast tricks, in flights recorded at 60 pictures per second. Cuts, tricks, music and loops do not move.
+- Set slow motion, zoom and glitch in a step of their own, 07 Effects. Render becomes 08.
+- Mark accents without stars. The energy and the kicks of the track say how much each one counts, in the shorts and in the full edit.
+- See where playback is in **Found in the track**: the last moment reached is highlighted, also among your accents.
+- Mark at double speed with the new button or the X key.
+- Move a flight to the Recycle Bin from 02 Mark, after a confirmation. Its moments leave the project.
+- See your flights better: playback copies are now 960 × 540 at 30 fps instead of 320 × 180 at 15 fps. They take about 0.9 GB for an hour of flight. Older copies still play and are replaced when you open the flight.
+- Wait less for the first playback of a flight. Its copy is made together with the crash scan, instead of both reading the video at the same time. Copies start when the project opens, with the flight on screen first, and a percentage shows how far they are.
+- Read sharp text in the Windows application when the screen is set above 100%.
+- Remove the second "Preparing" message in 02 Mark.
+- Open existing projects as before. Their shorts change with the new choice of clips.
+
 ## 0.21.0
 
 - Use FPV Cut as a Windows application. One installer adds it to the Start menu and, if you like, the desktop. Python, FFmpeg and the terminal window are no longer needed. It installs for your account only, without administrator rights.

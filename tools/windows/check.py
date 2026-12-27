@@ -94,6 +94,7 @@ def make_project(folder):
     """A small project beside its own copy of the demo footage."""
     server = type('Server', (), dict(cache=tempfile.mkdtemp(dir=folder), projects={}))()
     shutil.copytree(ROOT/'demos'/'shorts-demo', folder/'footage')
+    shutil.copyfile(folder/'footage'/'motion.mp4', folder/'footage'/'useless flight é.mp4')
     app.register(server, folder/'footage')
     project = next(iter(server.projects.values()))
     state = dict(mode='adaptive', music='timing.m4a', reviews={},
@@ -159,12 +160,28 @@ def main():
         page.wait_for_function("document.getElementById('source').currentTime>.5")
         time.sleep(1)
         shot('3-project')
+        step('Text drawn for the real pixels of the screen')
+        for name in ('GetWindowDpiAwarenessContext', 'GetAwarenessFromDpiAwarenessContext'):
+            getattr(user32, name).argtypes = [ctypes.c_void_p]
+        user32.GetWindowDpiAwarenessContext.restype = ctypes.c_void_p
+        context = user32.GetWindowDpiAwarenessContext(windows('Vol d’été')[0][0])
+        assert user32.GetAwarenessFromDpiAwarenessContext(context) == 2, 'The window is not sharp on every screen'
+
+        step('Rate a moment')
+        page.click('#goTags')
+        page.wait_for_selector('#energyLevels button')
+        time.sleep(1)
+        shot('3b-identify')
 
         step('Build and export two shorts')
         page.click('#goEdit')
         page.click('#toShorts')
         page.click('#buildShorts')
         page.wait_for_selector('#shortResults:not([hidden])', timeout=300000)
+        page.click('#goEffects')
+        page.wait_for_selector('#effectsWork:not([hidden])')
+        time.sleep(1)
+        shot('4b-effects')
         page.click('#goRender')
         page.wait_for_selector('#shorts:enabled')
         page.click('#shorts')
@@ -179,6 +196,21 @@ def main():
         assert len(files) == 2, files
         time.sleep(1)
         shot('5-exported')
+
+        step('Move a flight to the Recycle Bin')
+        useless = folder/'footage'/'useless flight é.mp4'
+        page.click('#editMark')
+        page.select_option('#files', label=page.evaluate("[...files.options].find(o=>o.text.includes('useless')).text"))
+        page.wait_for_function("document.getElementById('source').readyState>=2")
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.click('#deleteFlight')
+        page.wait_for_function("document.getElementById('status').textContent.includes('Recycle Bin.')")
+        assert not useless.exists()
+        binned = subprocess.run(['powershell', '-NoProfile', '-Command',
+                                 '(New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Path }'],
+                                capture_output=True, text=True).stdout
+        assert '.mp4' in binned, 'Not in the Recycle Bin: '+binned
+        page.wait_for_function("document.getElementById('source').readyState>=2")
 
         step('Save and close')
         page.click('#editMark')

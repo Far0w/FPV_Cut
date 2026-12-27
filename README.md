@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.21.0
+# FPV Cut ⚡ v0.22.0
 
 **Land the trick. Hit the drop.**
 
@@ -10,16 +10,17 @@ Turn a card full of FPV footage into a music-synced edit or a batch of vertical 
 
 ## From DVR to drop
 
-1. **Mark the good stuff.** Load MOV or HDZero DVR footage (`.ts`). Press **M** on your best moves, and **C** to mark a confirmed crash.
+1. **Mark the good stuff.** Load MOV or HDZero DVR footage (`.ts`). Press **M** on your best moves, and **C** to mark a confirmed crash. Play at double speed with **X**, and send useless flights to the Recycle Bin.
 2. **Read the music.** Pick your track in **03 Music** and see its energy, its drops and every kick. Correct what you hear differently, and mark the beats that must be hit.
-3. **Check the flight log.** Review possible crashes across all flights and tag tricks in a looping player. Both steps are optional.
+3. **Check the flight log.** Review possible crashes across all flights. Then give each moment a quality and an energy, which FPV Cut suggests, and tag your tricks. Both steps are optional.
 4. **Let Adaptive fill the gaps.** It looks for moving footage across flights, skips likely signal loss and keeps your tricks on beat.
 5. **Be picky.** Review the extra shots with **K** to keep, **X** to replace and **Z** to undo. Save your picks in a `.fpv` project.
-6. **Send it.** In **07 Render**, pick a look and export the full MP4 or a batch of shorts, always with your music. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
+6. **Add the punch.** In **07 Effects**, slow the fast tricks, zoom in as they land and set the glitch.
+7. **Send it.** In **08 Render**, pick a layout and export the full MP4 or a batch of shorts, always with your music. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
 
 ## Made for the vertical feed
 
-Build up to twenty shorts of 5 to 60 seconds from the same session, ten by default. Your best tricks are shared out, so each short opens on its own. FPV Cut listens to your track, finds its hits and measures its energy. Every cut lands on a hit, fast when the music pushes and longer when it breathes. The **Pace** slider goes from calm to frantic. The picture races towards each trick, slows down as it lands and punches in on the beat. **Impact** opens right on a trick, **Build-up** keeps the best one for last. Each gets its own shots and its own part of the track, and exports as an MP4 at 1080 × 1920 and 30 fps.
+Build up to twenty shorts of 5 to 60 seconds from the same session, ten by default. Your best tricks are shared out, so each short opens on its own. FPV Cut listens to your track, finds its hits and measures its energy. Every cut lands on a hit, fast when the music pushes and longer when it breathes. Your best clips come first, each where the music has the same energy: wild tricks on the peaks, long low passes on the calm parts. The **Pace** slider goes from calm to frantic. The picture races towards each trick, slows down as it lands and punches in on the beat. **Impact** opens right on a trick, **Build-up** keeps the best one for last. Each gets its own shots and its own part of the track, and exports as an MP4 at 1080 × 1920 and 30 fps.
 
 | Layout | What you get |
 | --- | --- |
@@ -31,6 +32,7 @@ Build up to twenty shorts of 5 to 60 seconds from the same session, ten by defau
 - **A batch in two clicks.** Preview all the shorts, untick the ones you do not want and export. Each file lands in your project as soon as it is ready.
 - **One short, several versions.** Tick more than one layout and each becomes its own file.
 - **Your own look.** A glitch marks the cuts, the changes of layout and the drops, and leaves every trick clean. A slider takes it from light to extreme. Add a title with episode numbers, such as WHOOP_SESSION_017, a short opening text and a cover image.
+- **Real slow motion.** Fast tricks land at half speed when the flight has 60 pictures per second, without moving a single cut.
 - **Any goggles, any ratio.** Mix 4:3 and 16:9 flights in vertical shorts without stretching them. FPV Cut trims black borders and proposes a camera format, which you can correct per flight.
 - **Check before you post.** Preview roughly where TikTok, Instagram Reels and YouTube Shorts put their icons and text. The overlay is never exported.
 
@@ -38,7 +40,7 @@ You upload the files yourself. FPV Cut never connects to your accounts. Details 
 
 ## Take it for a spin
 
-**On Windows**, run the installer, `FPV-Cut-Setup-0-21-0.exe`, and start FPV Cut from the Start menu. Nothing else to install. Details in the [guide](docs/guide.md#windows-application).
+**On Windows**, run the installer, `FPV-Cut-Setup-0-22-0.exe`, and start FPV Cut from the Start menu. Nothing else to install. Details in the [guide](docs/guide.md#windows-application).
 
 **From the ZIP**, on any system, extract it and install **Python 3.9+**. If FFmpeg is already on your PATH, skip the middle column.
 

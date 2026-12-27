@@ -10,7 +10,7 @@ ZOOMS = {1: .6, 2: 1, 3: 1.6}       # Share of the usual zoom: Light, Medium, St
 SLOWS = {1: (3, 9), 2: (5, 17), 3: (8, 28)}
 LEVEL = 2
 FAST = 4                # Energy from which a trick is slowed: High and Peak
-SMOOTH = 49             # Pictures per second a flight needs for real slow motion
+SMOOTH = 59             # Pictures per second a flight needs: each one is then shown once
 EDGE = 5                # Frames left at full speed beside a cut
 SHORTEST = 8            # A shorter slow motion looks like a stutter
 

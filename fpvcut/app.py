@@ -1053,7 +1053,9 @@ class Project:
             raise ValueError('Choose a short first.')
         composition = self.compose(data, batch['plans'][index], data.get('layout'), self.episode(data, batch['plans'], index))
         self.prepare_sources(composition['pictures'])
-        return composition
+        # Where the slowed tricks land, for the Effects step.
+        segments, slow = batch['plans'][index]['segments'], composition['effects'].get('slow', ())
+        return dict(composition, slowed=[sum(n for _,_,n in segments[:k])+s[0] for k,s in enumerate(slow) if s])
 
     def prepare_sources(self, names):
         """Index transport streams while the user looks at the short."""
