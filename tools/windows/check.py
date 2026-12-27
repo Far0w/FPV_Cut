@@ -82,7 +82,9 @@ def page_of(play):
         except Exception:
             return None
     browser = wait('the window', attach)
-    page = wait('the page', lambda: next((p for c in browser.contexts for p in c.pages if '127.0.0.1' in p.url), None))
+    context = browser.contexts[0]
+    page = context.pages[0] if context.pages else context.wait_for_event('page')
+    page.wait_for_url(lambda url: '127.0.0.1' in url)
     page.set_default_timeout(120000)
     return page
 
