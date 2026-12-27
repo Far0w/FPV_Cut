@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.17.1
+# FPV Cut ⚡ v0.18.0
 
 **Land the trick. Hit the drop.**
 
@@ -10,15 +10,16 @@ Turn a card full of FPV footage into a music-synced edit or a batch of vertical 
 
 ## From DVR to drop
 
-1. **Mark the good stuff.** Load MOV or HDZero DVR footage (`.ts`). Press **M** on your best moves, then on the beats you want them to hit. Press **C** to mark a confirmed crash.
-2. **Check the flight log.** Review possible crashes across all flights and tag tricks in a looping player. Both steps are optional.
-3. **Let Adaptive fill the gaps.** It looks for moving footage across flights, skips likely signal loss and keeps your tricks on beat.
-4. **Be picky.** Review the extra shots with **K** to keep, **X** to replace and **Z** to undo. Save your picks in a `.fpv` project.
-5. **Send it.** In **06 Render**, pick a look and export the full MP4 or a batch of shorts, always with your music. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
+1. **Mark the good stuff.** Load MOV or HDZero DVR footage (`.ts`). Press **M** on your best moves, and **C** to mark a confirmed crash.
+2. **Read the music.** Pick your track in **03 Music** and see its energy, its drops and every kick. Correct what you hear differently, and mark the beats that must be hit.
+3. **Check the flight log.** Review possible crashes across all flights and tag tricks in a looping player. Both steps are optional.
+4. **Let Adaptive fill the gaps.** It looks for moving footage across flights, skips likely signal loss and keeps your tricks on beat.
+5. **Be picky.** Review the extra shots with **K** to keep, **X** to replace and **Z** to undo. Save your picks in a `.fpv` project.
+6. **Send it.** In **07 Render**, pick a look and export the full MP4 or a batch of shorts, always with your music. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
 
 ## Made for the vertical feed
 
-Build one to five shorts of 5 to 60 seconds from the same session. FPV Cut listens to your track, finds its hits and its drop, and puts every cut on them. The **Pace** slider goes from calm to frantic. The picture races towards each trick, slows down as it lands and punches in on the beat. **Impact** opens right on a trick, **Build-up** keeps the best one for last. Each gets its own shots and its own part of the track, and exports as an MP4 at 1080 × 1920 and 30 fps.
+Build one to five shorts of 5 to 60 seconds from the same session. FPV Cut listens to your track, finds its hits and measures its energy. Every cut lands on a hit, fast when the music pushes and longer when it breathes. The **Pace** slider goes from calm to frantic. The picture races towards each trick, slows down as it lands and punches in on the beat. **Impact** opens right on a trick, **Build-up** keeps the best one for last. Each gets its own shots and its own part of the track, and exports as an MP4 at 1080 × 1920 and 30 fps.
 
 | Layout | What you get |
 | --- | --- |
@@ -42,6 +43,6 @@ Extract the ZIP and install **Python 3.9+**. If FFmpeg is already on your PATH, 
 | macOS | `python3 -m pip install imageio-ffmpeg` | `Start-Mac.command` |
 | Linux | Use your package manager | `python3 app.py` |
 
-Keep the terminal open. Click **Try auto cuts demo → 05 Edit → Review auto cuts**, then press **X** and watch the shot list change. No goggles required.
+Keep the terminal open. Click **Try auto cuts demo → 06 Edit → Review auto cuts**, then press **X** and watch the shot list change. No goggles required.
 
 [Contribute](CONTRIBUTING.md) · [Backlog](docs/FPV-Cut-Backlog.md) · License pending

@@ -69,14 +69,24 @@ def picker(size, move, begin, frames):
     return '+'.join(parts), first, ticks[-1]+1
 
 
-def zoom(move, begin, opening):
+def push(energy):
+    """Share of the zoom kept: all of it on energetic music, a third on a calm one."""
+    return round(max(.35, min(1, .35+.65*(energy-.1)/.45)), 2)
+
+
+def strength(plan, k):
+    """Zoom of shot k. Plans made without listening keep the full one."""
+    return push(plan['energy'][k]) if plan.get('energy') else 1
+
+
+def zoom(move, begin, opening, strength=1):
     """FFmpeg filter that pushes the picture towards the viewer, then lets go."""
     n = f'(on-1+{begin})'
     size = '1'
     if not opening:
-        size += f'+{CUT}*exp(-{n}/{CUT_FADE:g})'
+        size += f'+{CUT*strength:g}*exp(-{n}/{CUT_FADE:g})'
     if move:
-        size += f'+gte({n},{move[0]})*{HIT}*exp(-max(0,{n}-{move[0]})/{HIT_FADE:g})'
+        size += f'+gte({n},{move[0]})*{HIT*strength:g}*exp(-max(0,{n}-{move[0]})/{HIT_FADE:g})'
     if size == '1':
         return ''
     # Keep the middle in place: move each corner by the same share.

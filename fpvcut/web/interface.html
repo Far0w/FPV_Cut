@@ -43,7 +43,6 @@ button:disabled{opacity:.42;cursor:default}
 #prevFile,#nextFile{width:36px;padding:8px 0;font-size:1rem}
 video{display:block;background:#08090b;width:100%;border-radius:9px;max-height:53vh;object-fit:contain}
 #source{aspect-ratio:16/9}
-#source.audio{height:80px;aspect-ratio:auto}
 .transport{justify-content:space-between;margin-top:12px}
 #clock{font-size:1.2rem;letter-spacing:-.04em}
 #length{color:var(--sub);font: .85rem var(--mono)}
@@ -53,7 +52,6 @@ video{display:block;background:#08090b;width:100%;border-radius:9px;max-height:5
   background:repeating-linear-gradient(90deg,#464d54 0 1px,transparent 1px 2%) 0 23px / 100% 5px no-repeat,
              linear-gradient(#484e54,#484e54) 0 29px / 100% 2px no-repeat
 }
-.track.music{--tone:188}
 .staticBand,#signalKey i{background:repeating-linear-gradient(120deg,#ffbd6355 0 3px,#ffbd63cf 3px 5px);border-radius:2px}
 .staticBand{position:absolute;top:17px;height:13px;min-width:2px;z-index:1}
 #signalKey{font-size:.77rem;color:#ffc782}
@@ -235,8 +233,6 @@ footer strong{color:var(--accent)}
 #start .bar #demo,#start .bar #demoShorts{padding:6px 0;border:none;color:var(--cyan);text-align:left;background:none}
 #reviewStats{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;padding-bottom:15px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 #reviewStats>div+div{padding-left:14px;border-left:1px solid var(--line)}
-#refreshMusic{background:transparent;border:none;font-size:.78rem;color:var(--cyan);padding:3px 0 0}
-#refreshMusic:hover{color:white;text-decoration:underline}
 #setupTitle,#mediaMode{overflow-wrap:anywhere}
 #reviewStats strong{display:block;font:600 1.15rem/1.6 var(--mono);letter-spacing:-.04em}
 #reviewStat{color:var(--accent)}
@@ -360,10 +356,11 @@ footer strong{color:var(--accent)}
 <nav id="rail" aria-label="Workspace" hidden>
   <button id="goSetup" title="Project setup and playback copies"><b>01</b>Setup</button>
   <button id="editMark" title="Mark footage"><b>02</b>Mark</button>
-  <button id="goCrashes" title="Review crashes across flights"><b>03</b>Crashes</button>
-  <button id="goTags" title="Identify tricks"><b>04</b>Identify</button>
-  <button id="goEdit" title="Edit and shorts"><b>05</b>Edit</button>
-  <button id="goRender" title="Look and export"><b>06</b>Render</button>
+  <button id="goMusic" title="Track, energy and accents"><b>03</b>Music</button>
+  <button id="goCrashes" title="Review crashes across flights"><b>04</b>Crashes</button>
+  <button id="goTags" title="Identify tricks"><b>05</b>Identify</button>
+  <button id="goEdit" title="Edit and shorts"><b>06</b>Edit</button>
+  <button id="goRender" title="Look and export"><b>07</b>Render</button>
 </nav>
 <div id="surface">
 <section id="encoding" hidden role="status"><strong id="encodeLabel"></strong>
@@ -410,7 +407,7 @@ footer strong{color:var(--accent)}
         <div class="sourceHead">
           <button id="prevFile" aria-label="Previous file" title="Previous file">‹</button>
           <span id="sourceInfo" aria-live="polite"></span>
-          <select id="files" aria-label="Select footage or music"></select>
+          <select id="files" aria-label="Select footage"></select>
           <button id="nextFile" aria-label="Next file" title="Next file">›</button>
         </div>
         <div class="monitor"><video id="source" controls playsinline preload="auto"></video></div>
@@ -459,7 +456,6 @@ footer strong{color:var(--accent)}
         </div>
         <div><span class="eyebrow" id="durationHelp" tabindex="0" title="75–100% of unique marked footage. Includes free shots and counts overlaps once. See Quick guide.">Suggested music ⓘ</span>
           <strong id="lengthHint" aria-live="polite">—</strong><small id="lengthDetail">Mark a move to start</small>
-          <button id="refreshMusic" title="Find new audio files in the footage folder">↻ Refresh music</button>
         </div>
       </div>
       <section id="clipPanel">
@@ -473,14 +469,55 @@ footer strong{color:var(--accent)}
         <div id="clips"></div>
         <p id="emptyClips" class="empty"><strong>Mark your first move</strong>Press M during playback. Rate it here or adjust its timing in Review / edit.</p>
       </section>
-      <section id="beatPanel">
-        <div class="panelTitle"><h2>Music accents <small id="nb"></small></h2></div>
-        <div id="beats"></div>
-        <p id="emptyBeats" class="empty"><strong>Mark the drops</strong>Press M where the action should land. Give the strongest accents more stars.</p>
-      </section>
     </aside>
   </div>
 </main>
+<section id="musicPage" hidden>
+  <div class="bar" id="trackBar"><select id="trackList" aria-label="Select the music track"></select>
+    <button id="refreshMusic" title="Find new audio files in the footage folder">↻ Refresh music</button></div>
+  <section class="panel" id="noTrack" hidden><h2>No music yet</h2><p>Copy a track into your footage folder, then click <strong>Refresh music</strong>.</p></section>
+  <div class="workspace" id="trackPanel">
+    <div class="stack">
+      <section class="panel stack">
+        <p id="trackWait" role="status"></p><button id="retryTrack" hidden>Try again</button>
+        <div id="trackMap" class="stack">
+          <small id="trackFacts"></small>
+          <canvas id="overview" role="img" aria-label="Energy of the whole track. Click to move the playhead."></canvas>
+          <canvas id="closeup" role="img" aria-label="Hits around the playhead. Click one to stop on it."></canvas>
+          <small id="mapKey">Colour and white curve: energy · Height: loudness · <span class="bassKey">Yellow bars: bass and kick</span> · White bars: other hits · Blue arrows: your accents</small>
+        </div>
+        <audio id="track" preload="auto"></audio>
+        <div class="bar transport">
+          <div class="bar"><button id="playTrack">Play / Pause</button><span id="trackClock" class="time">0:00.00</span><strong id="nowLevel"></strong></div>
+          <button id="markAccent" class="primary">Mark accent · M</button>
+        </div>
+      </section>
+      <section class="panel stack" id="partPanel">
+        <div class="bar"><h2>Energy · <span id="partTitle"></span></h2><span class="spacer"></span><small id="partInfo"></small></div>
+        <div class="bar" id="partLevels" role="group" aria-label="Energy of this part"></div>
+        <div class="bar"><button id="splitPart">Split at the playhead</button><button id="joinPart" hidden>Join with the part before</button></div>
+        <small>Click the track to choose a part. If it feels calmer or stronger to you than what is shown, set its level. Shorts then cut accordingly.</small>
+      </section>
+      <section class="panel stack"><h2>Cutting speed</h2>
+        <div id="paceSlot"></div>
+        <small>Used by the shorts. The same settings are in 06 Edit.</small>
+      </section>
+    </div>
+    <aside class="panel">
+      <section id="beatPanel">
+        <div class="panelTitle"><h2>Music accents <small id="nb"></small></h2></div>
+        <small id="trackLength"></small>
+        <div id="beats"></div>
+        <p id="emptyBeats" class="empty"><strong>Optional for shorts</strong>Press M where a trick must land. Stars say how much it matters. The full edit needs at least one accent.</p>
+      </section>
+      <section id="foundPanel">
+        <div class="panelTitle"><h2>Found in the track <small id="foundCount"></small></h2><label><input id="showBass" type="checkbox"> Bass hits</label></div>
+        <small>Shorts already use these. Add one as an accent to give it priority.</small>
+        <div id="foundList"></div>
+      </section>
+    </aside>
+  </div>
+</section>
 <section id="batchReview" hidden>
   <div class="bar"><h2 id="queueTitle"></h2><span class="spacer"></span><button id="continueReview" class="primary"></button></div>
   <div class="workspace">
@@ -546,7 +583,10 @@ footer strong{color:var(--accent)}
           <label>Target (s) <small id="shortMargin">±3 s</small><input type="number" id="shortDuration" title="5–60 seconds" min="5" max="60" step="1" value="15" required></label>
         </div>
         <label id="structureField">Structure<select id="shortStructure"><option value="impact">Impact · opens on a trick</option><option value="build">Build-up · best trick last</option><option value="free">Free · follows the music</option></select></label>
-        <label id="paceField">Pace · <span id="paceName"></span><input type="range" id="pace" min="1" max="5" step="1"></label>
+        <div id="paceHome"><div id="paceTools">
+          <label id="paceField">Pace · <span id="paceName"></span><input type="range" id="pace" min="1" max="5" step="1"></label>
+          <label id="followField"><input id="follow" type="checkbox" checked> Follow the energy of the music</label>
+        </div></div>
         <div id="shortToggles">
           <label><input id="speed" type="checkbox" checked> Speed up between tricks</label>
           <label><input id="diversity" type="checkbox" checked> Prefer different tricks</label>
@@ -569,7 +609,7 @@ footer strong{color:var(--accent)}
         <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div></div>
         <h2>Start with your strongest moments</h2>
         <p>Pick a target from 5 to 60 seconds. Each short gets its own sequence and its own part of the track. <strong>Pace</strong> sets how fast it cuts, always on the hits of the music.</p>
-        <p>Impact opens right on a trick, on the beat. Tag a moment <strong>Hook</strong> in 04 Identify to make it open a short.</p>
+        <p>Impact opens right on a trick, on the beat. Tag a moment <strong>Hook</strong> in 05 Identify to make it open a short.</p>
         <p>4–5★ moments and accents have priority. 3★ moments can fill a shortage. Review any compromises before exporting.</p>
       </div>
       <div id="shortReview" hidden>
@@ -609,7 +649,7 @@ footer strong{color:var(--accent)}
   </section>
   <section class="panel stack" id="renderEmpty">
     <h2>No shorts yet</h2>
-    <p>Build your shorts in 05 Edit. Then choose their look and export them here.</p>
+    <p>Build your shorts in 06 Edit. Then choose their look and export them here.</p>
     <div class="bar"><button class="primary" id="renderBuild">Build shorts →</button></div>
   </section>
   <div class="workspace" id="renderShorts">
@@ -694,15 +734,16 @@ footer strong{color:var(--accent)}
   <h3>Set up your project</h3>
   <p>Click <strong>New Project</strong> to pick the folder with your flights and music. Name your project and select where to create its folder. Choose playback copies for unsupported videos or skip ahead. Return to <strong>01 Setup</strong> for copies or to switch back to the original. <strong>Save</strong> writes your work and review decisions to a .fpv file. <strong>Load Project</strong> also imports older markers. Exported MP4s and shorts go into separate folders beside the .fpv file.</p>
   <h3>Mark footage</h3>
-  <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>03 Crashes</strong> and tag your moves in <strong>04 Identify</strong>. Both steps are optional. Open <strong>06 Render</strong> to check export dimensions or switch between Adaptive and Classic.</p>
+  <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>04 Crashes</strong> and tag your moves in <strong>05 Identify</strong>. Both steps are optional. Open <strong>07 Render</strong> to check export dimensions or switch between Adaptive and Classic.</p>
   <h3>HDZero recordings</h3>
   <p>Select the folder containing your <strong>.ts</strong> recordings. The first open prepares a temporary, seekable MP4 without re-encoding the video. If your browser cannot decode it, FPV Cut automatically creates a playback copy. Keep the original .ts files with your footage.</p>
   <h3>Track your review</h3>
   <p>Set each flight to <strong>To do</strong> (red), <strong>In progress</strong> (yellow) or <strong>Done</strong> (green). The percentage counts completed videos, including flights without useful moments. It never limits export.</p>
   <h3>Choose a track</h3>
-  <p><strong>Suggested music</strong> estimates a useful song section before you mark any accents. It uses 75–100% of your combined In / Out windows, leaving up to a quarter for tighter cuts. Free shots count. Overlaps in a flight count once. After a motion scan, Adaptive excludes detected stops and static. The final length depends on accents, extra shots and timing. A longer song works too. Add audio files to the footage folder and click <strong>Refresh music</strong> to list new songs.</p>
+  <p><strong>Suggested music</strong> estimates a useful song section before you mark any accents. It uses 75–100% of your combined In / Out windows, leaving up to a quarter for tighter cuts. Free shots count. Overlaps in a flight count once. After a motion scan, Adaptive excludes detected stops and static. The final length depends on accents, extra shots and timing. A longer song works too. Add audio files to the footage folder and click <strong>Refresh music</strong> in <strong>03 Music</strong> to list new songs.</p>
+  <p><strong>03 Music</strong> shows the energy of the track, from <strong>Calm</strong> to <strong>Peak</strong>. Shorts use longer shots on calm parts and quick cuts on strong ones. Click a part to correct its level. Accents are optional for shorts, and each one shows whether the music rises or falls there.</p>
   <h3>Mark the exact trick</h3>
-  <p>Choose a flight. Play or pause at the instant you want to hit the beat and press <strong>M</strong>. Click a marker title or timeline pin to pause there. Open <strong>Review / edit</strong> to refine its timing and change its stars. Click <strong>Save moment</strong> to apply the changes. Choose your music and press <strong>M</strong> on each drop.</p>
+  <p>Choose a flight. Play or pause at the instant you want to hit the beat and press <strong>M</strong>. Click a marker title or timeline pin to pause there. Open <strong>Review / edit</strong> to refine its timing and change its stars. Click <strong>Save moment</strong> to apply the changes. Choose your music in <strong>03 Music</strong> and press <strong>M</strong> on each drop.</p>
   <h3>Tag a trick</h3>
   <p>Use <strong>Review / edit</strong> to add optional tags. Search, browse <strong>All tricks</strong> or type your own and press Enter. Click a tag to remove it. Save the moment to apply. Your custom names are available in other projects on this computer.</p>
   <h3>Review suspected crashes</h3>
@@ -762,6 +803,7 @@ footer strong{color:var(--accent)}
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
 <p><strong>0.17.1</strong> · The videos above and below a Triptych now appear in the shot sequence. Replace, exclude or blur each one. The automatic ones stay near your 3★ and better moments and away from what you excluded.</p>
+<p><strong>0.18.0</strong> · A step for the music. 03 Music shows the energy of your track, its rises and falls, and every kick. Correct any part in one click. Shorts follow the energy: longer shots on calm music, quick cuts on strong parts. Later steps move by one number.</p>
 <p><strong>0.17.0</strong> · Shorts cut on the music. FPV Cut finds the hits, tempo and drops of your track. Set the Pace from calm to frantic, speed up between tricks and zoom in when they land. Each short gets its own part of the track. Export everything from the new step 06 Render.</p>
 <p><strong>0.16.0</strong> · Shorts from 5 seconds. Open on a trick with Impact, or keep the best for last with Build-up. Tag a moment Hook or choose the opening yourself. Focus and Triptych alternate on the way to each trick, as often as you like. Replace or exclude the auto cuts of a short. Finished edits are kept with the project, with a progress bar while they are made.</p>
 <p><strong>0.15.0</strong> · Vertical 1080 × 1920 shorts. Focus by default, or Triptych with slow outer videos you can replace. Tick both to get two versions. Faster previews and exports. Set the camera format of each flight in Mark, trim black borders and mix 4:3 with 16:9.</p>
@@ -786,8 +828,8 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,zoom:true,contrast:true};
-let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
+const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,zoom:true,contrast:true};
+let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'',energy:{splits:[],levels:[]}, clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;
 const originalMode=new Set();
@@ -1091,12 +1133,11 @@ function bindMarkerRow(row,t){
     if(!busy&&!event.target.closest('button,input,select,a'))jumpToMarker(t)
   }
 }
-function drawTrack(track,player,markers,audio=false){
+function drawTrack(track,player,markers){
   track.replaceChildren();
   const duration=player.duration;
   track.hidden=!(Number.isFinite(duration)&&duration>0);
   if(track.hidden){if(track===mainTrack)el('signalKey').hidden=true;return}
-  track.classList.toggle('music',audio);
   let start=0, end=duration;
   if(track===reviewTrack){
     const bounds=markers[0];
@@ -1112,7 +1153,7 @@ function drawTrack(track,player,markers,audio=false){
   track.rangeStart=start;track.rangeEnd=end;
   const position=t=>100*Math.max(0,Math.min(t-start,end-start))/(end-start);
   const flight=track===reviewTrack?editing?.name:current()?.name;
-  const blackouts=!audio&&adaptive()?scanned.get(flight)||[]:[];
+  const blackouts=adaptive()?scanned.get(flight)||[]:[];
   if(track===mainTrack)el('signalKey').hidden=!blackouts.length;
   for(const [a,b] of blackouts){
     if(b<=start||a>=end)continue;
@@ -1124,14 +1165,12 @@ function drawTrack(track,player,markers,audio=false){
     track.append(loss)
   }
   for(const marker of markers){
-    if(!audio){
-      const band=document.createElement('span');
-      band.className='window';
-      const left=position(marker.t-marker.before);
-      band.style.left=left+'%';
-      band.style.width=(position(marker.t+marker.after)-left)+'%';
-      track.append(band)
-    }
+    const band=document.createElement('span');
+    band.className='window';
+    const left=position(marker.t-marker.before);
+    band.style.left=left+'%';
+    band.style.width=(position(marker.t+marker.after)-left)+'%';
+    track.append(band);
     if(marker.automatic)continue;
     const tick=document.createElement('button');
     tick.type='button';
@@ -1140,7 +1179,7 @@ function drawTrack(track,player,markers,audio=false){
     if(isCrash(marker))tick.classList.add('crashPin');
     tick.style.left=position(marker.t)+'%';
     tick.title=(marker.label||'Jump to marker')+' · '+time(marker.t)+' · '+marker.rating+' / 5'+
-      (audio?'':' · In '+time(Math.max(0,marker.t-marker.before))+' · Out '+time(Math.min(duration,marker.t+marker.after)));
+      ' · In '+time(Math.max(0,marker.t-marker.before))+' · Out '+time(Math.min(duration,marker.t+marker.after));
     if(marker.tags?.length)tick.title+=' · '+marker.tags.join(', ');
     tick.setAttribute('aria-label',tick.title);
     tick.onclick=event=>{
@@ -1152,7 +1191,7 @@ function drawTrack(track,player,markers,audio=false){
     };
     track.append(tick)
   }
-  if(track===mainTrack&&!audio){
+  if(track===mainTrack){
     for(const hit of pendingHits().filter(h=>h.name===flight)){
       const pin=make('button','pin suggestion');
       pin.style.left=position(hit.t)+'%';pin.title='Jump to possible crash · '+time(hit.t);
@@ -1208,9 +1247,7 @@ followPlayer(reviewTrack,review);
 function drawTimeline(){
   const file=current();
   if(!file){mainTrack.hidden=true;return}
-  const audio=file.kind==='audio';
-  const markers=audio?(file.name===state.music?state.beats:[]):state.clips.filter(c=>c.name===file.name);
-  drawTrack(mainTrack,source,markers,audio)
+  drawTrack(mainTrack,source,state.clips.filter(c=>c.name===file.name))
 }
 
 function stepFile(delta){
@@ -1444,8 +1481,8 @@ function current(){return media[Number(files.value)]}
 function syncCount(){return state.clips.filter(c=>c.sync!==false).length}
 function updateRail(){
   el('rail').hidden=!workspace?.opened;
-  const active=queueMode||(!el('renderPage').hidden?'goRender':!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit');
-  for(const id of ['goSetup','editMark','goCrashes','goTags','goEdit','goRender']){
+  const active=queueMode||(musicStep.visible()?'goMusic':!el('renderPage').hidden?'goRender':!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit');
+  for(const id of ['goSetup','editMark','goMusic','goCrashes','goTags','goEdit','goRender']){
     const button=el(id);
     if(id===active)button.setAttribute('aria-current','step');
     else button.removeAttribute('aria-current');
@@ -1496,10 +1533,8 @@ function rating(marker,label,onSelect=changed){
   return stars
 }
 function draw(){
-  el('clips').replaceChildren();el('beats').replaceChildren();
+  el('clips').replaceChildren();
   const file=current();
-  el('clipPanel').hidden=file?.kind!=='video';
-  el('beatPanel').hidden=file?.kind!=='audio';
   const visible=state.clips.filter(c=>c.name===file?.name);
   visible.forEach((c,i)=>{
     const synced=c.sync!==false;
@@ -1522,12 +1557,6 @@ function draw(){
     tags.setAttribute('aria-label','Edit tags for '+clipTitle(c));
     row.append(tags,rating(c,clipTitle(c)));el('clips').append(row)
   });
-  const visibleBeats=file?.name===state.music?state.beats:[];
-  visibleBeats.forEach((beat,i)=>{
-    const row=item((i+1)+'. '+time(beat.t),[['×','Delete accent',()=>state.beats.splice(i,1)]]);
-    bindMarkerRow(row,beat.t);
-    row.append(rating(beat,'Accent at '+time(beat.t)));el('beats').append(row)
-  });
   const counts=new Map(media.filter(m=>m.kind==='video').map(m=>[m.name,0]));
   for(const clip of state.clips)counts.set(clip.name,counts.get(clip.name)+1);
   el('counts').replaceChildren();
@@ -1535,11 +1564,11 @@ function draw(){
     const entry=document.createElement('span');entry.textContent=name+' · '+count;el('counts').append(entry)
   }
   el('emptyClips').hidden=visible.length>0;
-  el('emptyBeats').hidden=visibleBeats.length>0;
   drawTimeline();
-  el('nc').textContent=visible.length;el('nb').textContent=visibleBeats.length;
+  el('nc').textContent=visible.length;
   drawExclusions();drawCrashes();updateStats();displayReuse();showGapControls();modeUI();
   if(!el('montage').hidden)drawRecap();
+  musicStep.draw();
   buttons()
 }
 function appendReview(row,clip){
@@ -1653,9 +1682,8 @@ function changed(plan=null,undo=null){
 const sourceSizes=new Map();
 async function showSourceInfo(file,index){
   const info=el('sourceInfo');
-  info.textContent=file.kind==='audio'?'AUDIO':'…';
+  info.textContent='…';
   info.title='';
-  if(file.kind!=='video')return;
   try{
     if(!sourceSizes.has(file)){
       const response=await fetch('source-info/'+index);
@@ -1690,13 +1718,11 @@ function recoverTransport(file){
 function loadSource(){
   const m=current();if(!m)return;
   showSourceInfo(m,files.value);
-  for(const id of ['clips','beats','crashList'])el(id).scrollTop=0;
-  el('result').pause();source.pause();source.muted=m.kind==='video';
-  source.classList.toggle('audio',m.kind==='audio');
+  for(const id of ['clips','crashList'])el(id).scrollTop=0;
+  el('result').pause();source.pause();source.muted=true;
   el('length').textContent='';
   el('clock').textContent=time(0);mainTrack.hidden=true;
   if(!busy)tell('');
-  el('mark').textContent=m.kind==='video'?'Mark moment · M':'Mark accent · M';
   const copy=originalMode.has(m.name)?null:proxyFiles.get(m.name);
   if(isTransport(m)&&!copy)el('length').textContent='Opening TS…';
   source.src=copy||('media/'+files.value);
@@ -1906,17 +1932,9 @@ el('momentForm').onsubmit=async event=>{
 
 function mark(){
   if(el('editor').hidden||el('mark').disabled||source.ended)return;
-  const m=current(), t=source.currentTime;
-  if(m.kind==='video') state.clips.push({name:m.name,t,rating:3,before:2,after:2});
-  else {
-    if(state.music!==m.name&&state.beats.length&&!confirm('Replace the music track and its accents?'))return;
-    if(state.music!==m.name){state.beats=[];state.music=m.name}
-    if(state.beats.some(b=>Math.round(b.t*30)===Math.round(t*30))){tell('There is already an accent here.');return}
-    state.beats.push({t,rating:3});state.beats.sort((a,b)=>a.t-b.t)
-  }
+  state.clips.push({name:current().name,t:source.currentTime,rating:3,before:2,after:2});
   changed();
-  const panel=el(m.kind==='video'?'clips':'beats');
-  panel.scrollTop=panel.scrollHeight
+  el('clips').scrollTop=el('clips').scrollHeight
 }
 el('mark').onclick=mark;
 function markCrash(){
@@ -1930,10 +1948,15 @@ function markCrash(){
 }
 el('markCrash').onclick=markCrash;
 el('guideOpen').onclick=()=>{
-  el('queuePlayer').pause();source.pause();el('result').pause();el('shortVideo').pause();el('guide').showModal()
+  el('queuePlayer').pause();source.pause();el('track').pause();el('result').pause();el('shortVideo').pause();el('guide').showModal()
 };
 el('guideClose').onclick=()=>el('guide').close();
 document.addEventListener('keydown',e=>{
+  if(musicStep.visible()&&!dialog.open&&!el('guide').open&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(e.key.toLowerCase()==='m'){e.preventDefault();musicStep.mark()}
+    if(e.code==='Space'&&!e.target.closest('button,select,input,summary')){e.preventDefault();musicStep.toggle()}
+    return
+  }
   if(dialog.open||el('guide').open||el('editor').hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key.toLowerCase()==='c'){e.preventDefault();markCrash()}
   if(e.key.toLowerCase()==='m'){e.preventDefault();mark()}
@@ -1998,6 +2021,7 @@ function restore(data){
     (beats.length&&!media.some(m=>m.name===data.music&&m.kind==='audio')))throw Error('These markers do not match the files in this folder, or contain invalid values.');
   state={mode:data.mode==='classic'?'classic':'adaptive',clips:data.clips.map(c=>({name:c.name,tags:c.tags||[],locked:c.locked===true,label:c.label||'',before:c.before??(c.duration??4)/2,after:c.after??(c.duration??4)/2,t:c.t,sync:c.sync!==false,rating:c.rating??3})),music:data.music||'',
          beats:beats.map(b=>({t:b.t,rating:b.rating??3})).sort((a,b)=>a.t-b.t)};
+  state.energy={splits:[...data.energy?.splits||[]],levels:(data.energy?.levels||[]).map(row=>[...row])};
   state.cutHistory=data.cutHistory||[];
   state.allFlights=data.allFlights??true;
   state.excludeCrashes=data.excludeCrashes??false;
@@ -2011,7 +2035,7 @@ function restore(data){
     const value=data.reviews?.[name];
     if(Object.hasOwn(reviewBadges,value))state.reviews[name]=value
   }
-  const index=media.findIndex(m=>m.name===data.selected);
+  const index=media.findIndex(m=>m.name===data.selected&&m.kind==='video');
   if(index>=0)files.value=String(index)
 }
 function showEditor(){
@@ -2025,7 +2049,7 @@ function showEditor(){
   remember(false);tell('')
 }
 el('enterEditor').onclick=el('editMark').onclick=showEditor;
-// Step 5 comes back to the shorts when step 6 was showing them.
+// Step 6 comes back to the shorts when step 7 was showing them.
 el('goEdit').onclick=()=>!el('renderPage').hidden&&renderKind==='shorts'?busy||showShorts():showFull();
 el('longEdit').onclick=el('backToFull').onclick=()=>showFull();
 function showFull(){
@@ -2061,21 +2085,11 @@ async function projectInfo(copies){
   el('outputSize').textContent=size+' · '+data.fps+' fps';
   el('reference').textContent='Source size from '+data.name+' · H.264 / AAC'
 }
-let musicGroup;
 el('refreshMusic').onclick=()=>work('Looking for music in the footage folder…',async()=>{
   const catalogue=await post('refresh-music',{});
   const additions=catalogue.slice(media.length);
-  if(!additions.length){
-    tell('No new tracks. Add audio to '+workspace.source+' and click Refresh music.');
-    return
-  }
-  for(const item of additions){
-    const index=media.length;media.push(item);
-    const option=new Option(item.name,String(index));
-    fileOptions.set(index,option);musicGroup.append(option)
-  }
-  if(!musicGroup.parentNode)files.append(musicGroup);
-  tell(additions.length+' new track(s) in the Music section of the file list.')
+  media.push(...additions);
+  tell(additions.length?additions.length+' new track(s) in the list.':'No new tracks. Add audio to '+workspace.source+' and click Refresh music.')
 });
 async function init(){
   for(let i=0;i<76;i++){
@@ -2091,17 +2105,11 @@ async function init(){
   el('start').hidden=!!project.opened;
   if(!project.opened){buttons();return}
   media=project.media;
-  for(const kind of ['video','audio']){
-    const group=document.createElement('optgroup');group.label=kind==='video'?'Footage':'Music';
-    if(kind==='audio')musicGroup=group;
-    media.forEach((m,i)=>{
-      if(m.kind!==kind)return;
-      const option=new Option(m.name,String(i));
-      fileOptions.set(i,option);
-      group.append(option)
-    });
-    if(group.children.length)files.append(group)
-  }
+  media.forEach((m,i)=>{
+    if(m.kind!=='video')return;
+    const option=new Option(m.name,String(i));
+    fileOptions.set(i,option);files.append(option)
+  });
   videos=media.filter(m=>m.kind==='video');
   if(media.length)await projectInfo(project.copies);
   const preferred=project.sample?.clips[0]?.name||videos[0]?.name;
@@ -2124,6 +2132,7 @@ async function init(){
 </script>
 <script src="features.js"></script>
 <script src="layouts.js"></script>
+<script src="music.js"></script>
 <script src="review.js"></script>
 <script>init().catch(err=>tell(err.message,true));
 </script></body></html>

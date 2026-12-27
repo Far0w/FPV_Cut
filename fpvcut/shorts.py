@@ -37,7 +37,7 @@ def containing(ranges, frame):
 
 
 class Shorts:
-    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None):
+    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None, energy=()):
         check_options(options)
         self.count = options.get('count', 3)
         self.target = options.get('duration', 40)*FPS
@@ -55,7 +55,7 @@ class Shorts:
         self.speed = options.get('speed', True)
         self.beat = None
         if music and PACES[self.pace]:
-            self.beat = rhythm.Beat(music, self.accents, music_end)
+            self.beat = rhythm.Beat(music, self.accents, music_end, PACES[self.pace], options.get('follow', True), energy)
         if not self.times and not (self.beat and self.beat.points):
             raise ValueError('Mark at least one music accent for your shorts.')
         if len(set(self.times)) != len(self.times):

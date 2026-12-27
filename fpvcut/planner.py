@@ -7,7 +7,7 @@ DEFAULT_SECONDS = 4
 STRUCTURES = ('impact', 'build', 'free')
 # Pace of a short: average seconds per shot and highest speed. 1 keeps the long
 # shots of 0.16 and only follows the accents marked by hand.
-PACES = {1: None, 2: (2.4, 1.4), 3: (1.5, 1.8), 4: (.95, 2.15), 5: (.65, 2.4)}
+PACES = {1: None, 2: (2.6, 1.4), 3: (2, 1.8), 4: (1.4, 2.15), 5: (.75, 2.4)}
 
 
 def subtract(spans, blocked):

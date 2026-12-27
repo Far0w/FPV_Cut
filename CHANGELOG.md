@@ -1,5 +1,16 @@
 # FPV Cut release history
 
+## 0.18.0
+
+- Work on the music in its own step, 03 Music. See the energy of the whole track, from Calm to Peak, and every hit around the playhead, with the bass and the kick in yellow. 02 Mark now only holds your flights. The next steps move by one: 04 Crashes, 05 Identify, 06 Edit, 07 Render.
+- Shorts follow the energy of the music. A calm track gets longer and fewer shots, an energetic one quick cuts, with the same Pace. Inside one short, shots get longer when the music falls and shorter when it rises. Speed-ups and zooms follow too. Turn it off with Follow the energy of the music.
+- Longer shots at every Pace from Relaxed up. Punchy, the default, now averages about 1.4 seconds on the strongest parts instead of one, and about 4 seconds on a calm track. Shorts of existing projects change too. Choose Frantic for quicker cuts.
+- Know whether a drop raises or lowers the energy. Your accents show it, and the shorts mark both.
+- Correct the energy of any part in one click, and split parts where you want.
+- Give cuts and tricks more weight on the bass and the kick, including moments you did not mark. Add the ones you like as accents.
+- Fix “A reviewed range overlaps this edit” when building shorts. A sped-up shot could take one picture too many, inside an excluded passage.
+- Compare tracks whatever their volume. A quiet file is no longer heard as a calm one.
+
 ## 0.17.1
 
 - See the videos above and below a Triptych in the shot sequence, under the shot they appear with. The ones on screen are highlighted during the preview. Replace, exclude, choose or blur them there or in 06 Render.

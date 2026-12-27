@@ -10,6 +10,7 @@ import wave
 
 import moves
 import music
+import rhythm
 from app import Project
 from motion import Motion
 from planner import FPS, reused_frames
@@ -66,6 +67,46 @@ class Listening(unittest.TestCase):
     def test_silence_has_no_rhythm(self):
         heard = self.hear(120, 12, 'k', silent=True)
         self.assertEqual((heard.hits, heard.tempo, heard.drops), ([], None, []))
+        self.assertEqual([energy for _, _, energy in heard.sections], [0])
+
+    def test_energy_compares_tracks_and_ignores_their_volume(self):
+        path = self.root/'track.wav'
+        write_track(path, 174, 24, 'khshkkshkhshkksh')
+        bands = music.levels(self.ffmpeg, path)
+        fast = music.Music(*bands)
+        quiet = music.Music(*([v/6 for v in band] for band in bands))
+        slow = self.hear(80, 24, 'k-------s-------')
+        self.assertGreater(fast.sections[0][2], slow.sections[0][2]+.3)
+        self.assertAlmostEqual(fast.sections[0][2], quiet.sections[0][2], delta=.03)
+
+    def test_parts_rise_and_fall(self):
+        parts = [self.root/f'{n}.wav' for n in range(3)]
+        for path, pattern in zip(parts, ('k-------s-------', 'khshkkshkhshkksh', 'k-------s-------')):
+            write_track(path, 160, 15, pattern)
+        data = b''
+        for path in parts:
+            with wave.open(str(path)) as f:
+                data += f.readframes(f.getnframes())
+        with wave.open(str(self.root/'all.wav'), 'wb') as out:
+            out.setparams((1, 2, RATE, 0, 'NONE', ''))
+            out.writeframes(data)
+        heard = music.Music(*music.levels(self.ffmpeg, self.root/'all.wav'))
+        self.assertEqual(len(heard.sections), 3)
+        for at, (start, _, _) in zip((15, 30), heard.sections[1:]):
+            self.assertLess(abs(start-at), 1)
+        low, high, end = (energy for _, _, energy in heard.sections)
+        self.assertGreater(high, max(low, end)+.2)
+        self.assertTrue(any(heard.bass))
+
+    def test_corrections(self):
+        measured = [(0, 10, .2), (10, 30, .7)]
+        self.assertEqual(music.corrected(measured, []), measured)
+        self.assertEqual(music.corrected(measured, [[15, 20, 1]]), [(0, 10, .2), (10, 15, .7), (15, 20, .1), (20, 30, .7)])
+        self.assertEqual(music.corrected(measured, [[0, 30, 3]]), [(0, 30, .42)])
+        music.check_energy({'splits': [4.5], 'levels': [[0, 10, 5]]})
+        for bad in ([], {'splits': 3}, {'splits': ['a']}, {'levels': [[5, 2, 1]]}, {'levels': [[0, 2, 6]]}, {'levels': [[0, 2]]}):
+            with self.assertRaises(ValueError):
+                music.check_energy(bad)
 
 
 class Moves(unittest.TestCase):
@@ -86,9 +127,11 @@ class Moves(unittest.TestCase):
 
 
 class FakeMusic:
-    def __init__(self, seconds, drops=()):
+    def __init__(self, seconds, drops=(), sections=None):
+        self.sections = sections or [(0, seconds, .72)]
         self.hits = [(round(n*.35, 2), 1 if n % 2 == 0 else .6) for n in range(int(seconds/.35))]
         self.drops, self.tempo = list(drops), 171
+        self.bass = [strength if n % 4 == 0 else 0 for n, (_, strength) in enumerate(self.hits)]
 
 
 def waves(seconds):
@@ -96,7 +139,7 @@ def waves(seconds):
     return [5+4*math.exp(-((n % 40)-20)**2/20) for n in range(seconds*10)]
 
 
-def simulate(marks, seconds=400, heard=None, beats=((30, 5), (60, 4), (120, 5), (150, 4)), scores=None, **options):
+def simulate(marks, seconds=400, heard=None, beats=((30, 5), (60, 4), (120, 5), (150, 4)), scores=None, energy=(), **options):
     end = seconds*FPS
     names = sorted({m['name'] for m in marks} | {'C'})
     tracks = {name: Motion(scores or waves(seconds), end) for name in names}
@@ -104,7 +147,7 @@ def simulate(marks, seconds=400, heard=None, beats=((30, 5), (60, 4), (120, 5), 
     check_options(options)
     engine = Shorts(marks, [(round(m['t']*FPS), end) for m in marks], [dict(t=t, rating=r) for t, r in beats],
                     [round(t*FPS) for t, _ in beats], 200*FPS, tracks, options, {},
-                    heard or FakeMusic(200, [60.2]))
+                    heard or FakeMusic(200, [60.2]), energy)
     return engine, engine.build()['plans']
 
 
@@ -143,6 +186,34 @@ class Cutting(unittest.TestCase):
         # Close to the reference edit: 15 shots in 14 s.
         self.assertTrue(12 <= shots[2] <= 19)
 
+    def test_shots_follow_the_energy(self):
+        def average(**options):
+            engine, (plan,) = simulate(marks(), **options)
+            self.check(engine, plan, marks())
+            self.assertFalse(plan.get('slower'))
+            return plan['frames']/len(plan['segments'])/FPS, plan
+        peak, _ = average()
+        calm, plan = average(heard=FakeMusic(200, sections=[(0, 200, .2)]))
+        self.assertGreater(calm, 1.8*peak)
+        # The same track, corrected by hand or asked not to follow.
+        self.assertGreater(average(energy=[[0, 200, 1]])[0], 1.8*peak)
+        steady = average(follow=False)[0]
+        self.assertAlmostEqual(average(heard=FakeMusic(200, sections=[(0, 200, .2)]), follow=False)[0], steady, delta=.15)
+        # One to two seconds on an energetic track, about four on a calm one.
+        self.assertTrue(1 <= peak < 2 and 1 <= steady < 2)
+        self.assertGreater(calm, 3)
+        self.assertLess(moves.strength(plan, 0), .6)
+
+    def test_a_fall_makes_shots_longer_inside_one_short(self):
+        heard = FakeMusic(200, sections=[(0, 59.85, .75), (59.85, 200, .15)])
+        engine, _ = simulate(marks(), heard=heard)
+        fall = engine.beat.falls[0]
+        shots, end = engine.beat.cut(fall-10*FPS, 20*FPS, 3*FPS)
+        cuts = [shot[0] for shot in shots]+[end]
+        fast = [b-a for a, b in zip(cuts, cuts[1:]) if b <= fall]
+        slow = [b-a for a, b in zip(cuts, cuts[1:]) if a >= fall]
+        self.assertGreater(sum(slow)/len(slow), 1.6*sum(fast)/len(fast))
+
     def test_each_short_has_its_own_music_and_tricks(self):
         engine, plans = simulate(marks(), count=3)
         spans = sorted((p['start'], p['start']+p['frames']) for p in plans)
@@ -180,6 +251,20 @@ class Cutting(unittest.TestCase):
                 if index == 0:
                     self.assertTrue(start >= 19.4*FPS-1 and start+size <= 20.6*FPS+1)
 
+    def test_a_shot_never_needs_more_than_its_footage(self):
+        engine, _ = simulate(marks())
+        cutter = rhythm.Cutter(engine, 2.4)
+        for energy in (.1, .4, 1):
+            cutter.follow(energy)
+            for pre in range(5, 30, 3):
+                for post in range(5, 40, 3):
+                    for extra in range(0, 25, 4):
+                        before, after = pre+extra, post+extra//2
+                        (_, start, size), move = cutter.place('A', 1000, pre, post, before, after)
+                        self.assertEqual(start+moves.landing(move), 1000)
+                        self.assertGreaterEqual(start, 1000-before)
+                        self.assertLessEqual(start+moves.span(size, move), 1000+after)
+
     def test_too_little_footage_falls_back_to_longer_shots(self):
         clips = [dict(name='C', t=t, rating=5) for t in (6, 13)]
         _, (plan,) = simulate(clips, seconds=20, beats=((10, 5), (14, 4)))
@@ -197,7 +282,7 @@ class Cutting(unittest.TestCase):
         self.check(engine, revised, marks(5))
 
     def test_options(self):
-        for bad in (dict(pace=0), dict(pace=6), dict(pace=2.5), dict(zoom=1), dict(contrast='yes'), dict(speed=None)):
+        for bad in (dict(pace=0), dict(pace=6), dict(pace=2.5), dict(zoom=1), dict(contrast='yes'), dict(speed=None), dict(follow=1)):
             with self.assertRaises(ValueError):
                 check_options(bad)
 
@@ -255,6 +340,7 @@ class Rendering(unittest.TestCase):
         self.assertLess(width(16, move, True), 104)
         self.assertAlmostEqual(width(0, move, False), 105, delta=1)
         self.assertEqual(moves.zoom(None, 0, True), '')
+        self.assertEqual((moves.push(.1), moves.push(.58), moves.strength({}, 0)), (.35, 1, 1))
 
 
 if __name__ == '__main__':

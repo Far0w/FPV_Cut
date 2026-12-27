@@ -30,13 +30,14 @@ from motion import scan
 import framing
 import moves
 import vertical
-from music import Music, levels
+from rhythm import stretch
+from music import LEVELS, Music, check_energy, levels
 from adaptive import Adaptive
 from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges, rejected_rows, replace_local
 from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.17.1'
+VERSION = '0.18.0'
 WEB = Path(__file__).resolve().parent/'web'
 DEMOS = Path(__file__).resolve().parent.parent/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
@@ -98,6 +99,7 @@ class Project:
         self.unreadable = {}
         self.borders = {}
         self.tracks = {}
+        self.music_lock = threading.Lock()
         self.border_locks = {name:threading.Lock() for name in self.scan_locks}
         self.ffmpeg = shutil.which('ffmpeg')
         if not self.ffmpeg:
@@ -255,18 +257,34 @@ class Project:
     def listen(self, name):
         """Hits, tempo and drops of a track. None when it cannot be read."""
         stamp = self.source_id(name)
-        if self.tracks.get(name, (None,))[0] != stamp:
-            found = analysis_cache.load_music(self.document, name, stamp)
-            if not found:
-                self.step('Listening to the music')
-                try:
-                    found = levels(self.ffmpeg, self.paths[name])
-                except (OSError, ValueError):
-                    found = None
-                if found:
-                    analysis_cache.store_music(self.document, name, stamp, found)
-            self.tracks[name] = stamp, Music(*found) if found else None
-        return self.tracks[name][1]
+        # The Music step and a build can ask for the same track at once.
+        with self.music_lock:
+            if self.tracks.get(name, (None,))[0] != stamp:
+                found = analysis_cache.load_music(self.document, name, stamp)
+                if not found:
+                    self.step('Listening to the music')
+                    try:
+                        found = levels(self.ffmpeg, self.paths[name])
+                    except (OSError, ValueError):
+                        found = None
+                    if found:
+                        analysis_cache.store_music(self.document, name, stamp, found)
+                self.tracks[name] = stamp, Music(*found) if found else None
+            return self.tracks[name][1]
+
+    def music_view(self, name):
+        """What the Music step draws. Times in seconds."""
+        if not any(m['name'] == name and m['kind'] == 'audio' for m in self.media):
+            raise ValueError('Choose a track of this project.')
+        heard = self.listen(name)
+        if not heard:
+            raise ValueError(f'Cannot listen to {Path(name).name}.')
+        # A point every tenth of a second is enough on screen.
+        volume = [round(max(heard.volume[i:i+10]), 3) for i in range(0, len(heard.volume), 10)]
+        return dict(length=heard.length, tempo=heard.tempo, volume=volume, curve=[round(v, 3) for v in heard.curve],
+                    sections=heard.sections, drops=heard.drops, bass=heard.moments, levels=LEVELS,
+                    hits=[(t, strength, bass) for (t, strength), bass in zip(heard.hits, heard.bass)],
+                    paces={k:pace[0] for k,pace in PACES.items() if pace}, stretch=[round(stretch(k/100), 3) for k in range(101)])
 
     def find_borders(self, name):
         stamp = self.source_id(name)
@@ -621,7 +639,9 @@ class Project:
             stat = self.paths[name].stat()
             stamps.append((name,stat.st_size,stat.st_mtime_ns))
         blocked = exclusions(rejected_rows(data),self.paths)
-        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked)
+        check_energy(data.get('energy',{}))
+        energy = data.get('energy',{}).get('levels',[]) if paced else []
+        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked,energy)
         if data.get('batchId') and data['batchId'] != digest:
             raise ValueError('The footage or settings changed. Build the shorts again.')
         engine = None
@@ -642,7 +662,7 @@ class Project:
                             raise
                 heard = self.listen(music) if paced else None
                 self.step('Building the shorts')
-                engine = Shorts(clips,points,beats,anchors,end,tracks,options,blocked,heard)
+                engine = Shorts(clips,points,beats,anchors,end,tracks,options,blocked,heard,energy)
             return engine
         batch = self.short_batch
         if not batch or batch['id']!=digest:
@@ -891,7 +911,7 @@ class Project:
                          if shot and shot['name'] else None)
         return [*inputs, '-filter_complex', vertical.graph('triptych' if inside else 'focus', *size, main, outer or [None, None],
                                                          'bilinear' if preview else 'lanczos',
-                                                         moves.zoom(move, begin, not k) if effects['zoom'] else '',
+                                                         moves.zoom(move, begin, not k, moves.strength(plan, k)) if effects['zoom'] else '',
                                                          effects['contrast']),
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
@@ -936,7 +956,7 @@ class Project:
                     if faster:
                         (*start_at, _, source), vf = self.main_chain(name, offset, frames, 0, frames, move, copies)
                     if composition and composition['effects']['zoom']:
-                        punch = moves.zoom(move, 0, not i)
+                        punch = moves.zoom(move, 0, not i, moves.strength(plan, i))
                         vf += ','+punch if punch else ''
                     vf += (f',{scale},format={pixel_format},setsar=1,'
                            f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2')
@@ -1066,7 +1086,7 @@ class Handler(BaseHTTPRequestHandler):
             if ep in ('telemetry.css', 'signal.webp'):
                 kind = 'image/webp' if ep == 'signal.webp' else 'text/css; charset=utf-8'
                 return self.blob((WEB/ep).read_bytes(), kind)
-            if ep in ('features.js', 'review.js', 'layouts.js'):
+            if ep in ('features.js', 'review.js', 'layouts.js', 'music.js'):
                 return self.blob((WEB/ep).read_bytes(), 'text/javascript; charset=utf-8')
             if ep == 'export-progress' and project:
                 return self.json(project.progress)
@@ -1142,6 +1162,8 @@ class Handler(BaseHTTPRequestHandler):
                                   'crashes':[dict(hit,id=f"{fingerprint}-{hit['t']}") for hit in track.crashes],
                                   'blackouts':[(a/FPS,b/FPS) for a,b in track.static],
                                   'moving':[(a/FPS,b/FPS) for a,b in track.spans]})
+            if ep == 'music' and project:
+                return self.json(project.music_view(data['name']))
             if ep == 'framing' and project:
                 return self.json(project.picture_check(data))
             with self.server.lock:

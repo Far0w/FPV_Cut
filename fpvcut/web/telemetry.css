@@ -278,3 +278,31 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #shortScreen small[hidden]{display:none}
 #shortScreen #previewTools{margin-bottom:8px}
 @media(max-width:1000px){#renderPage .workspace{grid-template-columns:minmax(0,1fr)}}
+/* Step 3: energy of the track */
+#musicPage .workspace{grid-template-columns:minmax(0,1.88fr) minmax(330px,1fr)}
+#musicPage[hidden],#noTrack[hidden],#trackPanel[hidden],#trackMap[hidden],#partPanel[hidden],#trackWait[hidden]{display:none}
+#musicPage .stack>*{margin-top:0;margin-bottom:0}
+#musicPage small{color:var(--sub);font-size:12px}
+#trackBar{margin-bottom:14px;flex-wrap:nowrap}
+#trackList{flex:1;min-width:0;font:600 14px/1.5 var(--mono);height:37px;text-overflow:ellipsis}
+#trackBar #refreshMusic{border:1px solid #686a69;color:var(--cyan);padding:8px 12px;white-space:nowrap}
+#overview,#closeup{display:block;width:100%;background:#070809;border:1px solid #4a4d4d;cursor:pointer}
+#overview{height:150px}
+#closeup{height:96px}
+#trackClock{font-size:17px;color:#fff}
+#nowLevel{font-size:14px}
+.bassKey{color:var(--accent)}
+#partLevels button{border-color:var(--level,#686a69);font-size:12px;flex:1}
+#partLevels [aria-pressed=true]{background:var(--level);color:#0a0b0b;font-weight:bold}
+#beats small,#foundList small{display:block;font-weight:400}
+#musicPage small.rises{color:var(--coral)}
+#musicPage small.falls{color:var(--cyan)}
+#beats{max-height:40vh}
+#foundPanel{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+#foundPanel label{font-size:12px;color:var(--sub);white-space:nowrap}
+#foundPanel input,#followField input{vertical-align:middle;accent-color:var(--accent)}
+#foundList{max-height:36vh;overflow:auto;scrollbar-width:thin}
+#foundList .entry{padding:8px 4px;flex-wrap:nowrap}
+#foundList .entry button:not(.seekMarker){flex:none;margin-left:auto}
+#followField{display:block;font-size:.85rem;margin-top:10px}
+@media(max-width:850px){#musicPage .workspace{grid-template-columns:minmax(0,1fr)}#beats,#foundList{max-height:none}}
