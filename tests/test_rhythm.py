@@ -10,6 +10,7 @@ import wave
 
 import moves
 import music
+import rhythm
 from app import Project
 from motion import Motion
 from planner import FPS, reused_frames
@@ -245,6 +246,20 @@ class Cutting(unittest.TestCase):
                     self.assertTrue(start+size <= 38*FPS or start >= 42*FPS)
                 if index == 0:
                     self.assertTrue(start >= 19.4*FPS-1 and start+size <= 20.6*FPS+1)
+
+    def test_a_shot_never_needs_more_than_its_footage(self):
+        engine, _ = simulate(marks())
+        cutter = rhythm.Cutter(engine, 2.4)
+        for energy in (.1, .4, 1):
+            cutter.follow(energy)
+            for pre in range(5, 30, 3):
+                for post in range(5, 40, 3):
+                    for extra in range(0, 25, 4):
+                        before, after = pre+extra, post+extra//2
+                        (_, start, size), move = cutter.place('A', 1000, pre, post, before, after)
+                        self.assertEqual(start+moves.landing(move), 1000)
+                        self.assertGreaterEqual(start, 1000-before)
+                        self.assertLessEqual(start+moves.span(size, move), 1000+after)
 
     def test_too_little_footage_falls_back_to_longer_shots(self):
         clips = [dict(name='C', t=t, rating=5) for t in (6, 13)]

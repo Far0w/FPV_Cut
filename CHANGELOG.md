@@ -7,6 +7,7 @@
 - Know whether a drop raises or lowers the energy. Your accents show it, and the shorts mark both.
 - Correct the energy of any part in one click, and split parts where you want.
 - Give cuts and tricks more weight on the bass and the kick, including moments you did not mark. Add the ones you like as accents.
+- Fix “A reviewed range overlaps this edit” when building shorts. A sped-up shot could take one picture too many, inside an excluded passage.
 - Compare tracks whatever their volume. A quiet file is no longer heard as a calm one.
 
 ## 0.17.1

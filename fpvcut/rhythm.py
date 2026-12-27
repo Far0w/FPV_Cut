@@ -250,8 +250,11 @@ class Cutter:
         calm = 1-max(0, min(.6, (strength-4)/8))
         first = 1+(self.top-1)*self.ease*calm*min(1, pre/12)
         last = LEAVE if post >= 8 else 1
-        return [pre, round(max(1, min(first, 2*before/pre-1)), 3),
-                round(max(1, min(last, 2*after/post-1)), 3)]
+        # Whole frames on both sides of the landing. A fraction would round up to
+        # one frame more than the footage has, inside an excluded passage.
+        early = max(pre, min(before, math.floor(pre*(first+1)/2)))
+        late = max(post, min(after, math.floor(post*(last+1)/2)))
+        return [pre, round(2*early/pre-1, 9), round(2*late/post-1, 9)]
 
     def place(self, name, mark, pre, post, before, after):
         """Segment and move of one shot, if its footage is still free."""
