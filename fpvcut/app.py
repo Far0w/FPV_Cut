@@ -25,6 +25,9 @@ from urllib.parse import urlsplit
 
 from planner import FPS, PACES, Placement, time_limits, reused_frames, window
 import analysis_cache
+import processes
+import recent
+from places import ROOT
 import plan_store
 import transport
 from shorts import Shorts, variants
@@ -41,9 +44,9 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.20.0'
-WEB = Path(__file__).resolve().parent/'web'
-DEMOS = Path(__file__).resolve().parent.parent/'demos'
+VERSION = '0.21.0'
+WEB = ROOT/'fpvcut'/'web'
+DEMOS = ROOT/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
 SPARE = 2*1024**3        # Disk space left to everything else
 BLEND = .08              # Seconds of music shared by both ends of a loop
@@ -114,7 +117,8 @@ class Project:
         self.tracks = {}
         self.music_lock = threading.Lock()
         self.border_locks = {name:threading.Lock() for name in self.scan_locks}
-        self.ffmpeg = shutil.which('ffmpeg')
+        # The Windows application always uses the FFmpeg it was tested with.
+        self.ffmpeg = None if getattr(sys,'frozen',False) else shutil.which('ffmpeg')
         if not self.ffmpeg:
             try:
                 import imageio_ffmpeg
@@ -141,7 +145,7 @@ class Project:
         command.extend(map(str, args))
         frames = None
         # Drain progress continuously, with stderr separate to avoid pipe deadlocks.
-        with tempfile.TemporaryFile() as errors, subprocess.Popen(
+        with tempfile.TemporaryFile() as errors, processes.start(
                 command, stdout=subprocess.PIPE, stderr=errors, cwd=cwd) as proc:
             for line in proc.stdout:
                 if line.startswith(b'frame='):
@@ -255,7 +259,7 @@ class Project:
             return dest
 
     def probe(self, path):
-        result = subprocess.run([self.ffmpeg,'-nostdin','-hide_banner','-i',str(path)],capture_output=True)
+        result = processes.run([self.ffmpeg,'-nostdin','-hide_banner','-i',str(path)],capture_output=True)
         return result.stderr.decode(errors='replace')
 
     def header(self, name):
@@ -358,7 +362,7 @@ class Project:
             def sample(i):
                 # Key frames only: fast, never a picture with missing references,
                 # and no need to index a transport stream first.
-                result = subprocess.run([self.ffmpeg, '-nostdin', '-v', 'error',
+                result = processes.run([self.ffmpeg, '-nostdin', '-v', 'error',
                     '-ss', str((i+.5)*seconds/framing.SAMPLES), '-noaccurate_seek', '-skip_frame', 'nokey',
                     '-i', self.readable(name), '-filter_complex', '[0:v:0]'+framing.border_filter(width, height),
                     '-an', '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'],
@@ -389,7 +393,7 @@ class Project:
         vf = 'setpts=PTS-STARTPTS,' if not start_at else ''
         vf += (f'fps={FPS}:start_time=0:round=up,trim=start_frame={offset-seek*FPS},'
                f'{framing.cover(pic, width, height, self.video_shape(name)[2])}')
-        still = subprocess.run([self.ffmpeg, '-nostdin', '-v', 'error', *map(str, start_at), '-i', str(source),
+        still = processes.run([self.ffmpeg, '-nostdin', '-v', 'error', *map(str, start_at), '-i', str(source),
             '-map', '0:v:0', '-an', '-vf', vf, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '4',
             '-strict', 'unofficial', '-f', 'image2pipe', 'pipe:1'],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
@@ -1216,6 +1220,7 @@ class Project:
 class Server(ThreadingHTTPServer):
     # The default backlog of 5 can refuse connections while a page loads.
     request_queue_size = 64
+    desktop = None      # The window of the Windows application. See desktop.py.
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1290,8 +1295,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(dict(project.planning, scanning=project.scanning))
             if ep == 'workspace':
                 sample = None
+                desktop = bool(self.server.desktop)
                 if not project:
-                    return self.json(dict(media=[],opened=False,copies={}))
+                    return self.json(dict(media=[],opened=False,copies={},recent=recent.projects(),desktop=desktop))
                 if project.demo == 'review':
                     sample = dict(mode='adaptive', music='timing.m4a',
                                   clips=[dict(name='motion.mp4', t=t, rating=5, label='Move '+str(i))
@@ -1299,7 +1305,7 @@ class Handler(BaseHTTPRequestHandler):
                                   beats=[dict(t=t, rating=r) for t,r in [(2,5),(8,5),(14,2),(20,2)]])
                 elif project.demo:
                     sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
-                return self.json(dict(media=project.media, opened=True, sample=sample, copies=project.copies(),
+                return self.json(dict(media=project.media, opened=True, desktop=desktop, sample=sample, copies=project.copies(),
                                       warning=project.review_warning,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, importName=project.import_name,
                                       parent=str(project.parent or ''),
                                       document=project.document.info() if project.document else None))
@@ -1345,6 +1351,9 @@ class Handler(BaseHTTPRequestHandler):
             project = self.project
             if ep == 'proxy' and project:
                 return self.json({'file': project.playback_copy(data['index'])})
+            if ep == 'window' and self.server.desktop:
+                self.server.desktop.update(data)
+                return self.json({'ok':True})
             # Background scans must not block editing, saving or playback.
             if ep == 'motion' and project:
                 name = data['name']
@@ -1375,22 +1384,26 @@ class Handler(BaseHTTPRequestHandler):
                         return self.json({'url': None})
                     return self.json({'url':register(self.server,folder)})
                 if ep == 'load-project':
-                    path = pick('load',project.document.directory if project and project.document else None)
+                    if data.get('recent'):
+                        # Only a project from the list, never any path.
+                        if data['recent'] not in [e['file'] for e in recent.entries()]:
+                            raise ValueError('Unknown project. Use Load Project.')
+                        path = Path(data['recent'])
+                    else:
+                        path = pick('load',project.document.directory if project and project.document else None)
                     if not path:
                         return self.json({'url':None})
                     data,digest = read_document(path)
                     previous = project.root if project else None
                     if data.get('format')==FORMAT:
-                        # Only use a source folder the user actually authorized.
-                        saved_root = data.get('sourceFolder')
-                        if not isinstance(saved_root,str):
-                            raise ValueError('Invalid source folder.')
-                        root = previous if previous and str(previous)==saved_root else pick('confirm',saved_root)
+                        root = footage(path,data,previous)
                     else:
                         root = pick('source',previous)
                     if not root:
                         return self.json({'url':None})
                     url = register(self.server,root,loaded=(path,data,digest))
+                    if data.get('format')==FORMAT:
+                        recent.remember(path,root)
                     return self.json({'url':url})
                 if not project:
                     raise ValueError('Open a media folder first.')
@@ -1406,12 +1419,20 @@ class Handler(BaseHTTPRequestHandler):
                         project.document = Document.create(project.parent,data['name'],project,data['state'],VERSION)
                         project.demo = False
                     project.store_scans()
+                    recent.remember(project.document.path,project.root)
                     return self.json({'document':project.document.info(),'copies':project.copies()})
                 if ep == 'save-project':
                     if not project.document:
                         raise ValueError('Set up your project first.')
                     project.document.save(project,data,VERSION)
+                    recent.remember(project.document.path,project.root)
                     return self.json(project.document.info())
+                if ep == 'show-files':
+                    if not project.document or data['folder'] not in ('Exports','Shorts'):
+                        raise ValueError('Create a project first.')
+                    folder = project.document.directory/data['folder']
+                    show(folder if folder.is_dir() else project.document.directory)
+                    return self.json({'ok':True})
                 if ep == 'refresh-music':
                     return self.json(project.refresh_music())
                 if ep == 'duration':
@@ -1447,7 +1468,34 @@ class Handler(BaseHTTPRequestHandler):
             self.json({'error': str(exc)}, 400)
 
 
+def show(folder):
+    """Open a folder in the file manager."""
+    if os.name == 'nt':
+        os.startfile(folder)
+    else:
+        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(folder)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def footage(path, data, previous=None):
+    """The footage folder of a project. Only one the user actually authorized."""
+    saved = data.get('sourceFolder')
+    if not isinstance(saved,str):
+        raise ValueError('Invalid source folder.')
+    if previous and str(previous)==saved:
+        return previous
+    if recent.known(path,saved) and Path(saved).is_dir():
+        return Path(saved).resolve()
+    return pick('confirm',saved)
+
+
+window_picker = None    # Set by the Windows application, which has its own dialogs.
+
+
 def pick(kind, initial=None):
+    if window_picker:
+        value = window_picker(kind,str(initial or ''))
+        return Path(value).resolve() if value else None
     command = [sys.executable,str(Path(__file__).resolve()),'--pick',kind]
     result = subprocess.run(command,input=json.dumps(str(initial or '')).encode(),capture_output=True)
     if result.returncode:
@@ -1517,6 +1565,43 @@ def register(server, folder, *, demo=False, loaded=None, create=None):
     return f'/{token}/'
 
 
+def clean_leftovers():
+    """Remove the temporary copies of a session that was cut short.
+
+    They can weigh as much as the footage. Windows does not delete a file that
+    is open, which tells the sessions still running from the others.
+    """
+    if os.name != 'nt':
+        return
+    for mark in Path(tempfile.gettempdir()).glob('fpv-cut-*/in-use'):
+        try:
+            mark.unlink()
+        except OSError:
+            continue
+        remove_cache(mark.parent)
+
+
+def remove_cache(folder):
+    shutil.rmtree(folder,ignore_errors=True)
+    if os.path.isdir(folder):
+        # A file was still open. The next start tries again.
+        (Path(folder)/'in-use').touch()
+
+
+@contextmanager
+def serving():
+    clean_leftovers()
+    cache = tempfile.mkdtemp(prefix='fpv-cut-')
+    try:
+        with open(Path(cache)/'in-use','w'), Server(('127.0.0.1', 0), Handler) as server:
+            server.cache, server.projects, server.lock = cache, {}, threading.Lock()
+            server.token = secrets.token_urlsafe(24)
+            server.address = f'127.0.0.1:{server.server_port}'
+            yield server
+    finally:
+        remove_cache(cache)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Local FPV video editor')
     parser.add_argument('folder', nargs='?')
@@ -1539,7 +1624,7 @@ def main():
         loaded = path,data,digest
         if data.get('format')==FORMAT:
             if args.open_fpv:
-                root = pick('confirm',data['sourceFolder'])
+                root = footage(path,data)
                 if not root:
                     return
             root = root or Path(data['sourceFolder']).resolve()
@@ -1551,20 +1636,19 @@ def main():
         create = Path(args.work_dir).resolve(),args.name
     if root and not root.is_dir():
         raise SystemExit('Folder not found.')
-    with tempfile.TemporaryDirectory(prefix='fpv-cut-') as cache:
-        with Server(('127.0.0.1', 0), Handler) as server:
-            server.cache, server.projects, server.lock = cache, {}, threading.Lock()
-            server.token = secrets.token_urlsafe(24)
-            server.address = f'127.0.0.1:{server.server_port}'
-            path = register(server,root,loaded=loaded,create=create) if root else f'/{server.token}/'
-            url = f'http://{server.address}{path}'
-            print(url, flush=True)
-            if not args.no_browser:
-                webbrowser.open(url)
-            try:
-                server.serve_forever()
-            except KeyboardInterrupt:
-                pass
+    with serving() as server:
+        path = register(server,root,loaded=loaded,create=create) if root else f'/{server.token}/'
+        project = server.projects.get(path.strip('/'))
+        if project and project.document:
+            recent.remember(project.document.path,project.root)
+        url = f'http://{server.address}{path}'
+        print(url, flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == '__main__':

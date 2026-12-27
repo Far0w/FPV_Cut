@@ -5,6 +5,7 @@ from collections import deque
 from itertools import accumulate
 from pathlib import Path
 
+import processes
 from planner import FPS, subtract
 
 RATE = 10
@@ -160,7 +161,7 @@ def scan(ffmpeg, path, end, lowres=False, report=None):
              '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1']
     scores, flags = [], bytearray()
     history = deque(maxlen=4)
-    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+    with processes.start(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         while True:
             frame = proc.stdout.read(FRAME_SIZE)
             if len(frame) != FRAME_SIZE:

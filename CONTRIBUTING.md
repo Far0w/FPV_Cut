@@ -16,6 +16,13 @@ Run `python -m unittest discover -v` with FFmpeg on PATH. Check the sample edit 
 | `docs` | Pilot’s guide, roadmap and backlog |
 | `assets` | FPV Cut icon, and the VT323 font of the shorts with its Open Font License |
 | `tools` | Release script for the maintainer |
+| `tools/windows` | Recipe, installer and automatic check of the Windows application |
+
+## Windows application
+
+`fpvcut/desktop.py` opens the same editor in a WebView2 window. Try it without building: `py -3 -m pip install pywebview imageio-ffmpeg`, then `py -3 fpvcut/desktop.py`.
+
+`tools\windows\build.bat` makes `dist\FPV-Cut-Setup-x-y-z.exe` with PyInstaller and Inno Setup 6. The **Windows application** workflow does the same on GitHub for each push, then installs the result and runs `tools/windows/check.py`: open a project, export, close and uninstall. Download the installer and screenshots from the run.
 
 ## Maintainer release checklist
 

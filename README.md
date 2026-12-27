@@ -1,8 +1,8 @@
-# FPV Cut ⚡ v0.20.0
+# FPV Cut ⚡ v0.21.0
 
 **Land the trick. Hit the drop.**
 
-Turn a card full of FPV footage into a music-synced edit or a batch of vertical shorts for TikTok, Reels and YouTube Shorts. FPV Cut runs locally in your browser and keeps your flights on your machine.
+Turn a card full of FPV footage into a music-synced edit or a batch of vertical shorts for TikTok, Reels and YouTube Shorts. FPV Cut runs on your computer, as a Windows application or in your browser, and keeps your flights on your machine.
 
 [**Download ZIP**](https://github.com/Far0w/FPV_Cut/archive/refs/heads/main.zip) · [Pilot’s guide](docs/guide.md) · [What’s new](CHANGELOG.md)
 
@@ -38,7 +38,9 @@ You upload the files yourself. FPV Cut never connects to your accounts. Details 
 
 ## Take it for a spin
 
-Extract the ZIP and install **Python 3.9+**. If FFmpeg is already on your PATH, skip the middle column.
+**On Windows**, run the installer, `FPV-Cut-Setup-0-21-0.exe`, and start FPV Cut from the Start menu. Nothing else to install. Details in the [guide](docs/guide.md#windows-application).
+
+**From the ZIP**, on any system, extract it and install **Python 3.9+**. If FFmpeg is already on your PATH, skip the middle column.
 
 | System | Get FFmpeg | Launch |
 | --- | --- | --- |
@@ -46,6 +48,6 @@ Extract the ZIP and install **Python 3.9+**. If FFmpeg is already on your PATH, 
 | macOS | `python3 -m pip install imageio-ffmpeg` | `Start-Mac.command` |
 | Linux | Use your package manager | `python3 app.py` |
 
-Keep the terminal open. Click **Try auto cuts demo → 06 Edit → Review auto cuts**, then press **X** and watch the shot list change. No goggles required.
+Keep the terminal open. In both cases, click **Try auto cuts demo → 06 Edit → Review auto cuts**, then press **X** and watch the shot list change. No goggles required.
 
 [Contribute](CONTRIBUTING.md) · [Backlog](docs/FPV-Cut-Backlog.md) · License pending

@@ -2,7 +2,19 @@
 
 [← Back to FPV Cut](../README.md)
 
-## Launch
+## Windows application
+
+Run `FPV-Cut-Setup-0-21-0.exe`. It installs FPV Cut for your Windows account, without administrator rights, with everything it needs. The installer is not signed yet, so Windows may show “Windows protected your PC” for a downloaded copy. Choose **More info → Run anyway** only if the file comes from this project.
+
+- Start FPV Cut from the Start menu or the desktop, or double-click a .fpv project.
+- **Recent projects** on the start screen opens your last six projects in one click.
+- Closing the window asks first when changes are not saved or an export is running. Ctrl+S saves.
+- To update, run the new installer. It replaces the previous version and leaves your projects, tricks and title style alone. Close FPV Cut first.
+- To remove it, use **Installed apps** in Windows Settings. Your projects stay.
+- The window uses Microsoft Edge WebView2, which is part of Windows 11 and of up-to-date Windows 10. FPV Cut offers its download page if it is missing.
+- If FPV Cut does not start, look at `%LOCALAPPDATA%\FPV Cut\fpv-cut.log`.
+
+## Launch from the ZIP
 
 Extract the entire ZIP. Install Python 3.9 or newer and FFmpeg. If FFmpeg is already on your PATH, you need no extra Python packages.
 
@@ -37,13 +49,13 @@ For a project named *Night Flight*, the new folder will contain the following fi
 | `Shorts/Night Flight_01.mp4` | First social short. The layout is added when it has several versions |
 | `.fpv-cut/` | Playback copies, reusable analysis data and finished edits |
 
-**Save** updates the project file. An amber dot by the name means you have unsaved changes. Save before closing the server. Preview and export use the current edit but do not save changes to the project file. Repeated exports get numbered names such as `Night Flight (2).mp4`. Originals stay where they are. Preserve their names and subfolders. The .fpv file contains a local source path, so check it before sharing.
+**Save** updates the project file. An amber dot by the name means you have unsaved changes. Save before closing FPV Cut. Preview and export use the current edit but do not save changes to the project file. Repeated exports get numbered names such as `Night Flight (2).mp4`. Originals stay where they are. Preserve their names and subfolders. The .fpv file contains a local source path, so check it before sharing.
 
 **Load Project** opens a .fpv project or an earlier .json project. Confirm the saved source folder or choose No to locate it elsewhere. Save again to remember a new location. Keep the .fpv file inside its project folder. On the first save of a named JSON project, FPV Cut creates a sibling .fpv file and leaves the original intact. If that .fpv already exists, open it directly. If you load an older markers JSON, pick its source folder and create a named project. The old file stays intact. A legacy duration is split evenly around the marker. Older moments without a duration get 2 seconds on each side.
 
 The .fpv file stores readable JSON. It references the media and saves your markers, Auto cut and extension decisions, exclusions and review settings. Session-only decisions from 0.13 cannot be recovered from an older JSON file. When a reviewed recording is missing or its size or modification time changes, check the warning and review it again.
 
-**Windows icon and double-click** — Put the extracted application folder in its permanent location. Run **Register-FPV-Windows.bat** once for your Windows account. This associates .fpv projects with FPV Cut and its yellow logo. Run it again after moving the application. If Windows has another default app, change the .fpv association in Windows Settings. Opening projects via **Load Project** works without registration.
+**Windows icon and double-click** — The Windows application sets this up by itself. With the ZIP, put the extracted application folder in its permanent location. Run **Register-FPV-Windows.bat** once for your Windows account. This associates .fpv projects with FPV Cut and its yellow logo. Run it again after moving the application. If Windows has another default app, change the .fpv association in Windows Settings. Opening projects via **Load Project** works without registration.
 
 ### Reopening a project
 
@@ -281,7 +293,7 @@ The footage above and below is listed in the **Shot sequence** of 06 Edit and un
 
 Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **06 Edit**, **Build shorts →**, then **Build shorts**. The demo makes two different sequences of about 20 seconds from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
 
-Click **Try sample project**, then **06 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports download through the browser until you use **Save** to create a named project.
+Click **Try sample project**, then **06 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports are offered as a download until you use **Save** to create a named project.
 
 ## Local checks
 

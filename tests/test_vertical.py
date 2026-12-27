@@ -276,7 +276,7 @@ class Rendering(unittest.TestCase):
         first, second = (Project(self.p.root, self.root) for _ in range(2))
         first.document = second.document = doc
         self.assertEqual(first.find_borders('stretched.ts'), (20, 0, 20, 0))
-        with patch('app.subprocess.run', side_effect=AssertionError('Measured again')):
+        with patch('app.processes.run', side_effect=AssertionError('Measured again')):
             self.assertEqual(second.find_borders('stretched.ts'), (20, 0, 20, 0))
 
     def test_streams_are_indexed_ahead_of_the_preview(self):

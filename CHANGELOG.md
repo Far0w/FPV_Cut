@@ -1,5 +1,17 @@
 # FPV Cut release history
 
+## 0.21.0
+
+- Use FPV Cut as a Windows application. One installer adds it to the Start menu and, if you like, the desktop. Python, FFmpeg and the terminal window are no longer needed. It installs for your account only, without administrator rights.
+- Work in a window of its own instead of a browser tab. The title shows the project, with a dot when changes are not saved.
+- Double-click a .fpv file to open it. The installer sets this up.
+- Pick up where you left off with **Recent projects** on the start screen. A project opened before with the same footage folder no longer asks to confirm it.
+- Get a warning before closing with unsaved changes or during an export. **Save and close** does both.
+- Save with Ctrl+S.
+- Open the folder of your exports and shorts from 07 Render.
+- Closing FPV Cut always stops its exports, even after a crash. The temporary copies left by an interrupted session are removed at the next start.
+- Start-Windows.bat and the other systems work as before, from the ZIP.
+
 ## 0.20.0
 
 - Build up to 20 shorts at once. New projects start with ten.

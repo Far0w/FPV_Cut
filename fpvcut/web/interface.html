@@ -348,6 +348,7 @@ footer strong{color:var(--accent)}
     <h2>Cut your flights to the beat.</h2>
     <p>Choose your footage and music folder to start a project, or open a saved project or marker file. Everything stays on your computer.</p>
     <div class="bar"><button class="primary" id="startFolder">New Project</button><button id="startOpen">Load Project</button><button id="demo" class="ghost">Try sample project</button><button id="demoReview" class="ghost">Try auto cuts demo</button><button id="demoShorts" class="ghost">Try shorts demo</button></div>
+    <div id="recent" hidden><span class="eyebrow">Recent projects</span><div id="recentList"></div></div>
     <p id="startStatus"></p>
   </div>
   <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div><div id="wave"></div></div>
@@ -648,6 +649,7 @@ footer strong{color:var(--accent)}
     <p id="renderFullInfo" role="status"></p>
     <div class="bar"><button class="primary" id="render">Export MP4</button><button id="backToFull">Back to the edit</button></div>
     <p id="savedOutputs" role="status"></p>
+    <button id="showExports" hidden>Open folder</button>
     <a id="download" class="btn" download="fpv-edit.mp4" hidden>Download MP4</a>
   </section>
   <section class="panel stack" id="renderEmpty">
@@ -681,6 +683,7 @@ footer strong{color:var(--accent)}
         <div id="renderList"></div>
         <button id="shorts" class="primary">Export shorts</button>
         <p id="shortMessage" role="status"></p>
+        <button id="showShorts" hidden>Open folder</button>
         <a id="shortDownload" class="btn" download="fpv-shorts.zip" hidden>Download shorts ZIP</a>
       </section>
     </div>
@@ -744,6 +747,11 @@ footer strong{color:var(--accent)}
   <p id="fixHint">Only the selected limits will change. Check the extra footage for crashes or rearming. The edit will be recalculated.</p>
   <p id="fixNotice" role="status"></p>
   <div class="bar"><button id="cancelFix">Cancel</button><button id="applyFix" class="primary">Apply fix</button></div>
+</dialog>
+<dialog id="closeDialog" aria-labelledby="closeTitle">
+  <h2 id="closeTitle">Close FPV Cut?</h2>
+  <p id="closeInfo"></p>
+  <div class="bar"><button id="closeSave" class="primary">Save and close</button><button id="closeDrop">Close without saving</button><button id="closeStay" class="ghost">Keep editing</button></div>
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
   <div class="bar"><h2 id="guideTitle">Quick guide</h2><button id="guideClose">Close</button></div>
@@ -818,6 +826,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
+<p><strong>0.21.0</strong> · A real Windows application. Install FPV Cut once, start it from the Start menu and work in its own window, without Python or a terminal. Double-click a .fpv file to open it. Recent projects are on the start screen, Ctrl+S saves, and closing the window warns you about unsaved changes.</p>
 <p><strong>0.20.0</strong> · Up to 20 shorts at once, ten by default. Your best moments are shared between them, and each opens on its own trick. The end of a short leads straight into its start, picture and music. Preview the whole batch in one click, untick the shorts you do not want, and find each file in your project as soon as it is ready.</p>
 <p><strong>0.17.1</strong> · The videos above and below a Triptych now appear in the shot sequence. Replace, exclude or blur each one. The automatic ones stay near your 3★ and better moments and away from what you excluded.</p>
 <p><strong>0.19.1</strong> · Set the glitch from Light to Extreme with a slider. The title is now one word in one colour, such as WHOOP_SESSION_017, sits at the top right and can be hidden in one click.</p>
@@ -869,8 +878,38 @@ function updateBadge(){
   badge.textContent=doc?.name||'Sample project';
   badge.title=(doc?.file||'Sample project')+(dirty?' · Unsaved changes':'');
   badge.classList.toggle('dirty',dirty);
-  document.title=(badge.hidden?'':badge.textContent+' · ')+'FPV Cut '+el('version').textContent
+  document.title=(badge.hidden?'':badge.textContent+' · ')+'FPV Cut '+el('version').textContent;
+  el('showExports').hidden=el('showShorts').hidden=!doc;
+  tellWindow()
 }
+// The Windows application shows this title and asks before it closes.
+let windowState='',windowQueue=Promise.resolve();
+function tellWindow(extra){
+  if(!workspace?.desktop)return Promise.resolve();
+  const next={title:(dirty?'● ':'')+document.title,dirty,busy,...extra},key=JSON.stringify(next);
+  if(key!==windowState){windowState=key;windowQueue=windowQueue.then(()=>post('window',next)).catch(()=>{})}
+  return windowQueue
+}
+// Called by desktop.py when the window is about to close.
+function askClose(){
+  if(el('closeDialog').open)return true;
+  const savable=dirty&&!!doc;
+  el('closeInfo').textContent=(busy?'Work is still in progress and will stop. Exported files that are already finished are kept. ':'')+
+    (dirty?(savable?'You have changes that are not saved.':'This sample is not saved as a project. Your changes will be lost.'):'');
+  el('closeSave').hidden=!savable;el('closeSave').disabled=busy;
+  el('closeDrop').textContent=dirty?'Close without saving':'Close';
+  el('closeDialog').showModal();return true
+}
+function quit(){leaving=true;tellWindow({quit:true})}
+el('closeStay').onclick=()=>el('closeDialog').close();
+el('closeDrop').onclick=quit;
+el('closeSave').onclick=async()=>{
+  el('closeDialog').close();
+  await el('save').onclick();
+  if(!dirty)quit()
+};
+el('showExports').onclick=()=>post('show-files',{folder:'Exports'}).catch(err=>tell(err.message,true));
+el('showShorts').onclick=()=>post('show-files',{folder:'Shorts'}).catch(err=>tell(err.message,true));
 function snapshot(){
   return {...state,selected:current()?.name||''}
 }
@@ -1007,11 +1046,11 @@ el('createProject').onclick=()=>work('Creating project…',async()=>{
   for(const [i,path] of Object.entries(result.copies))proxyFiles.set(media[Number(i)].name,path);
   dirty=false;remember(false);tell('Project created. Choose your playback option.')
 });
-function openWorkspace(action,message){
+function openWorkspace(action,message,payload={}){
   if(dirty&&!confirm('Leave this project without saving your changes?'))return;
   source.pause();el('result').pause();
   return work(message,async()=>{
-    const {url}=await post(action,{});
+    const {url}=await post(action,payload);
     if(url){leaving=true;location.assign(url)}
     else tell('Selection cancelled.')
   })
@@ -1993,8 +2032,8 @@ async function post(action,payload){
   const data=await res.json();if(!res.ok)throw Error(data.error||'Processing failed.');return data
 }
 async function work(message,task){
-  busy=true;draw();tell(message);
-  try{await task()}catch(e){tell(e.message,true)}finally{busy=false;draw()}
+  busy=true;draw();tell(message);tellWindow();
+  try{await task()}catch(e){tell(e.message,true)}finally{busy=false;draw();tellWindow()}
 }
 async function render(preview){
   if(!preview&&!autoReview.confirmExport())return;
@@ -2110,6 +2149,22 @@ el('refreshMusic').onclick=()=>work('Looking for music in the footage folder…'
   media.push(...additions);
   tell(additions.length?additions.length+' new track(s) in the list.':'No new tracks. Add audio to '+workspace.source+' and click Refresh music.')
 });
+function drawRecent(projects){
+  el('recent').hidden=!projects.length;
+  el('recentList').replaceChildren(...projects.map(p=>{
+    const button=document.createElement('button'),name=document.createElement('strong'),info=document.createElement('small');
+    name.textContent=p.name;
+    info.textContent=new Date(p.saved*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+' · '+p.folder;
+    button.append(name,info);
+    button.onclick=()=>openWorkspace('load-project','Opening '+p.name+'…',{recent:p.file});
+    return button
+  }))
+}
+document.addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||e.key.toLowerCase()!=='s')return;
+  e.preventDefault();
+  if(!e.repeat&&workspace?.opened&&!el('save').disabled&&!el('save').hidden&&!document.querySelector('dialog[open]'))el('save').click()
+});
 async function init(){
   for(let i=0;i<76;i++){
     const bar=document.createElement('i');
@@ -2122,7 +2177,7 @@ async function init(){
   el('nav').hidden=!project.opened;
   el('rail').hidden=!project.opened;
   el('start').hidden=!!project.opened;
-  if(!project.opened){buttons();return}
+  if(!project.opened){drawRecent(project.recent||[]);buttons();return}
   media=project.media;
   media.forEach((m,i)=>{
     if(m.kind!=='video')return;
