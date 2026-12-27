@@ -4,6 +4,7 @@
 
 - Set the strength of the glitch with a slider, from Light, as in 0.19.0, to Extreme. Medium is the new default, for existing projects too. The picture still stays clean when a trick lands, and there are never more than three bursts a second.
 - The title reads as one word in one colour, like the stamp of a surveillance camera: WHOOP_SESSION_017. White is the default. A project saved with 0.19.0 keeps its colour.
+- The title moves to the top right. It no longer sits against the picture, whose size changes with the layout.
 - Show or hide the title with one click, without losing the series name.
 
 ## 0.19.0

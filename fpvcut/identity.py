@@ -202,7 +202,7 @@ def opening(look, width, height, extra=''):
     """The opening text, above the middle picture and below the app's tabs."""
     scale = min(width, height)/1080
     size = round(min(124*scale, .87*width/(ADVANCE*max(map(len, look['hook'])))))
-    middle = 320*scale if height > width else 170*scale
+    middle = 336*scale if height > width else 260*scale
     top = middle-size*.9*len(look['hook'])/2
     return [write(line, size, '(w-text_w)/2', round(top+size*.9*k), 'white', scale, extra)
             for k, line in enumerate(look['hook'])]
@@ -226,8 +226,9 @@ def finish(look, width, height, first, frames, slipping=None, matrix='bt709', pi
             grain.append(f"noise=enable='{on}':all_seed={seed+1}:c0s={luma}:c1s={colour}:c2s={colour}:allf=t")
     if 'title' in look:
         size = round(62*scale)
-        y = round(1462*scale) if height > width else round(height-100*scale)
-        texts.append(write(look['title'], size, round(60*scale), y, '0x'+look['colour'][1:], scale))
+        # Top right, below the app's tabs: no layout or camera format moves it.
+        y = round((140 if height > width else 40)*scale)
+        texts.append(write(look['title'], size, f'w-text_w-{round(60*scale)}', y, '0x'+look['colour'][1:], scale))
     if 'hook' in look and first < look['until']:
         texts += opening(look, width, height, f":enable='lt(n,{look['until']-first})'")
     if slipping is None:
