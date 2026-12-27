@@ -84,7 +84,7 @@ function showShortFormat(){
 }
 const layoutBoxes=id=>[...el(id).querySelectorAll('input')];
 function layoutButtons(){
-  for(const box of [...layoutBoxes('batchLayouts'),...layoutBoxes('oneLayouts')])box.disabled=busy;
+  for(const box of layoutBoxes('batchLayouts'))box.disabled=busy;
   for(const button of el('layoutTabs').children)button.disabled=busy;
   for(const id of ['switching','oneSwitching'])el(id).disabled=busy;
   for(const button of el('layoutStrip').children)button.disabled=busy;
@@ -95,7 +95,7 @@ function drawLayouts(){
   drawSwitching();
   if(!batch)return;
   const layouts=layoutsOf(batch.plans[chosen]),tabs=el('layoutTabs');
-  for(const box of layoutBoxes('oneLayouts'))box.checked=layouts.includes(box.value);
+  drawFiles();
   if(!layouts.includes(shown))shown=Object.keys(layoutNames).find(v=>layouts.includes(v));
   tabs.hidden=layouts.length<2;tabs.replaceChildren(make('small','','View'));
   for(const [layout,name] of Object.entries(layoutNames)){
@@ -138,11 +138,26 @@ el('batchLayouts').onchange=()=>{
   if(batch)for(const plan of batch.plans)if(state.compositions[plan.key])delete state.compositions[plan.key].layouts;
   layoutsChanged()
 };
-el('oneLayouts').onchange=()=>{
-  const ticked=tickedLayouts('oneLayouts');
-  if(!ticked)return;
-  saveComposition({layouts:ticked});layoutsChanged()
-};
+// One line per short: the versions to export, and a click to look at it.
+function drawFiles(){
+  const list=el('renderList');list.replaceChildren();
+  batch.plans.forEach((plan,i)=>{
+    const row=make('div','entry'),name=action(shortName(i)+' · '+durationText(plan),()=>selectShort(i)),boxes=make('span','layoutBoxes');
+    name.setAttribute('aria-pressed',String(i===chosen));row.append(name,boxes);
+    for(const [layout,label] of Object.entries(layoutNames)){
+      const box=make('input'),field=make('label');box.type='checkbox';box.value=layout;box.disabled=busy;
+      box.checked=layoutsOf(plan).includes(layout);field.append(box,' '+label);boxes.append(field);
+      box.onchange=()=>{
+        const ticked=[...boxes.querySelectorAll('input')].filter(b=>b.checked).map(b=>b.value);
+        if(!ticked.length){box.checked=true;tell('Keep at least one layout.',true);return}
+        tell('');
+        if(i!==chosen)selectShort(i);
+        saveComposition({layouts:ticked});layoutsChanged()
+      }
+    }
+    list.append(row)
+  })
+}
 
 // A light sketch of what each app draws over the video, to check that nothing
 // important sits below it. Positions change with the phone and the caption.

@@ -1,5 +1,19 @@
 # FPV Cut release history
 
+## 0.17.0
+
+- Cut shorts on the music. FPV Cut listens to the track on your computer and finds its hits, its tempo and its drops. Every cut and every trick lands on a hit, and your marked accents keep priority. Marking accents is now optional for shorts.
+- Set the Pace of the shorts, from Calm (about 4 seconds per shot, as before) to Frantic (about 0.6). Punchy, about one second, is the default. Shots alternate between long, medium and quick.
+- Speed up between tricks. A shot starts at up to about twice its speed, returns to normal on the trick and speeds up again towards the next cut. Calm approaches get the most speed. No picture is shown twice.
+- Zoom in briefly when a trick lands and, less, on each cut. Add contrast and colour to the middle picture. Both can be turned off.
+- Fill quick shorts with the liveliest passages of every flight, including unmarked ones, timed on the beat. Suspected crashes, handling before and after the flight, and calm stretches stay out.
+- Give each short its own part of the track, preferably with a drop early on.
+- Export from the new step 06 Render: the look of the shorts, their files and the full edit. 05 Edit only builds and previews.
+- Place Focus and Triptych changes on the hits of the track instead of even parts of the time between accents.
+- Fade the music out at the end of a short.
+- New projects aim for 15-second shorts instead of 40. Existing projects keep their target, and their shorts change with the new Pace. Choose Calm for the former rhythm.
+- Sort the program into folders. Only what you start and read stays in the main one.
+
 ## 0.16.0
 
 - Build shorts from 5 seconds. The target used to start at 20.

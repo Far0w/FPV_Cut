@@ -13,6 +13,7 @@ from planner import FPS
 from project_files import subfolder
 
 SCHEMA = 'motion-1'
+MUSIC = 'music-1'
 MAX_BYTES = 64 * 1024 * 1024
 
 
@@ -68,6 +69,33 @@ def store_borders(doc, name, stamp, found):
             path.write_text(json.dumps([['borders-1', name, stamp], found]), encoding='utf-8')
         except (OSError, ValueError):
             pass  # Only a cache. The borders are measured again next time.
+
+
+def load_music(doc, name, stamp):
+    """Loudness of the bass and of the drums. The rhythm is read from them again."""
+    if not doc:
+        return None
+    try:
+        path = location(doc, name).with_suffix('').with_suffix('.music.json')
+        if path.is_symlink() or path.stat().st_size > MAX_BYTES:
+            return None
+        key, low, high = json.loads(path.read_text(encoding='utf-8'))
+        if key != [MUSIC, name, stamp] or len(low) != len(high) or any(
+                type(v) is not int or not 0 <= v <= 100000 for v in low+high):
+            return None
+        return [v/100000 for v in low], [v/100000 for v in high]
+    except (OSError, ValueError, TypeError, RecursionError):
+        return None
+
+
+def store_music(doc, name, stamp, levels):
+    if doc:
+        try:
+            path = location(doc, name).with_suffix('').with_suffix('.music.json')
+            rows = [[min(100000, round(v*100000)) for v in band] for band in levels]
+            path.write_text(json.dumps([[MUSIC, name, stamp], *rows], separators=(',', ':')), encoding='utf-8')
+        except (OSError, ValueError):
+            pass  # Only a cache. The track is read again next time.
 
 
 def store(doc, name, stamp, track):

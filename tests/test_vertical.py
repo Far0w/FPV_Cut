@@ -118,9 +118,11 @@ class Switching(unittest.TestCase):
 
     def test_split_keeps_every_frame_in_place(self):
         parts = vertical.pieces(self.plan['segments'], [(135, 60), (240, 90)])
-        self.assertEqual(parts, [('A', 60, 90, False), ('A', 300, 45, False), ('A', 345, 60, True),
+        self.assertEqual([p[:4] for p in parts], [('A', 60, 90, False), ('A', 300, 45, False), ('A', 345, 60, True),
                                  ('A', 405, 45, False), ('B', 0, 60, True), ('A', 600, 30, True),
                                  ('A', 630, 90, False), ('B', 300, 120, False)])
+        # Each part knows its shot and where it starts in it.
+        self.assertEqual([p[4:] for p in parts][:4], [(0, 0), (1, 0), (1, 45), (1, 105)])
         self.assertEqual([p[:3] for p in vertical.pieces(self.plan['segments'])], self.plan['segments'])
 
 

@@ -263,3 +263,18 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #layoutStrip button.three{background:var(--cyan)}
 #layoutStrip button:disabled{opacity:1}
 #outerList summary{cursor:pointer;color:var(--cyan);font-size:.85rem}
+#renderPage .workspace{grid-template-columns:minmax(320px,1fr) minmax(0,1.6fr)}
+#renderTabs{margin-bottom:14px}
+#renderTabs [aria-pressed=true],#renderList [aria-pressed=true]{background:var(--accent);color:#101112}
+#renderPage .stack>*{margin-top:0}
+#renderFull,#renderEmpty{max-width:640px}
+#renderList .entry{flex-wrap:wrap;gap:8px 14px;padding:10px 4px}
+#renderFull[hidden],#renderEmpty[hidden],#renderShorts[hidden]{display:none}
+#paceField{display:block;font-size:.85rem;color:var(--sub)}
+#paceField span{color:#fff}
+#pace{display:block;width:100%;margin:8px 0 0;padding:0;accent-color:var(--accent)}
+#shortScreen{margin-top:12px}
+#shortScreen small{display:block;overflow-wrap:anywhere}
+#shortScreen small[hidden]{display:none}
+#shortScreen #previewTools{margin-bottom:8px}
+@media(max-width:1000px){#renderPage .workspace{grid-template-columns:minmax(0,1fr)}}

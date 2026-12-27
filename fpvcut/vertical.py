@@ -12,6 +12,7 @@ from collections import defaultdict
 
 from framing import cover, even
 from motion import STEP
+from moves import sources
 from planner import FPS, STRUCTURES, subtract
 
 WIDTH, HEIGHT = 1080, 1920
@@ -28,6 +29,7 @@ ENDING = 8*FPS         # Landing, disarming and handling
 CALM = 3.4, 5.0         # Average and peak change on screen, at playback speed
 GROUNDED = 3           # Below this change at normal speed, the drone hardly flies
 LINE = 4
+CONTRAST = 'eq=contrast=1.18:saturation=1.25:gamma=0.95'
 
 
 def check_layouts(value):
@@ -100,16 +102,17 @@ def switches(plan, marks, beats, stars, rate=SWITCHING):
     """
     period, share, least, part = PACE[rate]
     tricks, cuts, total = {}, set(), 0
-    for index, (_, start, size) in zip(plan['order'], plan['segments']):
+    moves = plan.get('moves') or [None]*len(plan['order'])
+    for index, (_, start, size), move in zip(plan['order'], plan['segments'], moves):
         cuts.add(total)
         if index is not None:
-            tricks[total+marks[index]-start] = 10+stars[index]
+            tricks[total+(move[0] if move else marks[index]-start)] = 10+stars[index]
         total += size
-    # Without a tempo, even parts of the time between two accents are the
-    # likeliest place for a beat.
     marked = sorted({at for at, _ in beats})
-    points = cuts | set(marked)
-    for a, b in zip(marked, marked[1:]) if part else ():
+    points = cuts | set(marked) | set(plan.get('hits', ()))
+    # When nobody listened to the track, even parts of the time between two
+    # accents are the likeliest place for a beat.
+    for a, b in zip(marked, marked[1:]) if part and 'hits' not in plan else ():
         count = 2**max(0, int(math.log2(max(1, (b-a)/FPS/part))))
         points |= {round(a+(b-a)*n/count) for n in range(1, count)}
     points = sorted(t for t in points if 0 < t < total and t not in tricks)
@@ -150,14 +153,17 @@ def switches(plan, marks, beats, stars, rate=SWITCHING):
 
 
 def pieces(segments, passages=()):
-    """Split the shots where the layout changes: name, source, length, inside."""
+    """Split the shots where the layout changes.
+
+    Name, source, length, inside, then the shot and where the part starts in it.
+    """
     result, cursor = [], 0
     changes = {t for start, frames in passages for t in (start, start+frames)}
-    for name, start, size in segments:
+    for k, (name, start, size) in enumerate(segments):
         cuts = sorted({0, size} | {t-cursor for t in changes if 0 < t-cursor < size})
         for a, b in zip(cuts, cuts[1:]):
             inside = any(t <= cursor+a < t+n for t, n in passages)
-            result.append((name, start+a, b-a, inside))
+            result.append((name, start+a, b-a, inside, k, a))
         cursor += size
     return result
 
@@ -196,7 +202,7 @@ def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None):
     slots = [dict(slot=f'{band}-{k}', band=band, start=start, frames=frames)
              for k, (start, frames) in enumerate(passages) for band in ('top', 'bottom')]
     used = defaultdict(list)
-    for name, start, size in plan['segments']:
+    for name, start, size in sources(plan):
         used[name].append((start, start+size))
 
     def need(slot, name):
@@ -270,18 +276,20 @@ def shade(light, colour):
     return f"lutyuv=y='16+(val-16)*{light}':u='128+(val-128)*{colour}':v='128+(val-128)*{colour}'"
 
 
-def graph(layout, width, height, main, outer, flags='lanczos'):
+def graph(layout, width, height, main, outer, flags='lanczos', punch='', contrast=False):
     """Join the three bands. Inputs are filter chains that end on 30 fps frames.
 
     main and each outer item are (chain, picture, matrix). An outer item is
-    None to extend the main picture, dark and blurred.
+    None to extend the main picture, dark and blurred. punch is a filter for
+    the main picture alone. The outer bands stay still.
     """
     heights = [even(h*height/HEIGHT) for h in BANDS[layout]]
     heights[1] = height-heights[0]-heights[2]
     chain, pic, matrix = main
     blurred = sum(item is None for item in outer)
     steps = [f"[0:v:0]{chain},split={1+bool(blurred)}[main]"+('[back]' if blurred else ''),
-             f"[main]{cover(pic, width, heights[1], matrix, flags)}[middle]"]
+             f"[main]{punch+',' if punch else ''}{cover(pic, width, heights[1], matrix, flags)}"
+             f"{','+CONTRAST if contrast else ''}[middle]"]
     names = ['', '[middle]', '']
     if blurred:
         # A wide blur loses nothing at quarter size and renders much faster.

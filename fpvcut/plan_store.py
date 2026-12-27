@@ -11,11 +11,12 @@ import tempfile
 from pathlib import Path
 
 import analysis_cache
+import moves
 from planner import FPS, reused_frames
 from project_files import subfolder
 
 # Change this name whenever the same input can give another edit.
-ENGINE = 'plan-16'
+ENGINE = 'plan-17'
 KINDS = 'long', 'shorts'
 KEEP = 3
 
@@ -94,7 +95,8 @@ def revive(plan, clips, sources):
                       for i, s in zip(plan['order'], segments))
               and all(number(p['clip'], 0) and p['clip'] in plan['order'] for p in plan['pairs'])
               and number(plan['start'], 0) and plan['frames'] == sum(n for _, _, n in segments)
-              and not plan.get('error') and not reused_frames(segments))
+              and not plan.get('error') and moves.valid(plan.get('moves', [None]*len(segments)), segments)
+              and not reused_frames(moves.sources(dict(plan, segments=segments))))
         if not ok:
             return None
         plan = dict(plan, segments=segments)
