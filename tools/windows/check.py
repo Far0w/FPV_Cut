@@ -146,9 +146,11 @@ def main():
         assert not caches(), caches()
 
         step('Open a project by its file')
+        begin = time.monotonic()
         os.startfile(project)
         page = page_of(play)
         page.wait_for_selector('#editor:not([hidden])')
+        print(f'  ready after {time.monotonic()-begin:.1f} s')
         wait('the window title', lambda: windows('Vol d’été'))
         page.wait_for_function("document.getElementById('source').readyState>=2")
         page.evaluate("document.getElementById('source').muted=true;document.getElementById('source').play()")
@@ -199,6 +201,8 @@ def main():
         page.click('#goEdit')
         page.wait_for_selector('#render', state='attached')
         page.wait_for_function('cutPlan&&cutPlan.frames&&!cutPlan.error', timeout=300000)
+        # Export although the auto cuts are not reviewed.
+        page.on('dialog', lambda dialog: dialog.accept())
         page.evaluate("void render(false)")
         name = 'ffmpeg-win-x86_64-v9.0.2.exe'
         wait('FFmpeg', lambda: running(name), 60)
