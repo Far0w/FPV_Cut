@@ -14,7 +14,7 @@ from planner import reused_frames
 import analysis_cache
 import plan_store
 
-DEMO = Path(__file__).parent.resolve()/'shorts-demo'
+DEMO = Path(__file__).resolve().parent.parent/'demos'/'shorts-demo'
 
 
 def demo():
@@ -235,8 +235,8 @@ class WindowsRegistration(unittest.TestCase):
             registry.CreateKey.assert_not_called()
             win.register()
         values = {args[0]: args[-1] for args, _ in registry.SetValueEx.call_args_list}
-        base = Path(win.__file__).resolve().parent
+        base = Path(win.__file__).resolve().parent.parent
         self.assertEqual(values[win.ROOT+'.fpv'], win.CLASS)
-        self.assertEqual(values[win.ROOT+win.CLASS+r'\DefaultIcon'], f'"{base/"FPV-Cut.ico"}",0')
+        self.assertEqual(values[win.ROOT+win.CLASS+r'\DefaultIcon'], f'"{base/"assets"/"FPV-Cut.ico"}",0')
         self.assertEqual(values[win.ROOT+win.CLASS+r'\shell\open\command'],
                          f'"{sys.executable}" "{base/"app.py"}" --open-fpv --load "%1"')

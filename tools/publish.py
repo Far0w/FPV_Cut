@@ -1,4 +1,5 @@
 """Publish the reviewed index, or retry a previously tagged release."""
+import os
 import re
 import subprocess
 import sys
@@ -15,15 +16,16 @@ def require(ok, message):
 
 
 def main():
+    os.chdir(Path(__file__).resolve().parent.parent)
     require(git("branch", "--show-current") == "main", "Switch to main first.")
     require(git("remote", "get-url", "--push", "origin") ==
             "https://github.com/Far0w/FPV_Cut.git", "Check origin first.")
     require(not git("diff", "--name-only"), "Review and stage outstanding edits first.")
     require(not git("ls-files", "--others", "--exclude-standard"), "Review untracked files first.")
     version = re.search(r"""^VERSION = ['"]([0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?)['"]""",
-                        Path("app.py").read_text(encoding="utf-8"), re.M).group(1)
+                        Path("fpvcut/app.py").read_text(encoding="utf-8"), re.M).group(1)
     tag = "v" + version
-    for name in ("README.md", "interface.html", "CHANGELOG.md"):
+    for name in ("README.md", "fpvcut/web/interface.html", "CHANGELOG.md"):
         require(version in Path(name).read_text(encoding="utf-8"), "Update " + name)
     staged = git("diff", "--cached", "--name-only")
     exists = git("tag", "--list", tag)

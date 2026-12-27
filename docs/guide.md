@@ -54,7 +54,7 @@ FPV Cut keeps the finished long edit and the last batches of shorts in `.fpv-cut
 If the native picker is unavailable, supply paths in the terminal. Use an existing parent directory and a new project name. For example, from the extracted application folder:
 
 ```sh
-python3 app.py example --work-dir . --name "Test flight"
+python3 app.py demos/example --work-dir . --name "Test flight"
 python3 app.py --load "Test flight/Test flight.fpv"
 ```
 
@@ -228,8 +228,8 @@ Click **Try sample project**, then **05 Edit** and **Preview edit**. The built-i
 
 ## Local checks
 
-Run `python -m unittest -v` in the extracted folder to exercise the planner, detection, project compatibility, playback copies and real FFmpeg exports. Tests use temporary folders.
+Run `python -m unittest discover -v` in the extracted folder to exercise the planner, detection, project compatibility, playback copies and real FFmpeg exports. Tests use temporary folders.
 
 ## Releases
 
-Open **Changelog** at the bottom of the editor. For each new iteration, update `VERSION` in `app.py` and add an entry to the changelog.
+Open **Changelog** at the bottom of the editor. For each new iteration, update `VERSION` in `fpvcut/app.py` and add an entry to the changelog.

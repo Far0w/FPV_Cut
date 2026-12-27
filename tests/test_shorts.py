@@ -1,4 +1,4 @@
-"""Run locally with python -m unittest -v, using Python and FFmpeg only."""
+"""Run locally with python -m unittest discover -v, using Python and FFmpeg only."""
 import json
 from pathlib import Path
 import tempfile
@@ -13,7 +13,7 @@ from project_files import Document, validate, read_document
 from shorts import Shorts
 import tags
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent/'demos'
 
 
 def clips(n=12):

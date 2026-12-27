@@ -22,7 +22,7 @@
 
 ### Regression flights
 
-Use shorts-demo without preset markers. Select motion.mp4 and timing.m4a in Adaptive. Mark unlocked 5-star tricks at 3, 20 and 37 seconds with two seconds on each side. Place accents at 2, 8 and 14 seconds.
+Use demos/shorts-demo without preset markers. Select motion.mp4 and timing.m4a in Adaptive. Mark unlocked 5-star tricks at 3, 20 and 37 seconds with two seconds on each side. Place accents at 2, 8 and 14 seconds.
 
 | Case | Historical 0.12.1 baseline | Review check |
 | --- | --- | --- |
