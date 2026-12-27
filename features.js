@@ -7,6 +7,7 @@ function action(text,fn){
   const button=make('button','',text);button.type='button';button.disabled=busy;button.onclick=fn;return button
 }
 const tagKey=t=>t.trim().replace(/\s+/g,' ').toLowerCase();
+const isHook=clip=>clip.tags?.some(t=>tagKey(t)==='hook');
 const isCrash=clip=>clip.tags?.some(t=>tagKey(t)==='crash');
 let tricks=[],draftTags=[],browse=false;
 const tagInput=el('tagInput');
@@ -145,7 +146,7 @@ function drawCrashes(){
     const message=scanErrors.get(name);
     const row=make('div','entry');
     row.append(make('span','marker-title error',name+' · '+message),
-      action('Retry',async()=>{try{await scanOne(name)}catch(err){drawCrashes()}}));
+      action('Retry',async()=>{try{await scanOne(name,true)}catch(err){drawCrashes()}}));
     list.append(row)
   }
   el('resetIgnored').hidden=!ignoredHere().length;
@@ -164,10 +165,11 @@ const shortVideo=el('shortVideo'),shortPanel=el('shortWorkspace');
 const toggles=['diversity','avoidReuse','includeCrashes'];
 let batch=null,chosen=0;
 function shortButtons(){
-  for(const id of ['longEdit','shortCount','shortDuration',...toggles])el(id).disabled=busy;
+  for(const id of ['longEdit','shortCount','shortDuration','shortStructure','openWith','oneStructure','undoSwaps',...toggles])el(id).disabled=busy;
   el('toShorts').disabled=busy;
   el('shorts').disabled=el('previewShort').disabled=busy||!batch||!!formatError;
-  for(const button of el('shortList').children)button.disabled=busy;
+  for(const button of [...el('shortList').children,...shortPanel.querySelectorAll('.shotTools button')])button.disabled=busy;
+  drawSeek();
   layoutButtons();
   const eligible=state.clips.filter(c=>c.rating>=3&&c.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(c)));
   const canPlan=eligible.length&&state.beats.length;
@@ -175,7 +177,7 @@ function shortButtons(){
   const count=pendingHits().length;
   el('shortInput').textContent=(!eligible.length?'Mark a synced 3–5★ moment outside a crash.':
     !state.beats.length?'Mark at least one music accent.':
-    eligible.length+' synced candidate(s) · '+state.beats.filter(b=>b.rating>=4).length+' strong accents')+
+    eligible.length+' synced candidate(s) · '+(state.shortOptions.structure==='impact'?eligible.filter(isHook).length+' tagged Hook · ':'')+state.beats.filter(b=>b.rating>=4).length+' strong accents')+
     (videos.length>scanned.size+scanErrors.size?' · Crash scan in progress.':'')+
     (count?' · '+count+' possible crash(es) pending review. Unconfirmed suggestions do not exclude footage.':'')+
     (formatError?' · '+formatError:'')
@@ -186,7 +188,8 @@ function showShorts(){
   el('editor').hidden=el('montage').hidden=el('setup').hidden=true;
   shortPanel.hidden=false;
   el('shortCount').value=state.shortOptions.count;
-  el('shortDuration').value=state.shortOptions.duration;
+  el('shortDuration').value=state.shortOptions.duration;showMargin();
+  el('shortStructure').value=state.shortOptions.structure;
   for(const id of toggles)el(id).checked=state.shortOptions[id];
   drawLayouts();showShortFormat();
   if(batch)loadComposition();
@@ -194,8 +197,12 @@ function showShorts(){
 }
 el('toShorts').onclick=showShorts;
 
+// The times of the sequence are links while a preview is on screen.
+function drawSeek(){
+  for(const button of el('shortSequence').querySelectorAll('.seekMarker'))button.disabled=busy||shortVideo.hidden
+}
 function clearVideo(){
-  shortVideo.pause();shortVideo.removeAttribute('src');shortVideo.load();shortVideo.hidden=true;drawZones();
+  shortVideo.pause();shortVideo.removeAttribute('src');shortVideo.load();shortVideo.hidden=true;drawZones();drawSeek();
   el('previewHint').textContent='Preview uses available playback copies. Export always uses the originals.'
 }
 function resetBatch(){
@@ -210,15 +217,21 @@ function shortSettings(){
   const options=state.shortOptions;
   options.count=Number(el('shortCount').value);
   if(el('shortDuration').checkValidity())options.duration=el('shortDuration').valueAsNumber;
+  options.structure=el('shortStructure').value;
   for(const id of toggles)options[id]=el(id).checked;
+  showMargin();
   remember();shortButtons()
 }
-for(const id of ['shortCount','shortDuration',...toggles])el(id).oninput=shortSettings;
+for(const id of ['shortCount','shortDuration','shortStructure',...toggles])el(id).oninput=shortSettings;
+function showMargin(){
+  const margin=Math.min(3,.15*state.shortOptions.duration);
+  el('shortMargin').textContent='±'+Number(margin.toFixed(1))+' s'
+}
 const durationText=plan=>Number((plan.frames/plan.fps).toFixed(2))+' s';
 const musicRange=plan=>time(plan.start/plan.fps)+' – '+time((plan.start+plan.frames)/plan.fps);
 const shortName=i=>'Short '+String(i+1).padStart(2,'0');
-function selectShort(i){
-  chosen=i;showVersion();
+function selectShort(i,at=0){
+  chosen=i;showVersion(at);
   const plan=batch.plans[i];
   [...el('shortList').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
   el('shortReview').hidden=false;el('shortEmpty').hidden=true;
@@ -229,6 +242,7 @@ function selectShort(i){
   const sequence=el('shortSequence');sequence.replaceChildren();
   const pairByClip=new Map(plan.pairs.map(p=>[p.clip,p]));
   let cursor=0;
+  drawOpening(plan);
   plan.segments.forEach(([name,offset,size],k)=>{
     const index=plan.order[k],clip=index===null?null:state.clips[index],beat=pairByClip.get(index);
     const row=make('div','entry'),label=make('span','marker-title',clip?clipTitle(clip):'Auto cut');
@@ -237,38 +251,104 @@ function selectShort(i){
     if(beat)info.push('Accent '+time(beat.beat)+' · '+beat.rating+'★');
     else if(clip)info.push(clip.sync===false?'Free shot':'Extra moment');
     if(plan.shared.includes(index))info.push('Shared');
+    if(index!==null&&index===plan.opening)info.push('Opening');
     label.append(make('small','',info.join(' · ')));
     addChips(label,clip?.tags);
-    row.append(make('span','stamp',time(cursor/plan.fps)),label,make('span','starsText',clip?clip.rating+'★':''));
+    if(!clip){
+      const tools=make('span','bar shotTools');
+      const swap=action('Replace',()=>reviseShort({swaps:[...(shortEdit().swaps||[]),[name,offset,size]]},'Finding another passage…'));
+      swap.title='Another passage of the same length, in this short only';
+      const drop=action('Exclude',()=>excludeShot(name,offset,size));
+      drop.title='Never use this passage again, in shorts or in the long edit';
+      tools.append(swap,drop);label.append(tools)
+    }
+    const seek=action(time(cursor/plan.fps),()=>{shortVideo.currentTime=+row.dataset.start});
+    seek.className='stamp seekMarker';seek.title='Show in the preview';
+    row.append(seek,label,make('span','starsText',clip?clip.rating+'★':''));
     sequence.append(row);cursor+=size
   });
   const marked=plan.order.filter(n=>n!==null);
+  const undo=el('undoSwaps');undo.hidden=!plan.replaced;
+  if(plan.exhausted)tell('No other moving passage of this length is left. Cut kept.',true);
   el('shortStats').textContent=marked.length+' moments · '+plan.pairs.length+' synced · '+plan.average+'★ avg.'
 }
 shortVideo.ontimeupdate=()=>{
   for(const row of el('shortSequence').children)
     row.classList.toggle('active',!shortVideo.hidden&&shortVideo.currentTime>=+row.dataset.start&&shortVideo.currentTime<+row.dataset.stop)
 };
-el('buildShorts').onclick=()=>{
+function drawShortList(){
+  el('shortList').replaceChildren();
+  batch.plans.forEach((plan,i)=>{
+    const button=action('',()=>selectShort(i)),heading=make('span','bar',shortName(i)+' · '+durationText(plan));
+    const flag=plan.warnings.length;
+    heading.append(make('span','quality'+(flag?' caution':''),flag?'Review':'Ready'));
+    button.append(heading,make('small','',plan.average+'★ · '+musicRange(plan)));
+    el('shortList').append(button)
+  })
+}
+// Changes to one short. The rest of the batch keeps its sequences.
+const shortEdit=()=>state.compositions[batch.plans[chosen].key]||{};
+const clipPlace=clip=>({name:clip.name,t:clip.t});
+const samePlace=(clip,place)=>!!place&&clip.name===place.name&&Math.round(clip.t*30)===Math.round(place.t*30);
+const clipOption=(clip,i)=>new Option(clipTitle(clip)+(clip.tags?.length?' · '+clip.tags.join(', '):'')+' · '+clip.rating+'★ · '+clip.name+(clip.label?' '+time(clip.t):''),String(i));
+function drawOpening(plan){
+  const edit=state.compositions[plan.key]||{},list=el('openWith');
+  const structure=edit.structure||state.shortOptions.structure;
+  list.replaceChildren(new Option(structure==='impact'?'Automatic · Hook tags first':'Automatic',''));
+  state.clips.forEach((clip,i)=>{
+    if(clip.rating>=3&&clip.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(clip)))list.append(clipOption(clip,i))
+  });
+  const current=state.clips.findIndex(c=>samePlace(c,edit.opening));
+  list.value=current>=0?String(current):'';if(list.selectedIndex<0)list.value='';
+  el('oneStructure').value=edit.structure||''
+}
+function reviseShort(change,message){
+  const at=shortVideo.hidden?0:shortVideo.currentTime;
+  return work(message,async()=>{
+    const key=batch.plans[chosen].key,before=state.compositions[key];
+    saveComposition(change);
+    try{
+      const next=await post('plan-shorts',{...state,batchId:batch.id});
+      for(const old of [...previews.keys()])if(old.startsWith(chosen+'|'))previews.delete(old);
+      batch=next;exportOutdated();drawShortList();
+      tell('Short updated. Preview it again.');selectShort(chosen,at)
+    }catch(err){
+      if(before)state.compositions[key]=before;else delete state.compositions[key];
+      throw err
+    }
+  })
+}
+// Another opening or structure gives another sequence: earlier choices made
+// on its shots no longer apply.
+const fresh={swaps:undefined,picks:undefined};
+el('openWith').onchange=()=>{
+  const clip=state.clips[el('openWith').value];
+  reviseShort({...fresh,opening:clip&&el('openWith').value!==''?clipPlace(clip):undefined},'Changing the opening…')
+};
+el('oneStructure').onchange=()=>reviseShort({...fresh,structure:el('oneStructure').value||undefined},'Changing the structure…');
+el('undoSwaps').onclick=()=>reviseShort({swaps:undefined},'Restoring the first cuts…');
+async function excludeShot(name,start,size){
+  const index=chosen;
+  state.cutHistory.push({exclude:true,item:{name,start,end:start+size,kind:'Auto cut',reason:'Shorts'}});
+  autoReview.restore();changed();
+  await buildBatch(index);
+  if(batch)tell('Passage excluded everywhere. Restore it in 02 Mark, Excluded footage.')
+}
+el('buildShorts').onclick=()=>buildBatch(0);
+function buildBatch(index){
   if(!el('shortDuration').reportValidity())return;
   resetBatch();
   return work('Matching moments with music…',async()=>{
     el('batchInfo').textContent='Checking motion and building sequences…';
-    try{batch=await post('plan-shorts',state)}
+    try{batch=await withProgress('Building the shorts',()=>post('plan-shorts',state))}
     catch(err){el('batchInfo').textContent=err.message;throw err}
     const notes=Object.entries(batch.excluded).map(([reason,n])=>n+' '+reason);
     el('batchInfo').textContent=notes.length?'Skipped · '+notes.join(' · '):'';
     el('shortResults').hidden=false;
-    batch.plans.forEach((plan,i)=>{
-      const button=action('',()=>selectShort(i)),heading=make('span','bar',shortName(i)+' · '+durationText(plan));
-      const flag=plan.warnings.length;
-      heading.append(make('span','quality'+(flag?' caution':''),flag?'Review':'Ready'));
-      button.append(heading,make('small','',plan.average+'★ · '+musicRange(plan)));
-      el('shortList').append(button)
-    });
-    selectShort(0);tell('Shorts ready for review.')
+    drawShortList();tell('Shorts ready for review.');
+    selectShort(Math.min(index,batch.plans.length-1))
   })
-};
+}
 el('previewShort').onclick=()=>work('Rendering short preview…',async()=>{
   const key=versionKey();
   clearVideo();
@@ -436,6 +516,40 @@ function drawQueuePage(){
   }
 }
 
+// Show how far planning is. Counters come from the server. A stage whose
+// length nobody knows shows a moving bar instead of an invented percentage.
+const STAGES={'Reading the files':[0,45],'Loading motion analysis':[45,60],'Replacing excluded cuts':[65,99]};
+async function withProgress(title,task,read=null){
+  const panel=el('encoding'),bar=el('encodeBar'),label=el('encodeLabel'),stats=el('encodeStats');
+  const started=performance.now();
+  let active=true,timer,shown=0;
+  const clock=s=>time(Math.round(s)).slice(0,-3);
+  function draw(percent,text,estimate){
+    const seconds=(performance.now()-started)/1000;
+    label.textContent=text+(percent===null?'…':' · '+Math.floor(percent)+'%');
+    if(percent===null)bar.removeAttribute('value');else bar.value=percent;
+    const left=seconds*(100-percent)/percent;
+    stats.textContent='Elapsed '+clock(seconds)+(estimate&&percent>3&&seconds>3?' · About '+clock(left)+' left':'');
+    panel.hidden=false
+  }
+  async function poll(){
+    try{
+      const data=await (await fetch('plan-progress',{cache:'no-store'})).json();
+      if(!active)return;
+      if(read){const now=read(data);draw(Math.min(99,now.percent),now.label,now.estimate)}
+      else{
+        const range=STAGES[data.stage];
+        if(range&&data.total)shown=Math.max(shown,range[0]+(range[1]-range[0])*data.done/data.total);
+        draw(range?shown:null,data.stage?data.stage+(data.total?' '+data.done+' / '+data.total:''):title)
+      }
+    }catch{/* The request itself reports any real error. */}
+    finally{if(active)timer=setTimeout(poll,200)}
+  }
+  // Most plans come back at once. Do not flash a panel for them.
+  timer=setTimeout(poll,350);
+  try{return await task()}
+  finally{active=false;clearTimeout(timer);panel.hidden=true}
+}
 async function exportJob(endpoint,payload){
   const job=crypto.randomUUID?.()||String(Date.now()),started=performance.now();
   const panel=el('encoding'),bar=el('encodeBar'),label=el('encodeLabel'),stats=el('encodeStats');

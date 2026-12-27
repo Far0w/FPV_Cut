@@ -1,4 +1,5 @@
 """Integration checks for .fpv projects, masks, local repair and motion reuse."""
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -11,6 +12,7 @@ from project_files import Document, read_document, validate
 from review_cuts import verify_ranges, exclusions, rejected_rows
 from planner import reused_frames
 import analysis_cache
+import plan_store
 
 DEMO = Path(__file__).parent.resolve()/'shorts-demo'
 
@@ -112,6 +114,75 @@ class Persistence(unittest.TestCase):
             self.assertEqual(changed.saved['cutHistory'],[])
             changed.scan_motion(name)
             self.assertEqual(scan.call_count,4)
+
+    def test_computed_edits_are_kept(self):
+        p, d = self.p, self.data
+        d['shortOptions'] = dict(count=2,duration=7,structure='impact')
+        first = p.plan(d)
+        d['cutHistory'] = [dict(item=a,exclude=True) for a in first['additions'][:2]]
+        plan, batch = p.plan(d), p.plan_shorts(d)
+        self.doc.save(p,d,VERSION)
+        sidecar = plan_store.location(self.doc)
+        self.assertTrue(sidecar.is_file())
+        same = lambda a,b: self.assertEqual(json.loads(json.dumps(a)),json.loads(json.dumps(b)))
+        def none(*args,**kwargs):
+            raise AssertionError('Planned again')
+        # From the cache, then from the .fpv file alone. No file is even opened.
+        for clear in (False,True):
+            if clear:
+                sidecar.unlink()
+            opened = self.reopen()
+            with patch('app.Adaptive',none), patch('app.Shorts',none), patch.object(opened,'probe',none):
+                same(opened.plan(opened.saved),plan)
+                same(opened.plan_shorts(opened.saved),batch)
+            # One more exclusion continues from there, exactly like the original.
+            more = dict(d,cutHistory=d['cutHistory']+[dict(item=plan['additions'][-1],exclude=True)])
+            fresh = Project(self.folder,self.root)
+            same(opened.plan(more),fresh.plan(more))
+            same(self.reopen().plan(dict(d,cutHistory=[])),first)
+        # Any change that matters plans again.
+        for change in (dict(clips=d['clips'][:-1]),dict(beats=d['beats'][:-1]),dict(allFlights=False)):
+            with patch('app.Adaptive',side_effect=ZeroDivisionError), self.assertRaises(ZeroDivisionError):
+                self.reopen().plan(dict(d,**change))
+        with patch('app.Shorts',side_effect=ZeroDivisionError), self.assertRaises(ZeroDivisionError):
+            self.reopen().plan_shorts(dict(d,shortOptions=dict(d['shortOptions'],duration=8)))
+        (self.folder/'motion.mp4').touch()
+        with patch('app.Adaptive',side_effect=ZeroDivisionError), self.assertRaises(ZeroDivisionError):
+            self.reopen().plan(d)
+
+    def test_damaged_or_unsafe_stored_edits_are_ignored(self):
+        p, d = self.p, self.data
+        plan = p.plan(d)
+        self.doc.save(p,d,VERSION)
+        plan_store.location(self.doc).unlink()
+        good = read_document(self.doc.path)[0]
+        def attempt(change):
+            bad = json.loads(json.dumps(good))
+            change(bad['plans'])
+            self.doc.path.write_text(json.dumps(bad),encoding='utf-8')
+            self.assertEqual(self.reopen().plan(d)['segments'],plan['segments'])
+        def segment(value):
+            return lambda plans: plans['long'][0]['plan']['segments'].__setitem__(0,value)
+        for change in (lambda plans: plans.clear(), segment(['../other.mp4',0,30]), segment(['motion.mp4',-5,30]),
+                       segment('x'), segment(['motion.mp4',0,10**9]),
+                       lambda plans: plans['long'][0].update(rows=3), lambda plans: plans['long'][0].update(built=9),
+                       lambda plans: plans.update(long='x'), lambda plans: plans.update(long=[None,{}])):
+            attempt(change)
+            plan_store.location(self.doc).unlink(missing_ok=True)
+
+    def test_unreadable_flight_is_not_scanned_twice(self):
+        (self.folder/'broken.mp4').write_bytes(b'not a video')
+        p = Project(self.folder,self.root)
+        with patch('app.Project.video_info',return_value=(320,180,'h264')), \
+                patch('app.Project.duration',return_value=60.0), \
+                patch('app.scan',side_effect=ValueError('Damaged')) as scan:
+            for _ in range(3):
+                with self.assertRaisesRegex(ValueError,'Damaged'):
+                    p.scan_motion('broken.mp4')
+            self.assertEqual(scan.call_count,1)
+            with self.assertRaises(ValueError):
+                p.scan_motion('broken.mp4',force=True)
+            self.assertEqual(scan.call_count,2)
 
     def test_legacy_json_preserved(self):
         old = self.doc.path.with_suffix('.json')

@@ -1,7 +1,8 @@
 """1080 x 1920 compositions: Focus and Triptych. Source times are 30 fps ticks.
 
-The planned sequence of a short never changes with its layout. Triptych adds
-slow, calm footage above and below. Every outer cut falls on a main cut.
+The planned sequence of a short never changes with its layout. The Triptych
+version alternates: slow, calm footage above and below on the way to a trick,
+Focus on the trick. Tricks and music do not move by a single frame.
 """
 import hashlib
 import json
@@ -11,15 +12,21 @@ from collections import defaultdict
 
 from framing import cover, even
 from motion import STEP
-from planner import FPS, subtract
+from planner import FPS, STRUCTURES, subtract
 
 WIDTH, HEIGHT = 1080, 1920
 LAYOUTS = ('focus', 'triptych', 'original')
 BANDS = {'focus': (480, 960, 480), 'triptych': (640, 640, 640)}
-HOLD = 3*FPS            # Shortest time an outer shot stays on screen
+# How often the layout changes: seconds between two returns to Focus, share of
+# Triptych in between, fewest frames either layout stays on screen, and shortest
+# even part, in seconds, of the time between two music accents. With 0, only
+# tricks and strong accents bring Focus back. None also skips some of them.
+PACE = {1: (10, .3, 30, None), 2: (7, .4, 30, None), 3: (4.5, .45, 30, 0), 4: (2.7, .5, 22, 1), 5: (1.7, .55, 18, .6)}
+SWITCHING = 3
 SAFETY = 3*FPS          # Keep clear of signal loss
 ENDING = 8*FPS         # Landing, disarming and handling
 CALM = 3.4, 5.0         # Average and peak change on screen, at playback speed
+GROUNDED = 3           # Below this change at normal speed, the drone hardly flies
 LINE = 4
 
 
@@ -36,6 +43,14 @@ def chosen_layouts(options, choice):
                    for d in (choice, options) if 'layouts' in d or 'layout' in d), ['focus'])
     check_layouts(picked)
     return [v for v in LAYOUTS if v in picked]
+
+
+def switching(options, choice):
+    """How often one short changes layout. A short can differ from the batch."""
+    rate = choice.get('switching', options.get('switching', SWITCHING))
+    if type(rate) is not int or rate not in PACE:
+        raise ValueError(f'Layout changes must be a whole number from 1 to {max(PACE)}.')
+    return rate
 
 
 def plan_key(plan):
@@ -59,27 +74,100 @@ def check_compositions(items):
                     isinstance(pick, dict) and isinstance(pick.get('name'), str)
                     and type(pick.get('start')) is int and 0 <= pick['start'] < 2**40):
                 raise ValueError('Invalid outer shot.')
+        if not moment(item.get('opening')) or item.get('structure', 'free') not in STRUCTURES:
+            raise ValueError('Invalid short opening or structure.')
+        switching({}, item)
+        swaps = item.get('swaps', [])
+        if not isinstance(swaps, list) or len(swaps) > 500 or not all(
+                isinstance(s, list) and len(s) == 3 and isinstance(s[0], str)
+                and all(type(n) is int and 0 <= n < 2**40 for n in s[1:]) for s in swaps):
+            raise ValueError('Invalid replaced cut.')
 
 
-def groups(plan):
-    """Merge short main shots, so the outer pictures do not flicker."""
-    result, start, size, cursor = [], 0, 0, 0
-    for _, _, n in plan['segments']:
-        size += n
-        cursor += n
-        if size >= HOLD:
-            result.append((start, size))
-            start, size = cursor, 0
-    if size:
-        if result and size < HOLD*2//3:
-            start, before = result.pop()
-            size += before
-        result.append((start, size))
+def moment(value):
+    """Clips have no identity of their own: name them by flight and time."""
+    return value is None or (isinstance(value, dict) and isinstance(value.get('name'), str)
+                             and type(value.get('t')) in (int, float) and 0 <= value['t'] < 1e9)
+
+
+def switches(plan, marks, beats, stars, rate=SWITCHING):
+    """Passages of a short shown as a Triptych, as (first frame, length).
+
+    Every trick lands in Focus: a passage leads up to it and ends exactly on
+    it, so the picture grows with the action. Other changes fall on cuts and on
+    the music. beats holds (frame, rating) pairs, counted from the first frame
+    of the short. A higher rate changes more often.
+    """
+    period, share, least, part = PACE[rate]
+    tricks, cuts, total = {}, set(), 0
+    for index, (_, start, size) in zip(plan['order'], plan['segments']):
+        cuts.add(total)
+        if index is not None:
+            tricks[total+marks[index]-start] = 10+stars[index]
+        total += size
+    # Without a tempo, even parts of the time between two accents are the
+    # likeliest place for a beat.
+    marked = sorted({at for at, _ in beats})
+    points = cuts | set(marked)
+    for a, b in zip(marked, marked[1:]) if part else ():
+        count = 2**max(0, int(math.log2(max(1, (b-a)/FPS/part))))
+        points |= {round(a+(b-a)*n/count) for n in range(1, count)}
+    points = sorted(t for t in points if 0 < t < total and t not in tricks)
+    landings = {at: rating for at, rating in beats if rating >= 4 and 0 < at < total} | tricks
+    position = min(tricks, default=0)
+    period, found = min(period*FPS, total*.6), []
+
+    def passages(begin, end, last):
+        """Share the time between two landings into about one passage a period."""
+        most = max(1, round((end-begin)/period)) if part else 1
+        for count in range(most, 0, -1):
+            cycle = (end-begin)/count
+            goals = [begin+cycle*(n-late) for n in range(1, count+1) for late in (share, 0)]
+            # The trick closes the last passage. After the last trick, end large.
+            goals = goals[:-2] if last else goals[:-1]
+            paths = {begin: (0, ())}
+            for goal in goals:
+                paths = {t: min((cost+abs(t-goal), (*path, t)) for at, (cost, path) in paths.items() if at+least <= t)
+                         for t in points if min(paths, default=end)+least <= t <= end-least}
+            if paths and goals:
+                times = [*min(paths.values())[1], *([] if last else [end])]
+                return [(a, b-a) for a, b in zip(times[::2], times[1::2])]
+        return []
+    while True:
+        ahead = sorted(t for t in landings if t >= position+2*least and t <= total-least//2)
+        if part is None:
+            # Fewer changes: keep the strongest landing around each period.
+            ahead = [t for t in ahead if t >= position+.6*period]
+            near = [t for t in ahead if t <= position+1.6*period]
+            ahead = [max(near, key=lambda t: (landings[t], -abs(t-position-period)))] if near else ahead
+        stop = ahead[0] if ahead else total
+        # Never hide an earlier trick behind a small picture.
+        begin = max([position, *(t for t in tricks if t < stop)])
+        found.extend(passages(begin, stop, not ahead))
+        if not ahead:
+            return found
+        position = stop
+
+
+def pieces(segments, passages=()):
+    """Split the shots where the layout changes: name, source, length, inside."""
+    result, cursor = [], 0
+    changes = {t for start, frames in passages for t in (start, start+frames)}
+    for name, start, size in segments:
+        cuts = sorted({0, size} | {t-cursor for t in changes if 0 < t-cursor < size})
+        for a, b in zip(cuts, cuts[1:]):
+            inside = any(t <= cursor+a < t+n for t, n in passages)
+            result.append((name, start+a, b-a, inside))
+        cursor += size
     return result
 
 
 def calm_windows(track, spans, need, rate):
-    """Continuous passages slow enough for an outer band, calmest first."""
+    """Continuous passages slow enough for an outer band, calmest first.
+
+    A drone waiting on the ground is calmer than any flight, so passages that
+    hardly move come last.
+    """
     ticks = [b-a for a, b in zip(track.energy, track.energy[1:])]
     found = []
     for a, b in spans:
@@ -91,19 +179,22 @@ def calm_windows(track, spans, need, rate):
             # Ignore the single most extreme sample, often a compression pulse.
             peak = (sorted(values)[-2] if len(values) > 5 else max(values))*rate
             if mean <= CALM[0] and peak <= CALM[1]:
-                found.append((round(mean+peak/2, 3), start))
+                still = 10 if mean < GROUNDED*rate else 0
+                found.append((round(mean+peak/2+still, 3), start))
     return sorted(found)
 
 
-def outer_shots(plan, tracks, rates, blocked, lengths, picks=None):
-    """Fill the outer bands, without reusing a frame anywhere in this short.
+def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None):
+    """Fill the outer bands of each passage, a (first frame, length) pair.
+
+    No frame may appear twice anywhere in this short.
 
     A slot holds None as a name when no calm footage is left. It then shows
     the blurred main picture. Manual picks only have to respect exclusions.
     """
     picks = picks or {}
     slots = [dict(slot=f'{band}-{k}', band=band, start=start, frames=frames)
-             for k, (start, frames) in enumerate(groups(plan)) for band in ('top', 'bottom')]
+             for k, (start, frames) in enumerate(passages) for band in ('top', 'bottom')]
     used = defaultdict(list)
     for name, start, size in plan['segments']:
         used[name].append((start, start+size))
@@ -155,7 +246,8 @@ def outer_shots(plan, tracks, rates, blocked, lengths, picks=None):
             continue
         rows = choices(slot)
         if rows:
-            _, name, start = rows[0]
+            # A little less calm is better than the same flight every time.
+            _, name, start = min(rows, key=lambda row: row[0]+len(used[row[1]]))
             slot.update(name=name, source=start, rate=rates[name])
             used[name].append((start, start+need(slot, name)))
     for slot in slots:

@@ -72,7 +72,7 @@ el('formatAll').onclick=()=>{
 };
 
 // Layouts of each short. The sequence stays the same, so no rebuild is needed.
-const layoutNames={focus:'Focus',triptych:'Triptych',original:'First video’s frame'};
+const layoutNames={focus:'Focus',triptych:'Focus and Triptych',original:'First video’s frame'};
 let composition=null,composeSerial=0,choosing='',shown='focus';
 const seenShots=new Map(),previews=new Map();
 const layoutsOf=plan=>state.compositions[plan.key]?.layouts||state.shortOptions.layouts;
@@ -86,10 +86,13 @@ const layoutBoxes=id=>[...el(id).querySelectorAll('input')];
 function layoutButtons(){
   for(const box of [...layoutBoxes('batchLayouts'),...layoutBoxes('oneLayouts')])box.disabled=busy;
   for(const button of el('layoutTabs').children)button.disabled=busy;
+  for(const id of ['switching','oneSwitching'])el(id).disabled=busy;
+  for(const button of el('layoutStrip').children)button.disabled=busy;
   for(const control of el('outerShots').querySelectorAll('button,select,input'))control.disabled=busy
 }
 function drawLayouts(){
   for(const box of layoutBoxes('batchLayouts'))box.checked=state.shortOptions.layouts.includes(box.value);
+  drawSwitching();
   if(!batch)return;
   const layouts=layoutsOf(batch.plans[chosen]),tabs=el('layoutTabs');
   for(const box of layoutBoxes('oneLayouts'))box.checked=layouts.includes(box.value);
@@ -105,7 +108,7 @@ function drawLayouts(){
   el('shorts').textContent='Export '+count+(count===1?' short':' shorts')+(files>count?' · '+files+' files':'')
 }
 function showPreview(result,at=0){
-  shortVideo.hidden=false;shortVideo.src=result.file;drawZones();
+  shortVideo.hidden=false;shortVideo.src=result.file;drawZones();drawSeek();
   if(at)shortVideo.addEventListener('loadedmetadata',()=>{shortVideo.currentTime=Math.min(at,shortVideo.duration)},{once:true});
   el('previewHint').textContent='Playback copies · '+result.copies+' / '+result.sources+' sources. Remaining shots use originals.'+(result.copies?' Copies are less smooth than the export.':'')
 }
@@ -193,9 +196,11 @@ function drawComposition(){
     '. Change it in 02 Mark, Picture format.':'';
   const list=el('outerShots');list.replaceChildren();
   if(composition.layout!=='triptych')return;
-  const empty=composition.outer.filter(s=>!s.name&&!s.manual).length;
-  el('outerInfo').textContent='Slow, calm footage picked automatically. '+
-    (empty?empty+' passage(s) without calm footage left show the blurred main picture.':'');
+  drawStrip();
+  const empty=composition.outer.filter(s=>!s.name&&!s.manual).length,count=composition.passages.length;
+  el('outerCount').textContent=composition.outer.length;el('outerList').hidden=!count;
+  el('outerInfo').textContent=count?count+(count===1?' Triptych passage':' Triptych passages')+' · Every trick lands in Focus. Tricks, cuts and music stay in place.'+
+    (empty?' '+empty+' outer video(s) without calm footage left show the blurred main picture.':''):'This short is too short to change layout. It stays in Focus.';
   for(const shot of composition.outer){
     const row=make('div','entry'),label=make('span','marker-title',(shot.band==='top'?'Top':'Bottom')+
       ' · '+time(shot.start/30)+' – '+time((shot.start+shot.frames)/30));
@@ -219,6 +224,48 @@ function saveComposition(change){
   saved[key]={...saved[key],...change};
   const keys=Object.keys(saved);
   for(const old of keys.slice(0,Math.max(0,keys.length-500)))if(old!==key)delete saved[old];
+}
+// How often a short alternates between Focus and Triptych. The sequence and the
+// music stay the same, so moving the slider never rebuilds a short.
+const switchNames=['','Rare','Now and then','Every trick','Often','Very often'];
+const switchingOf=plan=>state.compositions[plan.key]?.switching??state.shortOptions.switching;
+function drawSwitching(){
+  const rate=state.shortOptions.switching;
+  el('switching').value=rate;el('switchingName').textContent=switchNames[rate];
+  el('switchingField').hidden=!state.shortOptions.layouts.includes('triptych')&&!batch?.plans.some(p=>layoutsOf(p).includes('triptych'));
+  if(!batch)return;
+  const own=switchingOf(batch.plans[chosen]);
+  el('oneSwitching').value=own;el('oneSwitchingName').textContent=switchNames[own]+(own===rate?'':' · this short only')
+}
+for(const id of ['switching','oneSwitching'])el(id).oninput=()=>{el(id+'Name').textContent=switchNames[el(id).value]};
+// Outer videos were chosen for the former passages.
+el('switching').onchange=()=>{
+  state.shortOptions.switching=Number(el('switching').value);
+  if(batch)for(const plan of batch.plans){
+    const saved=state.compositions[plan.key];
+    if(saved){delete saved.switching;delete saved.picks}
+  }
+  for(const key of [...previews.keys()])if(key.endsWith('|triptych'))previews.delete(key);
+  exportOutdated();drawSwitching();
+  if(batch&&shown==='triptych')showVersion()
+};
+el('oneSwitching').onchange=()=>{
+  const rate=Number(el('oneSwitching').value);
+  editComposition({switching:rate===state.shortOptions.switching?undefined:rate,picks:undefined});drawSwitching()
+};
+// The short from start to end, with the Triptych passages highlighted.
+function drawStrip(){
+  const plan=batch.plans[chosen],strip=el('layoutStrip');let cursor=0;
+  strip.replaceChildren();
+  const block=(from,to,kind)=>{
+    if(to<=from)return;
+    const button=action('',()=>{if(!shortVideo.hidden)shortVideo.currentTime=from/plan.fps});
+    button.className=kind;button.style.flexGrow=to-from;
+    button.title=button.ariaLabel=(kind?'Triptych':'Focus')+' · '+time(from/plan.fps)+' – '+time(to/plan.fps);
+    strip.append(button)
+  };
+  for(const [start,frames] of composition.passages){block(cursor,start,'');block(start,start+frames,'three');cursor=start+frames}
+  block(cursor,plan.frames,'')
 }
 function editComposition(change){
   saveComposition(change);

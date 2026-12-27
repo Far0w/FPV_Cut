@@ -4,6 +4,7 @@ from itertools import islice
 
 FPS = 30
 DEFAULT_SECONDS = 4
+STRUCTURES = ('impact', 'build', 'free')
 
 
 def subtract(spans, blocked):

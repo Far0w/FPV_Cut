@@ -10,8 +10,9 @@ import tempfile
 import zipfile
 
 from framing import check_setting
+from planner import STRUCTURES
 from tags import clean_tags
-from vertical import check_compositions, chosen_layouts
+from vertical import check_compositions, chosen_layouts, switching
 
 FORMAT = 'fpv-cut/1'
 LIMIT = 16_000_000
@@ -102,11 +103,14 @@ def validate(data, media):
 def check_options(options):
     if not isinstance(options,dict):
         raise ValueError('Invalid short settings.')
-    for key,lo,hi in [('count',1,5),('duration',20,60)]:
+    for key,lo,hi in [('count',1,5),('duration',5,60)]:
         value = options.get(key,lo)
         if type(value) is not int or not lo <= value <= hi:
             raise ValueError(f'Short {key} must be a whole number from {lo} to {hi}.')
+    if options.get('structure','free') not in STRUCTURES:
+        raise ValueError('Unknown short structure.')
     chosen_layouts(options, {})
+    switching(options, {})
     if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse')):
         raise ValueError('Invalid short option.')
 
@@ -168,6 +172,8 @@ class Document:
         payload = dict(state,format=FORMAT,version=version,projectName=self.name,sourceFolder=str(project.root))
         payload['reviewSources'] = {name: project.source_id(name)
             for name in {a['item']['name'] for a in state.get('cutHistory', [])} if name in project.paths}
+        # Computed edits. Older versions ignore them and drop them on save.
+        payload['plans'] = getattr(project,'plans',{})
         raw = json.dumps(payload,ensure_ascii=False,allow_nan=False,indent=2).encode('utf-8')
         if len(raw)>LIMIT:
             raise ValueError('Project exceeds the 16 MB limit.')

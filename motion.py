@@ -3,6 +3,7 @@ import subprocess
 from bisect import bisect_right
 from collections import deque
 from itertools import accumulate
+from pathlib import Path
 
 from planner import FPS, subtract
 
@@ -141,7 +142,7 @@ class Motion:
         return (self.energy[j]-self.energy[i])/(j-i) if j>i else 0
 
 
-def scan(ffmpeg, path, end, lowres=False):
+def scan(ffmpeg, path, end, lowres=False, report=None):
     # Decode once. The top part of each YUV frame retains fine grain at
     # every output tick. Select a smaller area-averaged view for movement
     # every third tick. Stacking the two views keeps them synchronized.
@@ -165,6 +166,8 @@ def scan(ffmpeg, path, end, lowres=False):
             if len(frame) != FRAME_SIZE:
                 break
             flags.append(analog_static(frame))
+            if report and len(flags) % FPS == 0:
+                report(len(flags))
             if (len(flags)-1) % STEP:
                 continue
             sample = b''.join(frame[y:y+36] for y in range(WIDTH*HEIGHT,Y_SIZE,WIDTH)).translate(FULL)
@@ -182,8 +185,8 @@ def scan(ffmpeg, path, end, lowres=False):
         code = proc.wait()
     if code or not flags:
         if lowres:
-            return scan(ffmpeg, path, end)
-        raise ValueError(f'Could not scan motion in {path.name}. Check the file or use Classic.')
+            return scan(ffmpeg, path, end, report=report)
+        raise ValueError(f'Could not scan motion in {Path(path).name}. Check the file or use Classic.')
     return Motion(scores, end, flags)
 
 
