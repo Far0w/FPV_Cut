@@ -88,10 +88,12 @@ For fill cropping, divide band aspect ratio by source aspect ratio and cap at 10
 
 ## 0.19 · Visual identity and effects / P1
 
-- [ ] Reusable glitch and digital noise style, applied to a whole batch.
+- [x] Reusable glitch and digital noise style, applied to a whole batch.
+- [x] Series name, episode number and colour, opening text and cover image.
+- [ ] Show two or three episodes to people who do not fly: do they recognise the series?
 - [ ] Switch layouts on beats. Try full screen at 0–2 s, Triptych at 2–5, Focus at 5–7 around a trick at 6, full screen at 7–10 and Focus at 10–12.
 - [ ] Test a one-to-two-second echo with outer bands offset by ±0.5 s. Align three attempts at one obstacle. Try speed ramps and replay.
-- [ ] Disable each effect independently without shifting the trick or revealing blocked frames.
+- [x] Disable each effect independently without shifting the trick or revealing blocked frames.
 
 ## 0.20 · First run / P0
 

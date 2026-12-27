@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import zipfile
 
+import identity
 from framing import check_setting
 from music import check_energy
 from planner import PACES, STRUCTURES
@@ -117,6 +118,7 @@ def check_options(options):
     switching(options, {})
     if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse','speed','follow','zoom','contrast')):
         raise ValueError('Invalid short option.')
+    identity.check(options)
 
 
 def read_document(path):
@@ -222,11 +224,11 @@ class Document:
         # Render to temporary storage first. Reserve the entire batch before
         # publishing to avoid overwriting any earlier export.
         with tempfile.TemporaryDirectory(dir=folder) as scratch:
-            parts, versions = [], ['']
+            parts, versions = [], [None]
             if shorts:
                 with zipfile.ZipFile(file) as bundle:
                     # Keep the number and layout given to each version.
-                    versions = [re.search(r'_?(\d+(?:_[a-z]+)?)\.mp4$',n)[1] for n in bundle.namelist()]
+                    versions = [re.search(r'_?(\d+(?:_[a-z]+)*\.(?:mp4|jpg))$',n)[1] for n in bundle.namelist()]
                     for i,entry in enumerate(bundle.infolist(),1):
                         part = Path(scratch)/str(i)
                         with bundle.open(entry) as src, part.open('wb') as dst:
@@ -238,7 +240,7 @@ class Document:
             iteration = 1
             while True:
                 base = self.name + (f' ({iteration})' if iteration>1 else '')
-                targets = [folder/(base+(f'_{v}' if shorts else '')+'.mp4') for v in versions]
+                targets = [folder/(base+(f'_{v}' if shorts else '.mp4')) for v in versions]
                 reserved = []
                 try:
                     for path in targets:

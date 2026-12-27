@@ -28,6 +28,7 @@ from shorts import Shorts
 from tags import vocabulary, remember_tags
 from motion import scan
 import framing
+import identity
 import moves
 import vertical
 from rhythm import stretch
@@ -37,7 +38,7 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.18.0'
+VERSION = '0.19.0'
 WEB = Path(__file__).resolve().parent/'web'
 DEMOS = Path(__file__).resolve().parent.parent/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
@@ -624,7 +625,7 @@ class Project:
         check_options(data.get('shortOptions',{}))
         # These only change the rendering, never the planned sequence.
         options = {k:v for k,v in data.get('shortOptions',{}).items()
-                   if k not in ('layout','layouts','switching','zoom','contrast')}
+                   if k not in ('layout','layouts','switching','zoom','contrast',*identity.KEYS)}
         paced = PACES[options.get('pace',1)]
         if not clips or not beats and not paced:
             raise ValueError('Mark flight moments and music accents first.')
@@ -722,8 +723,8 @@ class Project:
         return vertical.chosen_layouts(data.get('shortOptions', {}),
                                        data.get('compositions', {}).get(plan['key'], {}))
 
-    def compose(self, data, plan, layout=None):
-        """Resolve the layout, picture formats and outer shots of one short."""
+    def compose(self, data, plan, layout=None, number=0):
+        """Resolve the look, picture formats and outer shots of one short of a batch."""
         available = self.layouts(data, plan)
         layout = layout or available[0]
         if layout not in available:
@@ -731,14 +732,22 @@ class Project:
         choice = data.get('compositions', {}).get(plan['key'], {})
         options = data.get('shortOptions', {})
         effects = {k:options.get(k, True) for k in ('zoom', 'contrast')}
+        # Where the action lands: FPV Cut's own passages know it, marks tell the rest.
+        cuts = [sum(n for _,_,n in plan['segments'][:k]) for k in range(len(plan['segments']))]
+        speeds = plan.get('moves') or [None]*len(cuts)
+        marks = {i:self.frame(data['clips'][i]['name'], data['clips'][i]['t'], VIDEO)[0] for i in plan['order'] if i is not None}
+        landings = [cut+(move[0] if move else marks[i]-start) for cut,move,i,(_,start,_) in
+                    zip(cuts, speeds, plan['order'], plan['segments']) if move or i is not None]
+
+        def look(passages=()):
+            return identity.describe(options, choice, plan, number, landings, passages)
         if layout == 'original':
             width, height = self.output_size()
-            return dict(effects=effects, layout=layout, width=width, height=height, outer=[], passages=[], pictures={})
+            return dict(effects=effects, layout=layout, width=width, height=height, outer=[], passages=[], pictures={}, look=look())
         names = {name for name,_,_ in plan['segments']}
         outer, passages = [], []
         if layout == 'triptych':
             clips = data['clips']
-            marks = {i:self.frame(clips[i]['name'], clips[i]['t'], VIDEO)[0] for i in plan['order'] if i is not None}
             beats = [b if isinstance(b, dict) else dict(t=b) for b in data.get('beats', [])]
             beats = [(round(b['t']*FPS)-plan['start'], b.get('rating', 3)) for b in beats]
             passages = vertical.switches(plan, marks, beats, [c.get('rating', 3) for c in clips],
@@ -769,14 +778,14 @@ class Project:
         with ThreadPoolExecutor(3) as pool:
             pictures = dict(zip(names, pool.map(lambda name: self.picture(name, formats.get(name)), names)))
         return dict(effects=effects, layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, passages=passages,
-                    pictures=pictures)
+                    pictures=pictures, look=look(passages))
 
     def compose_short(self, data):
         batch = self.plan_shorts(data)
         index = data['index']
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short first.')
-        composition = self.compose(data, batch['plans'][index], data.get('layout'))
+        composition = self.compose(data, batch['plans'][index], data.get('layout'), index)
         self.prepare_sources(composition['pictures'])
         return composition
 
@@ -797,7 +806,7 @@ class Project:
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short to preview.')
         plan = batch['plans'][index]
-        composition = self.compose(data, plan, data.get('layout'))
+        composition = self.compose(data, plan, data.get('layout'), index)
         names = {name for name,_,_ in plan['segments']} | {s['name'] for s in composition['outer'] if s['name']}
         copies = {}
         for i,m in enumerate(self.media):
@@ -816,8 +825,9 @@ class Project:
         versions = [(number, plan, layout) for number,plan in enumerate(batch['plans'],1)
                     for layout in self.layouts(data, plan)]
         self.begin_export(data, [plan for _,plan,_ in versions])
-        compositions = [self.compose(data, plan, layout) for _,plan,layout in versions]
-        key = hashlib.sha256(json.dumps([batch['id'],[[p['start'],p['segments']] for p in batch['plans']],compositions]).encode()).hexdigest()
+        compositions = [self.compose(data, plan, layout, number-1) for number,plan,layout in versions]
+        covers = [data.get('compositions', {}).get(p['key'], {}).get('cover') for p in batch['plans']]
+        key = hashlib.sha256(json.dumps([batch['id'],[[p['start'],p['segments']] for p in batch['plans']],compositions,covers]).encode()).hexdigest()
         archive = self.cache/f'shorts-{key}.zip'
         if not archive.exists():
             with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
@@ -833,7 +843,13 @@ class Project:
                         entry = zipfile.ZipInfo(f'{prefix}{number:02d}{suffix}.mp4')
                         with part.open('rb') as src, bundle.open(entry,'w',force_zip64=True) as dst:
                             shutil.copyfileobj(src,dst)
+                        frame = data.get('compositions', {}).get(plan['key'], {}).get('cover')
+                        if frame is not None and frame < plan['frames']:
+                            self.cover(compositions[i], plan, frame, part, work/'cover.jpg')
+                            bundle.write(work/'cover.jpg', f'{prefix}{number:02d}{suffix}_cover.jpg')
                 os.replace(work/'shorts.zip', archive)
+        if not self.demo:
+            identity.remember(data.get('shortOptions', {}), len(batch['plans']))
         return {'file':archive.name,'count':len(versions)}
 
     def render(self, data, preview):
@@ -877,6 +893,27 @@ class Project:
             vf += ',tpad=stop_mode=clone:stop_duration=1'
         return [*start_at, '-i', source], vf
 
+    def slip_input(self, look, cursor, frames, size):
+        """FFmpeg input that moves the lines and colours of a glitch, if any."""
+        if not identity.active(look, cursor, frames):
+            return []
+        raw = identity.slips(look, cursor, frames, min(size)/1080)
+        # The name follows the content, so preview cuts stay reusable.
+        path = self.cache/f'slips-{hashlib.sha256(raw).hexdigest()}.rgb'
+        if not path.exists():
+            with tempfile.NamedTemporaryFile(dir=self.cache, delete=False) as part:
+                part.write(raw)
+            os.replace(part.name, path)
+        columns, rows = identity.GRID
+        return ['-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', f'{columns}x{rows}', '-framerate', FPS, '-i', path]
+
+    def cover(self, composition, plan, frame, film, dest):
+        """Save one picture of a finished short, with its opening text."""
+        look, size = composition.get('look'), (composition['width'], composition['height'])
+        texts = identity.opening(look, *size) if 'hook' in look and frame >= look['until'] else []
+        self.run(['-i', film, '-vf', ','.join([f"select='eq(n,{frame})'", *texts]),
+                  '-frames:v', 1, '-q:v', 2, '-f', 'image2', '-update', 1, dest])
+
     def vertical_cut(self, plan, shots, composition, i, cursor, size, copies, preview):
         """FFmpeg inputs and filter graph for one main shot and its outer bands."""
         inputs = []
@@ -909,10 +946,16 @@ class Project:
                          s['start'] <= cursor < s['start']+s['frames']), None)
             outer.append(chain(shot['name'], shot['source'], frames, shot['rate'], cursor-shot['start'])
                          if shot and shot['name'] else None)
+        look, dress = composition.get('look'), ''
+        if look:
+            slipping = self.slip_input(look, cursor, frames, size)
+            count = inputs.count('-i')
+            inputs.extend(slipping)
+            dress = ';'+identity.finish(look, *size, cursor, frames, count if slipping else None)
         return [*inputs, '-filter_complex', vertical.graph('triptych' if inside else 'focus', *size, main, outer or [None, None],
                                                          'bilinear' if preview else 'lanczos',
                                                          moves.zoom(move, begin, not k, moves.strength(plan, k)) if effects['zoom'] else '',
-                                                         effects['contrast']),
+                                                         effects['contrast'], 'look' if look else 'out')+dress,
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
 
@@ -935,13 +978,13 @@ class Project:
 
             def cut(i):
                 name, offset, frames = segments[i]
+                cursor = sum(n for _,_,n in segments[:i])
 
                 def report(count):
                     with lock:
                         counts[i] = min(count, frames)
                         self.progress = dict(self.progress, done=base+sum(counts.values()))
                 if tall:
-                    cursor = sum(n for _,_,n in segments[:i])
                     args = self.vertical_cut(plan, shots, composition, i, cursor, (w,h), copies, preview)
                 else:
                     # Fit each source, including portrait footage, without stretching it.
@@ -966,7 +1009,14 @@ class Project:
                         vf = 'setpts=PTS-STARTPTS,'+vf
                     if plan['mode']=='classic' or playback:
                         vf += ',tpad=stop_mode=clone:stop_duration=1'
-                    args = [*start_at, '-i', source, '-map', '0:v:0', '-vf', vf]
+                    look = composition and composition.get('look')
+                    if look:
+                        slipping = self.slip_input(look, cursor, frames, (w,h))
+                        dress = identity.finish(look, w, h, cursor, frames, 1 if slipping else None,
+                                                self.video_shape(name)[2], pixel_format)
+                        args = [*start_at, '-i', source, *slipping, '-filter_complex', f'[0:v:0]{vf}[look];{dress}', '-map', '[out]']
+                    else:
+                        args = [*start_at, '-i', source, '-map', '0:v:0', '-vf', vf]
                 # On DVR footage superfast at 19 keeps slightly more detail than
                 # veryfast at 18 and renders faster. Files are larger.
                 args += ['-an', '-frames:v', frames, '-c:v', 'libx264', '-preset',
@@ -1104,7 +1154,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif project.demo:
                     sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
                 return self.json(dict(media=project.media, opened=True, sample=sample, copies=project.copies(),
-                                      warning=project.review_warning,tags=vocabulary(),source=str(project.root), saved=project.saved, importName=project.import_name,
+                                      warning=project.review_warning,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, importName=project.import_name,
                                       parent=str(project.parent or ''),
                                       document=project.document.info() if project.document else None))
             if ep == 'catalogue':

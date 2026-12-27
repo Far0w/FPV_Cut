@@ -661,7 +661,13 @@ footer strong{color:var(--accent)}
         <div class="layoutBoxes" id="effects">
           <label><input id="zoom" type="checkbox" checked> Zoom on impact</label>
           <label><input id="contrast" type="checkbox" checked> More contrast</label>
+          <label title="A short, light glitch on cuts, layout changes and drops. The picture stays clean when a trick lands."><input id="glitch" type="checkbox" checked> Glitch</label>
         </div>
+        <fieldset id="seriesFields" class="layoutBoxes"><legend>Series <small>optional, shown under the picture</small></legend>
+          <label>Name <input id="series" pattern="[ -~\u00a0-\u017e\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]*" title="Letters, digits and punctuation, without emoji" maxlength="24" size="16" autocomplete="off" spellcheck="false" placeholder="None"></label>
+          <label>First episode <input id="episode" type="number" min="1" max="9999" step="1" required></label>
+          <label>Number colour <input id="colour" type="color"></label>
+        </fieldset>
         <small id="shortFormat"></small>
       </section>
       <section class="panel stack">
@@ -675,6 +681,10 @@ footer strong{color:var(--accent)}
     <section class="panel stack">
       <h2 id="renderTitle"></h2>
       <div id="screenRender"></div>
+        <div id="shortTexts" class="stack">
+          <label>Opening text <small>shown for the first 2 to 3 seconds, 40 characters at most</small><input id="hookText" pattern="[ -~\u00a0-\u017e\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]*" title="Letters, digits and punctuation, without emoji" maxlength="40" autocomplete="off" placeholder="None"></label>
+          <div class="bar"><button id="setCover" title="Pause the preview on a picture first">Use this picture as cover</button><button id="dropCover" class="ghost" hidden>Remove cover</button><small id="coverInfo"></small></div>
+        </div>
         <div id="outerPanel" hidden><h3>Focus and Triptych</h3>
           <label id="oneSwitchingField">Layout changes · <span id="oneSwitchingName"></span><input type="range" id="oneSwitching" min="1" max="5" step="1"></label>
           <div id="layoutStrip"></div>
@@ -751,7 +761,7 @@ footer strong{color:var(--accent)}
   <h3>Make independent shorts</h3>
   <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number, a target from 5 to 60 seconds and the <strong>Pace</strong>. Cuts and tricks fall on the hits of your track, and shots speed up between tricks. <strong>Impact</strong> opens on a trick, <strong>Build-up</strong> keeps the best trick for last and <strong>Free</strong> follows the music. Tag a moment <strong>Hook</strong> to make it open a short. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
   <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Focus and Triptych</strong> adds slow, calm footage above and below on the way to a trick, then returns to Focus right on it. The <strong>Layout changes</strong> slider sets how often, for the batch or under the preview for one short. Tick one or more layouts for the batch, or for one short. Each ticked layout becomes its own file. Replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
-  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>06 Render</strong> sets their look, and <strong>Export shorts</strong> renders the batch using originals.</p>
+  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>07 Render</strong> sets their look, with the <strong>Glitch</strong>, the series name, an opening text and a cover, and <strong>Export shorts</strong> renders the batch using originals.</p>
   <h3>Choose the pace</h3>
   <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
   <p><strong>Adaptive</strong> checks motion locally. Auto cuts can also use unmarked flights. Turn this off in Edit to limit the search to marked flights. Two 1–2★ accents favor longer shots. Two 4–5★ accents favor extra cuts if there is room. Check blue <strong>Auto cut</strong> rows with <strong>Play cut</strong>. Stops of about 0.8 s or longer are filtered. The search can skip a stationary marker or shorten an edit when footage runs out. <strong>Classic</strong> keeps strict windows and ignores the scan for the full edit.</p>
@@ -803,6 +813,7 @@ footer strong{color:var(--accent)}
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
 <p><strong>0.17.1</strong> · The videos above and below a Triptych now appear in the shot sequence. Replace, exclude or blur each one. The automatic ones stay near your 3★ and better moments and away from what you excluded.</p>
+<p><strong>0.19.0</strong> · A look of your own in 07 Render. A light glitch marks cuts, layout changes and drops, and leaves every trick clean. Name your series and number its episodes, add an opening text to each short and pick its cover from the preview. Turn the glitch off in one click.</p>
 <p><strong>0.18.0</strong> · A step for the music. 03 Music shows the energy of your track, its rises and falls, and every kick. Correct any part in one click. Shorts follow the energy: longer shots on calm music, quick cuts on strong parts. Later steps move by one number.</p>
 <p><strong>0.17.0</strong> · Shorts cut on the music. FPV Cut finds the hits, tempo and drops of your track. Set the Pace from calm to frantic, speed up between tricks and zoom in when they land. Each short gets its own part of the track. Export everything from the new step 06 Render.</p>
 <p><strong>0.16.0</strong> · Shorts from 5 seconds. Open on a trick with Impact, or keep the best for last with Build-up. Tag a moment Hook or choose the opening yourself. Focus and Triptych alternate on the way to each trick, as often as you like. Replace or exclude the auto cuts of a short. Finished edits are kept with the project, with a progress bar while they are made.</p>
@@ -828,7 +839,7 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,zoom:true,contrast:true};
+const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,zoom:true,contrast:true,glitch:true,series:'',episode:1,colour:'#ffcc00'};
 let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'',energy:{splits:[],levels:[]}, clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;
@@ -2120,6 +2131,8 @@ async function init(){
   try{session=JSON.parse(sessionStorage.getItem(location.pathname))}catch(err){}
   const initial=session?.data||project.saved||project.sample;
   if(initial)restore(initial);
+  // A new project continues the last series exported on this computer.
+  if(!initial)Object.assign(state.shortOptions,project.style);
   autoReview.restore();
   if(project.warning)el('reviewWarning').textContent=project.warning;
   tricks=project.tags||[];

@@ -1,5 +1,14 @@
 # FPV Cut release history
 
+## 0.19.0
+
+- Give your shorts a light digital glitch. For a sixth of a second, on cuts, layout changes and drops, the colours split, a few lines slip and the grain rises. The picture stays clean when a trick lands, there are never more than three bursts a second and the brightness does not flash. The last frames answer the first ones when the video starts again.
+- Turn the glitch off with one click in 07 Render. Cuts, tricks and music do not move. It is on for existing projects too.
+- Sign a series: a name, an episode number that goes up with each short, and a colour. They sit under the picture, clear of the buttons of TikTok, Reels and Shorts. The next new project continues your last exported series.
+- Add an opening text of up to 40 characters to each short. It stays for the first two to three seconds.
+- Pick a cover for each short from the preview. It is saved as a JPG beside the video, with the opening text.
+- Files with the glitch are about twice as large, because grain is hard to compress.
+
 ## 0.18.0
 
 - Work on the music in its own step, 03 Music. See the energy of the whole track, from Calm to Peak, and every hit around the playhead, with the bass and the kick in yellow. 02 Mark now only holds your flights. The next steps move by one: 04 Crashes, 05 Identify, 06 Edit, 07 Render.

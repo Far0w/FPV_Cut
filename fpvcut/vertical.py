@@ -10,6 +10,7 @@ import math
 import re
 from collections import defaultdict
 
+import identity
 from framing import cover, even
 from motion import STEP
 from moves import sources
@@ -78,6 +79,9 @@ def check_compositions(items):
                     isinstance(pick, dict) and isinstance(pick.get('name'), str)
                     and type(pick.get('start')) is int and 0 <= pick['start'] < 2**40):
                 raise ValueError('Invalid outer shot.')
+        identity.text(item.get('hook', ''), identity.HOOK, 'The opening text')
+        if 'cover' in item and not (type(item['cover']) is int and 0 <= item['cover'] < 2**20):
+            raise ValueError('Invalid cover.')
         if not moment(item.get('opening')) or item.get('structure', 'free') not in STRUCTURES:
             raise ValueError('Invalid short opening or structure.')
         switching({}, item)
@@ -285,12 +289,12 @@ def shade(light, colour):
     return f"lutyuv=y='16+(val-16)*{light}':u='128+(val-128)*{colour}':v='128+(val-128)*{colour}'"
 
 
-def graph(layout, width, height, main, outer, flags='lanczos', punch='', contrast=False):
+def graph(layout, width, height, main, outer, flags='lanczos', punch='', contrast=False, name='out'):
     """Join the three bands. Inputs are filter chains that end on 30 fps frames.
 
     main and each outer item are (chain, picture, matrix). An outer item is
     None to extend the main picture, dark and blurred. punch is a filter for
-    the main picture alone. The outer bands stay still.
+    the main picture alone. The outer bands stay still. name labels the result.
     """
     heights = [even(h*height/HEIGHT) for h in BANDS[layout]]
     heights[1] = height-heights[0]-heights[2]
@@ -323,5 +327,5 @@ def graph(layout, width, height, main, outer, flags='lanczos', punch='', contras
     line = max(2, even(LINE*width/WIDTH))
     bars = ','.join(f'drawbox=0:{y-line//2}:{width}:{line}:black:fill'
                     for y in (heights[0], height-heights[2]))
-    steps.append(''.join(names)+f'vstack=3,{bars},setsar=1[out]')
+    steps.append(''.join(names)+f'vstack=3,{bars},setsar=1[{name}]')
     return ';'.join(steps)
