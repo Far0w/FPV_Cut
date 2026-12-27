@@ -143,7 +143,7 @@ el('batchLayouts').onchange=()=>{
 function drawFiles(){
   const list=el('renderList');list.replaceChildren();
   batch.plans.forEach((plan,i)=>{
-    const row=make('div','entry'),name=action(shortName(i)+' · '+durationText(plan),()=>selectShort(i)),boxes=make('span','layoutBoxes');
+    const row=make('div','entry'),name=action(shortName(i)+(state.shortOptions.series?' · '+episodeName(i):'')+' · '+durationText(plan),()=>selectShort(i)),boxes=make('span','layoutBoxes');
     name.setAttribute('aria-pressed',String(i===chosen));row.append(name,boxes);
     for(const [layout,label] of Object.entries(layoutNames)){
       const box=make('input'),field=make('label');box.type='checkbox';box.value=layout;box.disabled=busy;
@@ -159,6 +159,48 @@ function drawFiles(){
     list.append(row)
   })
 }
+
+// The series: a name, a number and a colour for every short of the batch.
+const episodeName=i=>'#'+String(state.shortOptions.episode+i).padStart(3,'0');
+function drawSeries(){
+  for(const id of ['series','episode','colour'])el(id).value=state.shortOptions[id]
+}
+function lookChanged(){
+  previews.clear();exportOutdated();
+  if(batch){drawFiles();showVersion()}
+}
+el('series').onchange=()=>{
+  if(!el('series').reportValidity())return;
+  state.shortOptions.series=el('series').value.trim().replace(/\s+/g,' ');drawSeries();lookChanged()
+};
+el('episode').onchange=()=>{
+  if(!el('episode').reportValidity())return;
+  state.shortOptions.episode=el('episode').valueAsNumber;lookChanged()
+};
+el('colour').onchange=()=>{state.shortOptions.colour=el('colour').value;lookChanged()};
+
+// The opening text and the cover belong to one short.
+function drawTexts(){
+  const edit=shortEdit(),set=Number.isInteger(edit.cover);
+  el('hookText').value=edit.hook||'';
+  el('setCover').disabled=busy||shortVideo.hidden;el('dropCover').disabled=busy;el('dropCover').hidden=!set;
+  el('coverInfo').textContent=set?'Cover at '+time(edit.cover/30)+' · saved as a JPG beside the video':
+    shortVideo.hidden?'Preview the short to choose a cover.':'Pause on a picture to use it as cover.'
+}
+el('hookText').onchange=()=>{
+  if(!el('hookText').reportValidity())return;
+  const hook=el('hookText').value.trim().replace(/\s+/g,' ');
+  saveComposition({hook:hook||undefined});
+  for(const key of [...previews.keys()])if(key.startsWith(chosen+'|'))previews.delete(key);
+  exportOutdated();showVersion()
+};
+el('setCover').onclick=()=>{
+  shortVideo.pause();
+  const last=batch.plans[chosen].frames-1;
+  saveComposition({cover:Math.max(0,Math.min(last,Math.floor(shortVideo.currentTime*30+.01)))});
+  exportOutdated();drawTexts()
+};
+el('dropCover').onclick=()=>{saveComposition({cover:undefined});exportOutdated();drawTexts()};
 
 // A light sketch of what each app draws over the video, to check that nothing
 // important sits below it. Positions change with the phone and the caption.

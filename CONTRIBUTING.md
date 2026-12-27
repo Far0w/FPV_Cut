@@ -14,7 +14,7 @@ Run `python -m unittest discover -v` with FFmpeg on PATH. Check the sample edit 
 | `demos` | Sample projects opened from the start screen |
 | `tests` | Automatic checks |
 | `docs` | Pilot’s guide, roadmap and backlog |
-| `assets` | FPV Cut icon |
+| `assets` | FPV Cut icon, and the VT323 font of the shorts with its Open Font License |
 | `tools` | Release script for the maintainer |
 
 ## Maintainer release checklist
