@@ -1,5 +1,6 @@
 """The Windows window, checked without Windows. See also tools/windows/check.py."""
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -53,23 +54,62 @@ class Recent(unittest.TestCase):
         for i in range(8):
             path = self.folder/f'{i}.fpv'
             path.touch()
-            recent.remember(path, 'footage')
-        recent.remember(self.folder/'5.fpv', 'moved')
+            recent.remember(path)
+        recent.remember(self.folder/'5.fpv')
         (self.folder/'6.fpv').unlink()
         self.assertEqual([p['name'] for p in recent.projects()], ['5', '7', '4', '3', '2'])
         recent.STORE.write_text(json.dumps([{'file': 1}]))
         self.assertEqual(recent.projects(), [])
 
-    def test_only_a_known_footage_folder_is_not_confirmed(self):
-        path, data = self.folder/'a.fpv', dict(sourceFolder=str(self.folder))
+
+class Footage(Recent):
+    def setUp(self):
+        super().setUp()
+        self.server = type('Server', (), dict(cache=self.folder, projects={}))()
+        self.footage = self.folder/'footage'
+        shutil.copytree(app.DEMOS/'shorts-demo', self.footage)
+        state = dict(mode='adaptive', music='timing.m4a', beats=[dict(t=2)], clips=[dict(name='motion.mp4', t=3)])
+        first = self.project(app.register(self.server, self.footage))
+        self.path = app.Document.create(self.folder, 'Flight', first, state, app.VERSION).path
+
+    def project(self, url):
+        return self.server.projects[url.strip('/')]
+
+    def test_opens_with_the_saved_folder_without_asking(self):
+        with patch('app.pick') as pick:
+            project = self.project(app.open_document(self.server, self.path))
+        pick.assert_not_called()
+        self.assertEqual((project.root, project.moved), (self.footage, False))
+        self.assertEqual(recent.files(), [str(self.path)])
+
+    def test_asks_only_when_the_folder_no_longer_works(self):
+        moved = self.folder/'elsewhere'
+        self.footage.rename(moved)
         with patch('app.pick', return_value=None) as pick:
-            self.assertIsNone(app.footage(path, data))
-            pick.assert_called_with('confirm', str(self.folder))
-            recent.remember(path, self.folder)
-            self.assertEqual(app.footage(path, data), self.folder)
-            data['sourceFolder'] = str(self.folder/'elsewhere')
-            app.footage(path, data)
-            self.assertEqual(pick.call_count, 2)
+            self.assertIsNone(app.open_document(self.server, self.path))
+            self.assertIn(str(self.footage), pick.call_args.args[1])
+            self.footage.mkdir()            # There, but empty.
+            pick.return_value = moved
+            project = self.project(app.open_document(self.server, self.path))
+        self.assertEqual((project.root, project.moved), (moved, True))
+        project.document.save(project, project.saved, app.VERSION)
+        with patch('app.pick') as pick:
+            app.open_document(self.server, self.path)
+        pick.assert_not_called()
+
+    def test_another_folder_from_setup_keeps_the_edit(self):
+        project = self.project(app.open_document(self.server, self.path))
+        other = self.folder/'other'
+        shutil.copytree(self.footage, other)
+        state = dict(project.saved, clips=[dict(name='motion.mp4', t=9)])
+        with patch('app.pick', return_value=other) as pick:
+            changed = self.project(app.change_source(self.server, project, state))
+            self.assertEqual((changed.root, changed.moved, changed.saved['clips'][0]['t']), (other, True, 9))
+            self.assertIsNone(app.change_source(self.server, changed, state))
+            (other/'motion.mp4').rename(other/'renamed.mp4')
+            pick.return_value = other
+            with self.assertRaisesRegex(ValueError, 'Missing footage'):
+                app.change_source(self.server, project, state)
 
 
 if __name__ == '__main__':

@@ -40,6 +40,10 @@ def project_media(root):
             yield path/name
 
 
+class FootageError(ValueError):
+    """The folder does not hold what the project needs. Another one may."""
+
+
 def validate(data, media):
     if not isinstance(data, dict) or not all(isinstance(data.get(k), list) for k in ('clips','beats')):
         raise ValueError('Choose an FPV Cut project or a legacy markers JSON file.')
@@ -56,7 +60,7 @@ def validate(data, media):
         if 'tags' in c:
             c['tags'] = clean_tags(c['tags'])
         if c.get('name') not in video:
-            raise ValueError(f"Missing footage: {c.get('name')}. Check your source folder.")
+            raise FootageError(f"Missing footage: {c.get('name')}. Check your source folder.")
         if 'before' in c or 'after' in c:
             a,b = c.get('before'),c.get('after')
             if not (number(a) and number(b) and max(a,b)<=86400 and a+b>0):
@@ -64,7 +68,7 @@ def validate(data, media):
         elif not number(c.get('duration',4)) or not 0<c.get('duration',4)<=86400:
             raise ValueError('Invalid duration.')
     if data['beats'] and data.get('music') not in audio:
-        raise ValueError('Missing music. Check your source folder.')
+        raise FootageError('Missing music. Check your source folder.')
     if not all(number(b) or marker(b) for b in data['beats']):
         raise ValueError('Invalid music accent.')
     reviews = data.get('reviews',{})

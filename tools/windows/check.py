@@ -7,6 +7,7 @@ changes, and checks that nothing is left running. Screenshots go to dist/check.
 import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -92,7 +93,8 @@ def page_of(play):
 def make_project(folder):
     """A small project beside its own copy of the demo footage."""
     server = type('Server', (), dict(cache=tempfile.mkdtemp(dir=folder), projects={}))()
-    app.register(server, ROOT/'demos'/'shorts-demo', demo='review')
+    shutil.copytree(ROOT/'demos'/'shorts-demo', folder/'footage')
+    app.register(server, folder/'footage')
     project = next(iter(server.projects.values()))
     state = dict(mode='adaptive', music='timing.m4a', reviews={},
                  clips=[dict(name='motion.mp4', t=t, rating=5, label=f'Move {i}', before=2, after=2)
@@ -100,7 +102,7 @@ def make_project(folder):
                  beats=[dict(t=t, rating=r) for t, r in [(2, 5), (8, 5), (14, 2), (20, 2)]],
                  shortOptions=dict(count=2, duration=8))
     project.document = app.Document.create(folder, 'Vol d’été', project, state, app.VERSION)
-    recent.remember(project.document.path, project.root)
+    recent.remember(project.document.path)
     return project.document.path
 
 
@@ -193,6 +195,24 @@ def main():
         saved = json.loads(project.read_text(encoding='utf-8'))
         assert len(saved['clips']) == 5, len(saved['clips'])
         assert not caches(), caches()
+
+        step('Ask for the footage only when its folder is gone')
+        (folder/'footage').rename(folder/'moved')
+        os.startfile(project)
+        box = wait('the question', lambda: user32.FindWindowW('#32770', 'FPV Cut'))
+        time.sleep(1)
+        shot('7-footage-gone')
+        close(box)
+        page = page_of(play)
+        page.wait_for_selector('#recentList button')
+        (folder/'moved').rename(folder/'footage')
+        page.click('#recentList button')
+        page.wait_for_selector('#editor:not([hidden])')
+        page.click('#goSetup')
+        page.wait_for_selector('#changeSource:enabled')
+        shot('8-setup')
+        close(windows('Vol d’été')[0][0])
+        wait('the end of FPV Cut', lambda: not running('FPV Cut.exe'))
 
         step('An export stops with the program, even when it is killed')
         os.startfile(project)

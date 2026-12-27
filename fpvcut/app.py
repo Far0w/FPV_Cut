@@ -41,7 +41,7 @@ from rhythm import stretch
 from music import LEVELS, Music, check_energy, levels
 from adaptive import Adaptive
 from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges, rejected_rows, replace_local
-from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
+from project_files import (Document, FootageError, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
 VERSION = '0.21.0'
@@ -84,6 +84,7 @@ class Project:
         self.document = self.saved = self.parent = None
         self.import_name = ''
         self.demo = False
+        self.moved = False      # Another footage folder than in the saved file.
         for path in project_media(root):
             ext = path.suffix.lower()
             if ext not in VIDEO | AUDIO or not path.is_file() or root not in path.resolve().parents:
@@ -1306,7 +1307,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif project.demo:
                     sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
                 return self.json(dict(media=project.media, opened=True, desktop=desktop, sample=sample, copies=project.copies(),
-                                      warning=project.review_warning,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, importName=project.import_name,
+                                      warning=project.review_warning,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, moved=project.moved, importName=project.import_name,
                                       parent=str(project.parent or ''),
                                       document=project.document.info() if project.document else None))
             if ep == 'catalogue':
@@ -1386,24 +1387,14 @@ class Handler(BaseHTTPRequestHandler):
                 if ep == 'load-project':
                     if data.get('recent'):
                         # Only a project from the list, never any path.
-                        if data['recent'] not in [e['file'] for e in recent.entries()]:
+                        if data['recent'] not in recent.files():
                             raise ValueError('Unknown project. Use Load Project.')
                         path = Path(data['recent'])
                     else:
                         path = pick('load',project.document.directory if project and project.document else None)
                     if not path:
                         return self.json({'url':None})
-                    data,digest = read_document(path)
-                    previous = project.root if project else None
-                    if data.get('format')==FORMAT:
-                        root = footage(path,data,previous)
-                    else:
-                        root = pick('source',previous)
-                    if not root:
-                        return self.json({'url':None})
-                    url = register(self.server,root,loaded=(path,data,digest))
-                    if data.get('format')==FORMAT:
-                        recent.remember(path,root)
+                    url = open_document(self.server,path,project.root if project else None)
                     return self.json({'url':url})
                 if not project:
                     raise ValueError('Open a media folder first.')
@@ -1419,14 +1410,17 @@ class Handler(BaseHTTPRequestHandler):
                         project.document = Document.create(project.parent,data['name'],project,data['state'],VERSION)
                         project.demo = False
                     project.store_scans()
-                    recent.remember(project.document.path,project.root)
+                    recent.remember(project.document.path)
                     return self.json({'document':project.document.info(),'copies':project.copies()})
                 if ep == 'save-project':
                     if not project.document:
                         raise ValueError('Set up your project first.')
                     project.document.save(project,data,VERSION)
-                    recent.remember(project.document.path,project.root)
+                    project.moved = False
+                    recent.remember(project.document.path)
                     return self.json(project.document.info())
+                if ep == 'change-source':
+                    return self.json({'url':change_source(self.server,project,data)})
                 if ep == 'show-files':
                     if not project.document or data['folder'] not in ('Exports','Shorts'):
                         raise ValueError('Create a project first.')
@@ -1477,16 +1471,45 @@ def show(folder):
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def footage(path, data, previous=None):
-    """The footage folder of a project. Only one the user actually authorized."""
+def open_document(server, path, previous=None):
+    """Open a project with the footage folder it was saved with.
+
+    Only ask for a folder when that one no longer works. 01 Setup changes it.
+    """
+    data,digest = read_document(path)
+    if data.get('format')!=FORMAT:
+        root = pick('source',previous)
+        return register(server,root,loaded=(path,data,digest)) if root else None
     saved = data.get('sourceFolder')
-    if not isinstance(saved,str):
+    if not isinstance(saved,str) or not Path(saved).is_absolute():
         raise ValueError('Invalid source folder.')
-    if previous and str(previous)==saved:
-        return previous
-    if recent.known(path,saved) and Path(saved).is_dir():
-        return Path(saved).resolve()
-    return pick('confirm',saved)
+    try:
+        url = register(server,Path(saved).resolve(),loaded=(path,data,digest))
+    except FootageError as exc:
+        root = pick('moved',f'{exc}\n\nThis project was saved with the folder:\n{saved}'
+                            '\n\nChoose where its footage and music are now.')
+        if not root:
+            return None
+        url = register(server,root,loaded=(path,data,digest),moved=True)
+    recent.remember(path)
+    return url
+
+
+def change_source(server, project, state):
+    """Use another footage folder, keeping the edit as it is on screen."""
+    if not project.document:
+        raise ValueError('Create a project first.')
+    root = pick('source',project.root)
+    if not root or root==project.root:
+        return None
+    sources = {}
+    for name in {a['item']['name'] for a in state.get('cutHistory',[])} & set(project.paths):
+        try:
+            sources[name] = project.source_id(name)
+        except OSError:
+            pass    # The old folder may be gone.
+    data = dict(state,format=FORMAT,reviewSources=sources,plans=project.plans)
+    return register(server,root,loaded=(project.document.path,data,project.document.digest),moved=True)
 
 
 window_picker = None    # Set by the Windows application, which has its own dialogs.
@@ -1511,14 +1534,9 @@ def picker(kind):
     try:
         tk.attributes('-topmost',True)
         initial = json.load(sys.stdin)
-        if kind=='confirm':
-            use = messagebox.askyesnocancel('Open project',
-                'Use the saved footage and music folder?\n\n'+initial+
-                '\n\nChoose No to locate the footage elsewhere.',parent=tk)
-            if use is None:
+        if kind=='moved':
+            if not messagebox.askokcancel('Open project',initial,parent=tk):
                 return ''
-            if use and Path(initial).is_absolute() and Path(initial).is_dir():
-                return initial
             initial = ''
         options = dict(parent=tk)
         if initial:
@@ -1532,14 +1550,14 @@ def picker(kind):
         tk.destroy()
 
 
-def register(server, folder, *, demo=False, loaded=None, create=None):
+def register(server, folder, *, demo=False, loaded=None, create=None, moved=False):
     token = secrets.token_urlsafe(24)
     if not folder.is_dir():
-        raise ValueError('Source folder not found.')
+        raise FootageError('Source folder not found.')
     project = Project(folder,tempfile.mkdtemp(dir=server.cache))
     if not project.reference:
-        raise ValueError('No supported videos here. Choose a folder with your footage and music.')
-    project.demo = demo
+        raise FootageError('No supported videos here. Choose a folder with your footage and music.')
+    project.demo, project.moved = demo, moved
     if loaded:
         path,data,digest = loaded
         project.saved = validate(data,project.media)
@@ -1607,7 +1625,7 @@ def main():
     parser.add_argument('folder', nargs='?')
     parser.add_argument('--no-browser', action='store_true')
     parser.add_argument('--sans-navigateur', dest='no_browser', action='store_true', help=argparse.SUPPRESS)
-    parser.add_argument('--pick',choices=('source','work','load','confirm'),help=argparse.SUPPRESS)
+    parser.add_argument('--pick',choices=('source','work','load','moved'),help=argparse.SUPPRESS)
     parser.add_argument('--work-dir',help='Parent directory for a new project')
     parser.add_argument('--name',help='New project name')
     parser.add_argument('--open-fpv',action='store_true',help=argparse.SUPPRESS)
@@ -1623,10 +1641,6 @@ def main():
         data,digest = read_document(path)
         loaded = path,data,digest
         if data.get('format')==FORMAT:
-            if args.open_fpv:
-                root = footage(path,data)
-                if not root:
-                    return
             root = root or Path(data['sourceFolder']).resolve()
         if not root:
             parser.error('Specify your footage folder to import legacy markers.')
@@ -1634,13 +1648,18 @@ def main():
         if not (root and args.work_dir and args.name) or (loaded and loaded[1].get('format')==FORMAT):
             parser.error('Specify the footage folder, --work-dir and --name for a new project.')
         create = Path(args.work_dir).resolve(),args.name
-    if root and not root.is_dir():
+    if root and not root.is_dir() and not args.open_fpv:
         raise SystemExit('Folder not found.')
     with serving() as server:
-        path = register(server,root,loaded=loaded,create=create) if root else f'/{server.token}/'
+        if args.open_fpv and args.load:
+            path = open_document(server,Path(args.load).resolve())
+            if not path:
+                return
+        else:
+            path = register(server,root,loaded=loaded,create=create) if root else f'/{server.token}/'
         project = server.projects.get(path.strip('/'))
         if project and project.document:
-            recent.remember(project.document.path,project.root)
+            recent.remember(project.document.path)
         url = f'http://{server.address}{path}'
         print(url, flush=True)
         if not args.no_browser:

@@ -14,13 +14,12 @@ from pathlib import Path
 
 import app
 import processes
-import recent
 
 DATA = Path(os.environ.get('LOCALAPPDATA') or Path.home()/'.fpv-cut')/'FPV Cut'
 NAME = 'FPV Cut'
 RUNTIME = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
-YES, NO, CANCEL = 6, 7, 2
-WARNING, QUESTION, ERROR = 0x30, 0x20, 0x10
+OK, YES = 1, 6
+WARNING, ERROR = 0x30, 0x10
 log = logging.getLogger('fpvcut')
 
 
@@ -71,13 +70,9 @@ class Desktop:
     def pick(self, kind, initial):
         from webview import FileDialog
         self.window.events.shown.wait(20)
-        if kind == 'confirm':
-            answer = self.confirm('Use the saved footage and music folder?\n\n'+initial+
-                                  '\n\nChoose No to locate the footage elsewhere.', QUESTION | 3)
-            if answer == CANCEL:
+        if kind == 'moved':
+            if self.confirm(initial, WARNING | 1) != OK:
                 return ''
-            if answer == YES and Path(initial).is_absolute() and Path(initial).is_dir():
-                return initial
             initial = ''
         if initial and not Path(initial).is_dir():
             initial = ''
@@ -101,13 +96,7 @@ def open_project(server, desktop, path):
     """Load a double-clicked project once the window is there."""
     window, target = desktop.window, f'/{server.token}/'
     try:
-        data, digest = app.read_document(path)
-        saved = data.get('format') == app.FORMAT
-        root = app.footage(path, data) if saved else app.pick('source', path.parent)
-        if root:
-            target = app.register(server, root, loaded=(path, data, digest))
-            if saved:
-                recent.remember(path, root)
+        target = app.open_document(server, path, path.parent) or target
     except Exception as exc:
         log.exception('Cannot open %s', path)
         desktop.confirm(f'Cannot open {path.name}.\n\n{exc}', ERROR)

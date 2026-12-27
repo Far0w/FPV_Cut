@@ -5,7 +5,8 @@
 - Use FPV Cut as a Windows application. One installer adds it to the Start menu and, if you like, the desktop. Python, FFmpeg and the terminal window are no longer needed. It installs for your account only, without administrator rights.
 - Work in a window of its own instead of a browser tab. The title shows the project, with a dot when changes are not saved.
 - Double-click a .fpv file to open it. The installer sets this up.
-- Pick up where you left off with **Recent projects** on the start screen. A project opened before with the same footage folder no longer asks to confirm it.
+- Pick up where you left off with **Recent projects** on the start screen.
+- Open a project straight away with its saved footage folder, without a question. FPV Cut only asks when that folder is gone or lacks a file. Change it at any time with **Change folder…** in 01 Setup.
 - Get a warning before closing with unsaved changes or during an export. **Save and close** does both.
 - Save with Ctrl+S.
 - Open the folder of your exports and shorts from 07 Render.

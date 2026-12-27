@@ -373,7 +373,7 @@ footer strong{color:var(--accent)}
       <h2 id="setupTitle">New project</h2>
       <p id="setupIntro"></p>
       <label id="nameField">Project name<input id="projectName" maxlength="80" placeholder="Copenhagen Night Flight" autocomplete="off"></label>
-      <div><span class="eyebrow">Footage &amp; music</span><p id="sourcePath" class="path"></p><small id="sourceCount"></small></div>
+      <div><div class="bar"><span class="eyebrow">Footage &amp; music</span><span class="spacer"></span><button id="changeSource">Change folder…</button></div><p id="sourcePath" class="path"></p><small id="sourceCount"></small></div>
       <div><div class="bar"><span class="eyebrow" id="pathLabel">Save project in</span><span class="spacer"></span><button id="workFolder">Choose folder…</button></div>
         <p id="workPath" class="path"></p><p id="workPreview"></p></div>
       <button class="primary" id="createProject">Create project →</button>
@@ -1002,6 +1002,7 @@ function refreshSetup(){
   el('setupIntro').textContent=doc?'Save writes your .fpv project. Each new export gets its own file.':
     workspace.importName?'Your markers are ready. Create a project to keep them in a new .fpv file.':'Give this edit a name and a home.';
   el('sourcePath').textContent=workspace.source;
+  el('changeSource').hidden=!!workspace.sample;el('changeSource').disabled=busy||batchRunning||pendingCopies.size>0;
   el('sourceCount').textContent=videos.length+' videos · '+(media.length-videos.length)+' music files';
   el('nameField').hidden=el('workFolder').hidden=el('createProject').hidden=!!doc;
   el('pathLabel').textContent=doc?'Project folder':'Save project in';
@@ -1031,6 +1032,12 @@ function showSetup(){
   tell('');draw()
 }
 el('goSetup').onclick=showSetup;
+// A saved project keeps its edit. A new one simply starts from the other folder.
+el('changeSource').onclick=()=>!doc?openWorkspace('folder','Choose your footage and music folder…'):
+  work('Choose where the footage and music are now…',async()=>{
+    const {url}=await post('change-source',snapshot());
+    if(url){leaving=true;location.assign(url)}else tell('Footage folder unchanged.')
+  });
 el('workFolder').onclick=()=>work('Choose where to create the project folder…',async()=>{
   const result=await post('work-folder',{});
   workspace.parent=result.parent;tell('')
@@ -2199,10 +2206,11 @@ async function init(){
   autoReview.restore();
   if(project.warning)el('reviewWarning').textContent=project.warning;
   tricks=project.tags||[];
-  dirty=!!session?.dirty;
+  dirty=session?session.dirty:!!project.moved;
   updateBadge();
   if(project.sample||(doc&&(session?.hasEntered??true)))showEditor();
   else showSetup();
+  if(project.moved&&dirty)tell('Footage folder changed. Save to keep it in the project.');
   scanImported();
 }
 </script>
