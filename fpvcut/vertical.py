@@ -79,6 +79,8 @@ def check_compositions(items):
                     isinstance(pick, dict) and isinstance(pick.get('name'), str)
                     and type(pick.get('start')) is int and 0 <= pick['start'] < 2**40):
                 raise ValueError('Invalid outer shot.')
+        if type(item.get('skip', False)) is not bool:
+            raise ValueError('Invalid short selection.')
         identity.text(item.get('hook', ''), identity.HOOK, 'The opening text')
         if 'cover' in item and not (type(item['cover']) is int and 0 <= item['cover'] < 2**20):
             raise ValueError('Invalid cover.')

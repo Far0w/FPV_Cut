@@ -73,8 +73,9 @@ For fill cropping, divide band aspect ratio by source aspect ratio and cap at 10
 
 - [ ] Suggest active windows and direction changes locally. Filter stops, static and rejected frames. Supply moving thumbnails, keyboard approval, trim controls and manual additions.
 - [ ] Compare three hand-marked sessions for missed tricks, selection time and false positives from vibration, OSD and handling. Avoid ranking by motion alone.
-- [ ] Remove the five-clip cap across UI, planner and project validation. Group overlapping main passages and assign each once. Offer one to five variants per group. Show one first and export only selected winners. Resume without overwriting prior renders.
+- [x] 0.20 · Up to twenty shorts, one main passage each, variants named after the first one, export of selected shorts and resume without overwriting prior renders. Not done: a chosen number of variants per passage.
 - [ ] Detect tempo, strong beats and drops in the music, then propose accents to accept or correct.
+- [x] 0.20 · Loops built from one continuous shot, on a whole number of bars.
 - [ ] P1 loop test compares direction, horizon, speed, color and beat phase. Watch three repeats. Drop poor loops.
 - [ ] Time review and fixes locally with opt-in logging. Test ten distinct proposals on rich footage. Request fifteen from seven usable passages and explain the shortfall.
 

@@ -13,9 +13,10 @@ import music
 import rhythm
 from app import Project
 from motion import Motion
+from plan_store import joined
 from planner import FPS, reused_frames
 from project_files import check_options
-from shorts import Shorts
+from shorts import Shorts, variants
 
 DEMOS = Path(__file__).resolve().parent.parent/'demos'
 RATE = 22050
@@ -271,6 +272,59 @@ class Cutting(unittest.TestCase):
         self.assertTrue(plan['slower'])
         self.assertTrue(any('longer' in w for w in plan['warnings']))
 
+    def test_the_end_leads_into_the_start(self):
+        heard = FakeMusic(200, [60.2])
+        heard.bars = [(8*n, 1.4) for n in range(25)]
+        for structure in ('impact', 'build', 'free'):
+            for pace in (2, 4):
+                engine, plans = simulate(marks(), count=3, heard=heard, structure=structure, pace=pace, loop=True)
+                for plan in plans:
+                    self.assertTrue(joined(plan), (structure, pace))
+                    self.assertEqual(reused_frames(plan['sources']), 0)
+                    self.assertTrue(moves.valid(plan['moves'], plan['segments']))
+                    # A whole number of bars, to the nearest frame.
+                    self.assertEqual(plan['loop'] % 4, 0)
+                    self.assertAlmostEqual(plan['frames'], plan['loop']*.35*FPS, delta=.6)
+                    self.assertLessEqual(abs(plan['frames']-engine.target), engine.tolerance)
+                    # Same speed on both sides, and no zoom left at the end.
+                    self.assertAlmostEqual(plan['moves'][-1][2], plan['moves'][0][1], delta=.15)
+                    self.assertGreaterEqual(plan['segments'][-1][2]-plan['moves'][-1][0], rhythm.REST)
+                    self.assertFalse(any('loop' in w for w in plan['warnings']))
+                    self.assertIsNone(rhythm.swap(engine, plan, 0, []))
+
+    def test_a_loop_respects_limits_and_says_when_it_fails(self):
+        clips = [dict(name='A', t=20, rating=5, locked=True, before=.4, after=2)]+marks()[4:]
+        clips[0]['tags'] = ['Hook']
+        engine, (plan,) = simulate(clips, loop=True)
+        self.assertEqual(plan['opening'], 0)
+        self.assertNotIn('loop', plan)
+        self.assertTrue(any('Does not loop' in w for w in plan['warnings']))
+        clips[0]['before'] = 2
+        engine, (plan,) = simulate(clips, loop=True)
+        # No tempo known: the picture loops, on a hit of the track or not.
+        self.assertEqual(plan['loop'], 0)
+        name, start, size = plan['sources'][-1]
+        self.assertGreaterEqual(start, 18*FPS)
+
+    def test_ten_shorts_share_the_best_tricks(self):
+        clips = [dict(name='ABC'[i % 3], t=12+15*i, rating=5 if i < 6 else 4 if i < 12 else 3, tags=[f'Move {i}'],
+                      before=2, after=2) for i in range(22)]
+        for structure in ('impact', 'build', 'free'):
+            _, plans = simulate(clips, count=10, structure=structure, loop=True)
+            self.assertEqual(len(plans), 10)
+            self.assertEqual(variants(plans), [None]*10)
+            for plan in plans:
+                self.assertGreaterEqual(max(clips[i]['rating'] for i in plan['order'] if i is not None), 4)
+            used = [i for plan in plans for i in plan['order'] if i is not None]
+            self.assertEqual(len(used), len(set(used)))
+
+    def test_variants_point_to_the_first_short(self):
+        _, plans = simulate(marks(2), count=3)
+        found = variants(plans)
+        self.assertEqual(found[0], None)
+        self.assertTrue(any(v is not None for v in found))
+        self.assertTrue(all(v is None or found[v] is None for v in found))
+
     def test_replace_keeps_the_rhythm(self):
         engine, plans = simulate(marks(5))
         plan = plans[0]
@@ -325,6 +379,44 @@ class Rendering(unittest.TestCase):
             seen = self.brightness(out, size+10)
             for n, (a, b) in enumerate(zip(seen, expected)):
                 self.assertLess(abs(a-b), 1.6, (layout, n))
+
+    def test_a_rendered_loop(self):
+        plan = dict(start=30, frames=45, loop=0, mode='adaptive', order=[0, None, None], moves=[[5, 2, 1.5], None, [6, 1, 2]],
+                    segments=[('A.mp4', 60, 15), ('A.mp4', 5, 16), ('A.mp4', 60-moves.span(14, [6, 1, 2]), 14)])
+        self.assertTrue(joined(plan))
+        composition = dict(layout='focus', width=216, height=384, passages=[], outer=[], effects=dict(zoom=False, contrast=False),
+                           pictures={'A.mp4': dict(crop=[0, 0, 1, 1], ratio=4/3)})
+        out = self.root.parent/'loop.mp4'
+        self.p.render_plan(dict(music='m.wav'), False, plan, out, composition=composition)
+        seen = self.brightness(out, 45)
+        # Each picture is a little brighter than the one before, across the loop too.
+        turn = seen[-6:]+seen[:6]
+        steps = [b-a for a, b in zip(turn, turn[1:])]
+        self.assertTrue(all(1 <= step <= 6 for step in steps), steps)
+        raw = subprocess.run([self.p.ffmpeg, '-v', 'error', '-i', str(out), '-map', '0:a', '-ac', '1', '-ar', '8000',
+                              '-f', 's16le', 'pipe:1'], capture_output=True, check=True).stdout
+        self.assertAlmostEqual(len(raw)/16000, 1.5, delta=.1)
+
+    def test_sound_goes_on_when_the_video_starts_again(self):
+        # A rising tone tells which second of the track is heard.
+        track = self.root/'sweep.wav'
+        with wave.open(str(track), 'wb') as out:
+            out.setparams((1, 2, RATE, 0, 'NONE', ''))
+            out.writeframes(array('h', [round(9000*math.sin(2*math.pi*(200+100*t/RATE)*t/RATE)) for t in range(6*RATE)]).tobytes())
+        plan = dict(start=60, frames=45, loop=0)
+        source, chosen = self.p.soundtrack(plan, track)
+        raw = subprocess.run([self.p.ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=black:d=0.1', *map(str, source), *chosen,
+                              '-t', '1.5', '-ac', '1', '-ar', str(RATE), '-f', 's16le', 'pipe:1'], capture_output=True, check=True).stdout
+        heard = array('h', raw)
+        self.assertAlmostEqual(len(heard)/RATE, 1.5, delta=.002)
+
+        def pitch(a, b):
+            part = heard[round(a*RATE):round(b*RATE)]
+            return sum((x < 0) != (y < 0) for x, y in zip(part, part[1:]))/2/(b-a)
+        # Two seconds into the track: 600 Hz at the start, just below it at the end.
+        self.assertAlmostEqual(pitch(0, .05), 605, delta=25)
+        self.assertAlmostEqual(pitch(1.35, 1.4), 875, delta=25)
+        self.assertAlmostEqual(pitch(1.48, 1.5), 598, delta=60)
 
     def test_zoom_on_the_landing_and_on_the_cut(self):
         def width(frame, move, opening):

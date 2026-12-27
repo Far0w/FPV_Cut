@@ -183,20 +183,32 @@ Compare the proposed source times. **Cancel** keeps your limits. **Apply fix** u
 
 Select **06 Edit**, then **Build shorts →** in the Full edit panel. A long edit can have gaps or remain unrendered. Shorts have their own planner, use all flights, or only the marked ones without **Use unmarked flights for auto cuts**, and always check movement and signal, even if the full edit is in Classic.
 
-1. Choose **1–5 shorts** and a **5–60 second target**. The initial setting is three shorts of 15 seconds each. The planner aims for ±15% of the target, and never more than ±3 seconds. A shorter track, sparse usable footage or locked limits can force a shorter result.
+1. Choose **1–20 shorts** and a **5–60 second target**. The initial setting is ten shorts of 15 seconds each. The planner aims for ±15% of the target, and never more than ±3 seconds. A shorter track, sparse usable footage or locked limits can force a shorter result.
 2. Choose a **Structure**.
    - **Impact** opens on a strong trick, within a second of the first frame and right on a music accent. Moments tagged **Hook** come first. This is the default.
    - **Build-up** orders the tricks from the simplest to the best and ends on it.
    - **Free** lets the music decide, as before 0.16.
 3. Set the **Pace** and keep **Speed up between tricks** for the most energy. See [Rhythm](#rhythm) below.
 4. Keep **Prefer different tricks** enabled to avoid repeating tags within each short. A new 4★ move can beat a repeated 5★ move. Multi-tag moments are compared on their shared tags. Untagged moments remain eligible.
-5. **Use fresh moments first** gives unused moments priority across the batch. The planner prefers 4–5★ footage in that pool, then 3★ support. Moments rated 1–2★ stay out. When fresh choices run out it can reuse moments. Turn off this preference to prioritize the strongest moments even if they appeared earlier.
+5. **Use fresh moments first** gives unused moments priority across the batch. The planner prefers 4–5★ footage in that pool, then 3★ support. Moments rated 1–2★ stay out. When fresh choices run out it can reuse moments. Turn off this preference to prioritize the strongest moments even if they appeared earlier. In a batch, the strongest moments are shared out: each short has one of its own, and the last shorts are as good as the first.
 6. **Include crashes** starts off. Every Crash window is blocked, including for automatic inserts and extended shots. Overlapping markers inside that window can also be excluded. Checking the box lets eligible crash markers compete by the same ratings and tags as other shots. They have no fixed position. For a confirmed impact right at a stop, the planner can keep a brief tail. Signal loss stays excluded.
 7. Press **Build shorts**. Use the list to inspect each sequence, source ranges, tags, ratings, shared moments and music times. Times refer to the original music track. Each short takes another part of the track as long as there is enough music. At least one eligible synced moment is needed. The **Calm** pace also needs a marked accent. Free shots do not consume accents. When there are too few suitable accents, extra marked moments can appear between them. The sequence identifies these separately from automatic inserts.
-8. **Preview short** renders the selected sequence with any available playback copies and uses the originals for missing copies. It includes the soundtrack. Use **01 Setup** to prepare copies. Rebuilding after changing settings or editing a moment invalidates the previous selection.
-9. **Render →**, then **Export shorts** writes the complete batch from the original media to the project's **Shorts** folder. You can also download the ZIP. Shorts are 1080 × 1920, 30 fps H.264, always with your music in AAC.
+8. **Preview short** renders the selected sequence with any available playback copies and uses the originals for missing copies. It includes the soundtrack. **Preview all** does the same for the whole batch, and a second click stops it. Use **01 Setup** to prepare copies. Rebuilding after changing settings or editing a moment invalidates the previous selection.
+9. **Render →**, then **Export shorts** writes the complete batch from the original media to the project's **Shorts** folder. Each file appears there as soon as it is ready. Untick a short to leave it out. Exporting again only renders what changed, under a new name if the first file is still there. Without a named project you get a ZIP instead. Shorts are 1080 × 1920, 30 fps H.264, always with your music in AAC.
 
-The planner keeps the requested count when a feasible sequence exists. Check **Review** flags for weaker ratings, repeated footage, missing strong accents and duration compromises. With very little material, some sequences can be similar or identical. If there is no usable moment, FPV Cut explains what to change. Finished sequences are kept with the project, so an unchanged project shows them again at once. Previews are temporary.
+The planner keeps the requested count when a feasible sequence exists. Check **Review** flags for weaker ratings, repeated footage and duration compromises. **Variant of Short 02** means that both have the same main trick: post one of them, or leave a few days between them. With very little material, some sequences can be similar or identical. If there is no usable moment, FPV Cut explains what to change. Finished sequences are kept with the project, so an unchanged project shows them again at once. Previews are temporary. Exporting `.ts` flights needs temporary copies on the disk of your system. FPV Cut removes the oldest ones when less than 2 GB would remain.
+
+### Seamless loop
+
+A video that starts again without a visible cut is often watched twice. **Seamless loop** starts on.
+
+- One continuous shot is cut in two. The short opens on its second half, with the trick, and ends on the first half, its approach. In a **Build-up**, the short ends on the best trick and opens on what follows it.
+- When the track has a steady beat, the short lasts a whole number of bars, so the music comes back on the beat. The text above the sequence says after how many. Otherwise only the picture loops, and the sound blends in less than a tenth of a second.
+- The sequence shows both ends: **Leads back to the start** or **Goes on from the end**. They have no **Replace** button, because another passage would break the loop. **Exclude** still works and builds the batch again.
+- A trick locked too tightly, or right after an excluded passage, has no clean approach. The short then ends as before, and a note says so.
+- The preview plays in a loop. Your browser can pause for an instant when it starts again. The exported file has no pause of its own.
+
+**Calm** follows only your accents and does not loop.
 
 ### Rhythm
 
@@ -267,7 +279,7 @@ The footage above and below is listed in the **Shot sequence** of 06 Edit and un
 
 ## Try the included examples
 
-Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **06 Edit**, **Build shorts →**, then **Build shorts**. The default demo makes two different sequences of about 20 seconds from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
+Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **06 Edit**, **Build shorts →**, then **Build shorts**. The demo makes two different sequences of about 20 seconds from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
 
 Click **Try sample project**, then **06 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports download through the browser until you use **Save** to create a named project.
 

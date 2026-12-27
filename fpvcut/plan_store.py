@@ -16,7 +16,7 @@ from planner import FPS, reused_frames
 from project_files import subfolder
 
 # Change this name whenever the same input can give another edit.
-ENGINE = 'plan-18c'
+ENGINE = 'plan-20a'
 KINDS = 'long', 'shorts'
 KEEP = 3
 
@@ -83,6 +83,12 @@ def store(doc, plans):
             tmp.unlink(missing_ok=True)
 
 
+def joined(plan):
+    """Does the last picture of a loop come right before the first one?"""
+    first, last = (moves.sources(plan)[k] for k in (0, -1))
+    return first[0] == last[0] and last[1]+last[2] == first[1]
+
+
 def revive(plan, clips, sources):
     """Check a stored edit and restore its types. None when anything is odd."""
     try:
@@ -97,6 +103,7 @@ def revive(plan, clips, sources):
               and number(plan['start'], 0) and plan['frames'] == sum(n for _, _, n in segments)
               and ('energy' not in plan or len(plan['energy']) == len(segments)
                    and all(type(e) in (int, float) and 0 <= e <= 1 for e in plan['energy']))
+              and ('loop' not in plan or number(plan['loop'], 0) and joined(plan))
               and not plan.get('error') and moves.valid(plan.get('moves', [None]*len(segments)), segments)
               and not reused_frames(moves.sources(dict(plan, segments=segments))))
         if not ok:

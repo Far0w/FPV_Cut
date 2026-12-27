@@ -1,5 +1,18 @@
 # FPV Cut release history
 
+## 0.20.0
+
+- Build up to 20 shorts at once. New projects start with ten.
+- Share the best moments between the shorts of a batch. Each one gets a strong trick of its own to open on, or to end on in a build-up. Before, the first shorts took them all.
+- Loop a short without a visible cut. Its last shot is the approach to its first trick, at the same speed, and the glitch leaves that place alone. When the track has a steady beat, the short lasts a whole number of bars and the music goes on where it started, to within half a frame. Turn it off with Seamless loop. A short whose trick has no clean footage around it does not loop and says so.
+- See which shorts are variants of an earlier one, with the same main trick.
+- Preview the whole batch in one click. Stop at any time and keep what is ready.
+- Untick the shorts you do not want to export. The episode numbers follow each other without a gap.
+- Save each exported file in the project as soon as it is ready, without a ZIP. An error no longer loses the finished ones. Exporting again only renders what changed.
+- Use less disk space while exporting. Temporary copies of the flights are removed when space runs low, and a clear message says how much is missing.
+- Mark a short for review only when something deserves it. Automatic cuts and one 3★ moment beside a stronger one no longer count.
+- Existing projects keep their number of shorts. Their shorts change with the new sharing and the loop.
+
 ## 0.19.1
 
 - Set the strength of the glitch with a slider, from Light, as in 0.19.0, to Extreme. Medium is the new default, for existing projects too. The picture still stays clean when a trick lands, and there are never more than three bursts a second.

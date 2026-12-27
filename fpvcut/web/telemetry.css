@@ -275,6 +275,8 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #renderPage .stack>*{margin-top:0}
 #renderFull,#renderEmpty{max-width:640px}
 #renderList .entry{flex-wrap:wrap;gap:8px 14px;padding:10px 4px}
+#renderList .entry>input{accent-color:var(--accent);margin:0}
+#renderList .skipped :is(button,.layoutBoxes){opacity:.45}
 #renderFull[hidden],#renderEmpty[hidden],#renderShorts[hidden]{display:none}
 #paceField{display:block;font-size:.85rem;color:var(--sub)}
 #paceField span{color:#fff}

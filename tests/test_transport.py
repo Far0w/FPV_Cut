@@ -9,11 +9,11 @@ import tempfile
 import threading
 import unittest
 from urllib.request import Request, urlopen
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 
 import transport
-from app import FPS, Handler, Project, VERSION, VIDEO
+from app import FPS, Handler, NoSpace, Project, SPARE, VERSION, VIDEO
 from project_files import Document, read_document, validate
 
 BASE = Path(__file__).resolve().parent.parent/'demos'
@@ -76,6 +76,34 @@ class TransportTests(unittest.TestCase):
         self.assertGreater(len(p.scan_motion(name).samples[2]),30*FPS)
         # Complete recordings and other formats are opened as they are.
         self.assertEqual(self.project.readable(self.name),str(self.source))
+
+    def test_copies_make_room_for_each_other(self):
+        folder = self.work/'room'
+        folder.mkdir()
+        for name in 'abc':
+            shutil.copyfile(self.source, folder/f'{name}.ts')
+        shutil.copyfile(SAMPLE/'timing.m4a', folder/'music.m4a')
+        p = Project(folder, tempfile.mkdtemp(dir=self.work))
+        size = self.source.stat().st_size
+
+        def usage(path):
+            return Mock(free=SPARE+(2.5-len(list(p.cache.glob('dvr-*'))))*size)
+        with patch('app.shutil.disk_usage', side_effect=usage):
+            a, b = p.indexed_source('a.ts'), p.indexed_source('b.ts')
+            with self.assertRaises(NoSpace):
+                p.indexed_source('c.ts', prefetch=True)
+            self.assertTrue(a.is_file() and b.is_file())
+            p.indexed_source('a.ts')  # Used last, so b goes first.
+            c = p.indexed_source('c.ts')
+            self.assertEqual([f.is_file() for f in (a, b, c)], [True, False, True])
+            with p.keep(['a.ts', 'c.ts']):
+                b = p.indexed_source('b.ts')  # Tight, but nothing in use is removed.
+            self.assertTrue(a.is_file() and c.is_file())
+        with patch('app.shutil.disk_usage', return_value=Mock(free=size//2)), p.keep(['a.ts', 'b.ts', 'c.ts']):
+            b.unlink()
+            with self.assertRaisesRegex(NoSpace, 'Not enough disk space. Free about 3 GB'):
+                p.indexed_source('b.ts')
+        self.assertFalse(p.copying)
 
     def test_seek_and_source_unchanged(self):
         p = self.project

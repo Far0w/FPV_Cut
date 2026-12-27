@@ -1,4 +1,5 @@
 """Plan independent, reproducible shorts. Times and intervals are in frames."""
+import math
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -29,6 +30,7 @@ class Shot:
     after: int
     lead: int
     tail: int
+    locked: bool = False
 
 
 def containing(ranges, frame):
@@ -53,6 +55,8 @@ class Shorts:
         # Without a pace, or a track to listen to, only marked accents count.
         self.pace = options.get('pace', 1)
         self.speed = options.get('speed', True)
+        self.loop = options.get('loop', False)
+        self.left = 0           # Shorts still to build after this one
         self.beat = None
         if music and PACES[self.pace]:
             self.beat = rhythm.Beat(music, self.accents, music_end, PACES[self.pace], options.get('follow', True), energy)
@@ -68,6 +72,7 @@ class Shorts:
         self.excluded = Counter()
         self.blocked = blocked or {}
         self.masks = {}
+        self.locked = defaultdict(list)
         self.passages, self.spent = [], defaultdict(list)
         self.prepare(clips, points, options.get('includeCrashes',False))
         if self.beat:
@@ -96,6 +101,8 @@ class Shorts:
                 tags -= {HOOK.casefold()}
                 pad = 3*FPS if c.get('locked') else 0
                 guard.append((a-pad,b+pad))
+                if pad:
+                    self.locked[c['name']].append((a-pad,b+pad))
                 if 'crash' in tags and not include:
                     masks.append((a,b))
                     self.excluded['crash'] += 1
@@ -133,7 +140,7 @@ class Shorts:
                 extra = 0 if c.get('locked') else 2*FPS
                 lead = min(m-left,before+extra) if a<m else 0
                 tail = min(right-m,after+extra) if b>m+1 else 1
-                self.shots[i] = Shot(i,name,m,stars,tags,c.get('sync',True),hook,before,after,lead,tail)
+                self.shots[i] = Shot(i,name,m,stars,tags,c.get('sync',True),hook,before,after,lead,tail,bool(c.get('locked')))
                 usable = True
             if usable:
                 for a,b in subtract(track.fast,guard + masks):
@@ -143,8 +150,12 @@ class Shorts:
     def select(self, size, structure, opening=None):
         remaining = list(self.shots.values())
         selected, tags, flights = [], Counter(), Counter()
+        # Every short to come needs a strong trick of its own to open or to end on.
+        strongest = sorted((s for s in remaining if s.sync and not self.usage[s.index] and s is not opening),
+                           key=lambda s: (structure=='impact' and not s.hook, -s.stars, s.index))
         while remaining and len(selected)<size:
             require_sync = not selected
+            kept = {s.index for s in [s for s in strongest if s not in selected][:self.left]} if selected else ()
             opens = require_sync and structure=='impact'
             def rank(s):
                 seen = max((tags[t] for t in s.tags), default=0) if self.diversity else 0
@@ -154,10 +165,11 @@ class Shorts:
                 used = self.usage[s.index]
                 # A marked hook opens a short. Do not waste it in the middle
                 # of an earlier one.
-                later = structure=='impact' and s.hook and not self.opened[s.index]
+                later = structure=='impact' and s.hook and not self.opened[s.index] or s.index in kept
                 return (require_sync and not s.sync, opens and self.opened[s.index],
                         self.avoid_reuse and used>0, not s.hook if opens else later,
                         s.stars==3, used if self.avoid_reuse else 0,
+                        opens and self.loop and not self.loops(s,True)[0],
                         penalty-s.stars, flights[s.name], used, s.index)
             pick = opening if require_sync and opening else min(remaining,key=rank)
             selected.append(pick)
@@ -165,6 +177,19 @@ class Shorts:
             tags.update(pick.tags)
             flights[pick.name] += 1
         return selected
+
+    def loops(self, shot, back):
+        """Footage left to join this shot across the loop, and its top speed."""
+        if not self.beat:
+            return 0, 1
+        whole = self.footage.reach(shot.name,shot.mark,back,shot)
+        lead = min(rhythm.LEAD,shot.lead) if back else FPS//2
+        # A slower trick leaves more footage to the shot that joins it.
+        for top in (PACES[self.pace][1],1):
+            room = whole-math.ceil(lead*(top+1)/2)
+            if room>=rhythm.CLOSING:
+                return room, top
+        return 0, 1
 
     def shared(self, start, duration):
         """Share of a music passage that earlier shorts already use."""
@@ -473,9 +498,13 @@ class Shorts:
             warns.append('Not enough moving footage for this pace, so shots are longer')
         if len(plan['pairs']) < sum(self.shots[i].sync for i in indices):
             warns.append('Extra moments between accents')
-        if min(ratings)<4:
+        # One strong trick carries a short cut on the beat.
+        if (max(ratings) if rhythmic else min(ratings))<4:
             warns.append(f'{ratings.count(3)} supporting 3★ moment(s)')
-        if target>=15 and (len(indices)<3 or len(plan['segments'])<4) or 8<=target<15 and len(indices)<2:
+        # On the beat, lively passages count as much as marked moments. A large
+        # batch only leaves two or three of these to each short.
+        few = len(plan['segments'])<3 if rhythmic else len(indices)<3 or len(plan['segments'])<4
+        if target>=15 and few or 8<=target<15 and not rhythmic and len(indices)<2:
             warns.append('Few distinct shots')
         if not rhythmic and not any(p['rating']>=4 for p in plan['pairs']):
             warns.append('No 4–5★ music accent')
@@ -483,9 +512,11 @@ class Shorts:
             warns.append(f'Outside target ±{self.tolerance/FPS:.2g} s')
         if reused:
             warns.append(f'{len(reused)} moment(s) shared with earlier shorts')
+        if self.loop and self.beat and 'loop' not in plan:
+            warns.append('Does not loop: not enough clean footage around its first or last trick')
         if plan['segments'] in self.previous:
             warns.append('Same footage as an earlier short')
-        if sum(n for i,(_,_,n) in zip(plan['order'],plan['segments']) if i is None)>plan['frames']*(.7 if rhythmic else .5):
+        if sum(n for i,(_,_,n) in zip(plan['order'],plan['segments']) if i is None)>plan['frames']*(.92 if rhythmic else .5):
             warns.append('Mostly automatic cuts' if rhythmic else 'More than half automatic inserts')
         self.count_plan(plan)
         plan.update(sources=moves.sources(plan),warnings=warns,shared=reused,average=round(sum(ratings)/len(ratings),2))
@@ -501,8 +532,19 @@ class Shorts:
             self.opened[plan['opening']] += 1
 
     def build(self):
-        plans = [self.finish(self.make_one(number,self.structure)) for number in range(self.count)]
-        return dict(plans=plans,excluded=dict(self.excluded))
+        plans, missing = [], None
+        for number in range(self.count):
+            self.left = self.count-number-1
+            try:
+                plans.append(self.finish(self.make_one(number,self.structure)))
+            except ValueError as err:
+                # Keep the shorts already found.
+                if not plans:
+                    raise
+                missing = str(err)
+                break
+        self.left = 0
+        return dict(plans=plans,excluded=dict(self.excluded),missing=missing)
 
     def revise(self, plans, number, opening=None, structure=None, swaps=()):
         """Rework one short of a batch. The others keep their sequence."""
@@ -563,3 +605,22 @@ class Shorts:
         segments = list(plan['segments'])
         segments[k] = (name,start,size)
         return dict(plan,segments=segments,replaced=plan['replaced']+1)
+
+
+def variants(plans):
+    """For each short, the first one with the same main moment, or None.
+
+    Shorts with the same opening, or the same best trick, are versions of one
+    idea: posting them side by side looks like posting twice.
+    """
+    seen, found = {}, []
+    for number,plan in enumerate(plans):
+        ranks = {p['clip']:p['rating'] for p in plan['pairs']}
+        marked = [i for i in plan['order'] if i is not None]
+        main = plan.get('opening')
+        if main is None and marked:
+            # A build-up saves its best trick for last.
+            main = marked[-1] if plan.get('structure')=='build' else max(marked,key=lambda i:ranks.get(i,-1))
+        found.append(seen.get(main))
+        seen.setdefault(main,number)
+    return found

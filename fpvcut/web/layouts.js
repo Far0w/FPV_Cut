@@ -75,6 +75,7 @@ el('formatAll').onclick=()=>{
 const layoutNames={focus:'Focus',triptych:'Focus and Triptych',original:'First video’s frame'};
 let composition=null,composeSerial=0,choosing='',shown='focus';
 const seenShots=new Map(),previews=new Map();
+const keptShort=plan=>!state.compositions[plan.key]?.skip;
 const layoutsOf=plan=>state.compositions[plan.key]?.layouts||state.shortOptions.layouts;
 const versionKey=()=>chosen+'|'+shown;
 function showShortFormat(){
@@ -105,10 +106,12 @@ function drawLayouts(){
     tab.setAttribute('aria-pressed',String(layout===shown));tabs.append(tab)
   }
   el('previewShort').textContent='▶ Preview '+(layouts.length>1?layoutNames[shown]:'short');
-  const files=batch.plans.reduce((n,plan)=>n+layoutsOf(plan).length,0),count=batch.plans.length;
+  const kept=batch.plans.filter(keptShort),files=kept.reduce((n,plan)=>n+layoutsOf(plan).length,0),count=kept.length;
+  if(!busy)el('shorts').disabled=!count||!!formatError;
   el('shorts').textContent='Export '+count+(count===1?' short':' shorts')+(files>count?' · '+files+' files':'')
 }
 function showPreview(result,at=0){
+  shortVideo.loop=batch.plans[chosen].loop!==undefined;
   shortVideo.hidden=false;shortVideo.src=result.file;drawZones();drawSeek();
   if(at)shortVideo.addEventListener('loadedmetadata',()=>{shortVideo.currentTime=Math.min(at,shortVideo.duration)},{once:true});
   el('previewHint').textContent='Playback copies · '+result.copies+' / '+result.sources+' sources. Remaining shots use originals.'+(result.copies?' Copies are less smooth than the export.':'')
@@ -143,8 +146,14 @@ el('batchLayouts').onchange=()=>{
 function drawFiles(){
   const list=el('renderList');list.replaceChildren();
   batch.plans.forEach((plan,i)=>{
-    const row=make('div','entry'),name=action(shortName(i)+(state.shortOptions.title&&state.shortOptions.series?' · '+episodeName(i):'')+' · '+durationText(plan),()=>selectShort(i)),boxes=make('span','layoutBoxes');
-    name.setAttribute('aria-pressed',String(i===chosen));row.append(name,boxes);
+    const row=make('div','entry'),name=action(shortName(i)+(keptShort(plan)&&state.shortOptions.title&&state.shortOptions.series?' · '+episodeName(i):'')+' · '+durationText(plan),()=>selectShort(i)),boxes=make('span','layoutBoxes');
+    const keep=make('input');keep.type='checkbox';keep.checked=keptShort(plan);keep.disabled=busy;keep.title='Export this short';keep.setAttribute('aria-label','Export '+shortName(i));
+    keep.onchange=()=>{
+      saveComposition({skip:keep.checked?undefined:true},plan.key);
+      // The episodes after this one get another number.
+      if(state.shortOptions.title&&state.shortOptions.series)lookChanged();else{exportOutdated();drawLayouts()}
+    };
+    name.setAttribute('aria-pressed',String(i===chosen));row.classList.toggle('skipped',!keep.checked);row.append(keep,name,boxes);
     for(const [layout,label] of Object.entries(layoutNames)){
       const box=make('input'),field=make('label');box.type='checkbox';box.value=layout;box.disabled=busy;
       box.checked=layoutsOf(plan).includes(layout);field.append(box,' '+label);boxes.append(field);
@@ -162,7 +171,7 @@ function drawFiles(){
 
 // The title: a series, a number and a colour for every short of the batch.
 const glitchNames=['','Light','Medium','Strong','Heavy','Extreme'];
-const episodeName=i=>String(state.shortOptions.episode+i).padStart(3,'0');
+const episodeName=i=>String(state.shortOptions.episode+batch.plans.slice(0,i).filter(keptShort).length).padStart(3,'0');
 function drawSeries(){
   for(const id of ['glitchLevel','series','episode','colour'])el(id).value=state.shortOptions[id];
   el('glitchName').textContent=glitchNames[state.shortOptions.glitchLevel];
@@ -307,8 +316,8 @@ function outerRows(shot){
   row.append(seek,label);
   return choosing===shot.slot?[row,chooser(shot)]:[row]
 }
-function saveComposition(change){
-  const key=batch.plans[chosen].key,saved=state.compositions;
+function saveComposition(change,key=batch.plans[chosen].key){
+  const saved=state.compositions;
   saved[key]={...saved[key],...change};
   const keys=Object.keys(saved);
   for(const old of keys.slice(0,Math.max(0,keys.length-500)))if(old!==key)delete saved[old];
