@@ -301,7 +301,7 @@ def graph(layout, width, height, main, outer, flags='lanczos'):
         else:
             chain, other, tint = item
             steps.append(f'[{source}:v:0]{chain},{cover(other, width, heights[place], tint, flags)},'
-                         f'{shade(.8, .9)}[outer{i}]')
+                         f'{shade(.5, .75)}[outer{i}]')
             source += 1
     line = max(2, even(LINE*width/WIDTH))
     bars = ','.join(f'drawbox=0:{y-line//2}:{width}:{line}:black:fill'

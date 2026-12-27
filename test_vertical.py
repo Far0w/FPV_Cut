@@ -194,7 +194,7 @@ class Rendering(unittest.TestCase):
         w, h, frames = size
         for y in (320, 1600):
             row = frames[30][y*w:(y+1)*w]
-            self.assertTrue(70 < min(row[20:80]) < 105)
+            self.assertTrue(20 < min(row[20:80]) < 80)
             self.assertGreater(max(row), 90)
 
     def test_layout_changes_inside_a_shot(self):
