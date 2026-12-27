@@ -9,8 +9,8 @@ ROOT = 'Software\\Classes\\'
 
 def register():
     import winreg
-    base = Path(__file__).resolve().parent
-    app, icon = base/'app.py', base/'FPV-Cut.ico'
+    base = Path(__file__).resolve().parent.parent
+    app, icon = base/'app.py', base/'assets'/'FPV-Cut.ico'
     if not app.is_file() or not icon.is_file():
         raise SystemExit('Extract the full FPV Cut folder first.')
 

@@ -132,7 +132,7 @@ class Rendering(unittest.TestCase):
         cls.root = Path(temp.name).resolve()
         folder = cls.root/'DVR'
         folder.mkdir()
-        ffmpeg = Project(Path(__file__).resolve().parent/'example', cls.root).ffmpeg
+        ffmpeg = Project(Path(__file__).resolve().parent.parent/'demos'/'example', cls.root).ffmpeg
 
         def make(name, width, height, after, rate):
             # A white square, 120 px wide, at the centre of a grey camera picture.
@@ -281,7 +281,7 @@ class Layouts(unittest.TestCase):
 class Batch(unittest.TestCase):
     def test_versions_and_kept_preview_cuts(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(__file__).resolve().parent/'shorts-demo'
+            root = Path(__file__).resolve().parent.parent/'demos'/'shorts-demo'
             p = Project(root, tmp)
             data = validate(read_document(root/'markers-single-flight.json')[0], p.media)
             data['shortOptions'] = dict(count=2, duration=20, layouts=['focus', 'triptych'])
@@ -314,7 +314,7 @@ class Batch(unittest.TestCase):
 
     def test_exclusions_hold_in_every_band(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(__file__).resolve().parent/'shorts-demo'
+            root = Path(__file__).resolve().parent.parent/'demos'/'shorts-demo'
             p = Project(root, tmp)
             data = validate(read_document(root/'markers-single-flight.json')[0], p.media)
             data['shortOptions'] = dict(count=2, duration=20, layout='triptych')

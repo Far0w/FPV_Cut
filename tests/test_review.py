@@ -44,7 +44,7 @@ class ReviewIntegration(unittest.TestCase):
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
-        cls.project = Project(Path(__file__).resolve().parent/'shorts-demo', temp.name)
+        cls.project = Project(Path(__file__).resolve().parent.parent/'demos'/'shorts-demo', temp.name)
 
     def sample(self, score=5):
         return dict(mode='adaptive', music='timing.m4a',

@@ -16,7 +16,7 @@ import transport
 from app import FPS, Handler, Project, VERSION, VIDEO
 from project_files import Document, read_document, validate
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent/'demos'
 SAMPLE = BASE/'shorts-demo'
 
 
