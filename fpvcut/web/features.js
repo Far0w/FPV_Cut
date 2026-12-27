@@ -119,7 +119,7 @@ function drawCrashes(){
   const pending=pendingHits(),done=scanned.size+scanErrors.size;
   const progress=(done<videos.length?'Scanning for crashes · ':'Crash scan complete · ')+done+' / '+videos.length+
     (scanErrors.size?' · '+scanErrors.size+' failed':'');
-  el('setupScan').textContent=progress+' · '+[...cacheStatus.values()].filter(v=>v==='Loaded from disk').length+' cached'+' · '+pending.length+' to review in 03 Crashes';
+  el('setupScan').textContent=progress+' · '+[...cacheStatus.values()].filter(v=>v==='Loaded from disk').length+' cached'+' · '+pending.length+' to review in 04 Crashes';
   if(queueMode)drawQueuePage();
   const flight=current();
   const list=el('crashList');list.replaceChildren();
@@ -162,10 +162,9 @@ el('resetIgnored').onclick=()=>{
 
 // An independent workspace. The client never supplies render segments.
 const shortVideo=el('shortVideo'),shortPanel=el('shortWorkspace');
-const toggles=['speed','diversity','avoidReuse','includeCrashes'];
+const toggles=['speed','follow','diversity','avoidReuse','includeCrashes'];
 let batch=null,chosen=0,renderKind='full';
-const paceNames=['','Calm · about 4 s per shot','Relaxed · about 2.4 s','Lively · about 1.5 s','Punchy · about 1 s','Frantic · about 0.6 s'];
-const showPace=()=>{el('paceName').textContent=paceNames[el('pace').value]};
+const showPace=()=>{el('paceName').textContent=musicStep.paceText();el('follow').disabled=busy||el('pace').value==='1'};
 function shortButtons(){
   for(const id of ['longEdit','shortCount','shortDuration','shortStructure','pace','shortFlights','zoom','contrast','shortsToRender','toRender','renderFullTab','renderShortsTab','renderBuild','backToFull','openWith','oneStructure','undoSwaps',...toggles])el(id).disabled=busy;
   el('toShorts').disabled=busy;
@@ -180,31 +179,34 @@ function shortButtons(){
   el('buildShorts').disabled=busy||!canPlan;
   const count=pendingHits().length;
   el('shortInput').textContent=(!eligible.length?'Mark a synced 3–5★ moment outside a crash.':
-    !canPlan?'Choose your music and mark at least one accent.':
+    !canPlan?'Choose your music in 03 Music'+(paced?'.':' and mark at least one accent.'):
     eligible.length+' synced candidate(s) · '+(state.shortOptions.structure==='impact'?eligible.filter(isHook).length+' tagged Hook · ':'')+state.beats.filter(b=>b.rating>=4).length+' strong accents'+(state.beats.length?'':'. The music alone sets the cuts.'))+
     (videos.length>scanned.size+scanErrors.size?' · Crash scan in progress.':'')+
     (count?' · '+count+' possible crash(es) pending review. Unconfirmed suggestions do not exclude footage.':'')+
     (formatError?' · '+formatError:'')
 }
-function leaveShorts(){shortVideo.pause();shortPanel.hidden=el('renderPage').hidden=true}
-// One player serves steps 5 and 6, so a preview follows from one to the other.
+function leaveShorts(){musicStep.leave();shortVideo.pause();shortPanel.hidden=el('renderPage').hidden=true}
+// One player serves steps 6 and 7, so a preview follows from one to the other.
 const placeScreen=slot=>{const screen=el('shortScreen');if(screen.parentElement!==el(slot)){shortVideo.pause();el(slot).append(screen)}};
-function showShorts(){
-  source.pause();el('result').pause();
-  el('editor').hidden=el('montage').hidden=el('setup').hidden=el('renderPage').hidden=true;
-  shortPanel.hidden=false;placeScreen('screenEdit');
+function fillSettings(){
   el('shortCount').value=state.shortOptions.count;
   el('shortDuration').value=state.shortOptions.duration;showMargin();
   el('shortStructure').value=state.shortOptions.structure;
   for(const id of toggles)el(id).checked=state.shortOptions[id];
-  el('pace').value=state.shortOptions.pace;showPace();el('shortFlights').checked=state.allFlights;
+  el('pace').value=state.shortOptions.pace;showPace();el('shortFlights').checked=state.allFlights
+}
+function showShorts(){
+  source.pause();el('result').pause();musicStep.leave();el('paceHome').append(el('paceTools'));
+  el('editor').hidden=el('montage').hidden=el('setup').hidden=el('renderPage').hidden=true;
+  shortPanel.hidden=false;placeScreen('screenEdit');
+  fillSettings();
   drawLayouts();showShortFormat();
   if(batch&&!composition)loadComposition();
   tell('');shortButtons();window.scrollTo(0,0)
 }
 el('toShorts').onclick=el('renderBuild').onclick=showShorts;
 
-// Step 6: the look of the shorts, and every export.
+// Step 7: the look of the shorts, and every export.
 function showRender(kind){
   if(busy)return;
   renderKind=kind;leaveQueue();leaveShorts();
@@ -222,7 +224,7 @@ function drawRender(){
   el('renderFull').hidden=!full;el('renderEmpty').hidden=full||!!batch;el('renderShorts').hidden=full||!batch;
   el('renderFullTab').setAttribute('aria-pressed',String(full));el('renderShortsTab').setAttribute('aria-pressed',String(!full));
   el('renderFullInfo').textContent=cutPlan?.error||(cutPlan?.frames?cutPlan.segments.length+' shots · '+time(cutPlan.frames/cutPlan.fps):
-    'Mark a moment and a music accent in 02 Mark first.');
+    'Mark a moment in 02 Mark and an accent in 03 Music first.');
   el('renderFullInfo').classList.toggle('error',!!cutPlan?.error)
 }
 el('goRender').onclick=()=>{
@@ -259,10 +261,11 @@ function shortSettings(){
   options.count=Number(el('shortCount').value);
   if(el('shortDuration').checkValidity())options.duration=el('shortDuration').valueAsNumber;
   options.structure=el('shortStructure').value;
-  options.pace=Number(el('pace').value);showPace();
+  options.pace=Number(el('pace').value);
   for(const id of toggles)options[id]=el(id).checked;
+  showPace();
   showMargin();
-  remember();shortButtons()
+  remember();shortButtons();musicStep.draw()
 }
 for(const id of ['shortCount','shortDuration','shortStructure',...toggles])el(id).oninput=shortSettings;
 el('pace').oninput=showPace;el('pace').onchange=shortSettings;
@@ -281,7 +284,8 @@ function selectShort(i,at=0){
   el('shortReview').hidden=false;el('shortEmpty').hidden=true;
   el('shortTitle').textContent=shortName(i)+' · '+durationText(plan);
   el('shortMusic').textContent=state.music+' · '+musicRange(plan)+(batch.tempo?' · about '+batch.tempo+' BPM':'')+
-    (plan.drops?.length?' · drop at '+plan.drops.map(t=>time(t/plan.fps)).join(', '):'');
+    (plan.drops?.length?' · rises at '+plan.drops.map(t=>time(t/plan.fps)).join(', '):'')+
+    (plan.falls?.length?' · falls at '+plan.falls.map(t=>time(t/plan.fps)).join(', '):'');
   el('shortWarning').hidden=!plan.warnings.length;
   el('shortWarning').textContent=plan.warnings.join(' · ');
   const sequence=el('shortSequence');sequence.replaceChildren();
@@ -293,6 +297,7 @@ function selectShort(i,at=0){
     const row=make('div','entry'),label=make('span','marker-title',clip?clipTitle(clip):'Auto cut');
     row.dataset.start=cursor/plan.fps;row.dataset.stop=(cursor+size)/plan.fps;
     const used=plan.sources[k][2],info=[name,time(offset/plan.fps)+' – '+time((offset+used)/plan.fps)];
+    if(plan.energy)info.push(musicStep.nameAt(plan.energy[k])+' music');
     if(used>size*1.05)info.push('×'+(used/size).toFixed(1));
     if(beat)info.push(beat.rating?'Accent '+time(beat.beat)+' · '+beat.rating+'★':'On the beat');
     else if(clip)info.push(clip.sync===false?'Free shot':'Extra moment');
@@ -523,7 +528,7 @@ function drawQueuePage(){
   const total=crash?[...hits.values()].flat().length:rows.length;
   const pending=crash?rows.length:rows.filter(c=>!c.tags?.length).length;
   const scanning=scanned.size+scanErrors.size<videos.length;
-  el('queueTitle').textContent=crash?'03 / Crash review':'04 / Identify tricks';
+  el('queueTitle').textContent=crash?'04 / Crash review':'05 / Identify tricks';
   const next=el('continueReview');
   next.textContent=crash?'Identify tricks →':'Edit →';next.disabled=busy;
   next.onclick=()=>el(crash?'goTags':'goEdit').click();

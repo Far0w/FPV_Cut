@@ -62,9 +62,9 @@ On Windows use `py -3` in place of `python3`. Use `--load` only with a trusted f
 
 ## 02 · Mark footage
 
-Use the numbered rail for Setup, Mark, Crashes, Identify, Edit and Render. In a project, **+ New**, **Load** and **Save** sit in the header. The dimensions to the left of the file selector describe the original flight, including rotation, even when playing a low-resolution copy. Hover over the dimensions for its codec. Audio tracks display AUDIO.
+Use the numbered rail for Setup, Mark, Music, Crashes, Identify, Edit and Render. In a project, **+ New**, **Load** and **Save** sit in the header. The dimensions to the left of the file selector describe the original flight, including rotation, even when playing a low-resolution copy. Hover over the dimensions for its codec.
 
-Click a moment, music accent or crash time to pause on its timestamp in the main player. Use **Review / edit** for the separate moment editor. The status controls apply only to the selected video. The project totals and suggested music length cover all flights.
+Click a moment or crash time to pause on its timestamp in the main player. Use **Review / edit** for the separate moment editor. The status controls apply only to the selected video. The project totals and suggested music length cover all flights.
 
 ### Trick tags and crash review
 
@@ -92,14 +92,14 @@ Set each flight to **To do** (red), **In progress** (yellow) or **Done** (green)
 
 **Suggested music** updates while you mark footage, even before you choose a song. The range is an estimate for a useful section of music, from 75% to 100% of the unique marked footage. With a minute of marked action, try a section of 45–60 seconds. The shorter end leaves room to tighten cuts. Flight boundaries limit the windows. Overlapping windows count once per file and free shots count too. After the motion scan, Adaptive excludes detected stops and static. Your final duration depends on accent placement, unused shots and extra cuts. A longer song can also work.
 
-Copy new tracks to the source folder and click **Refresh music** to add them to the selector. Existing accents stay in place until you confirm a track change.
+Copy new tracks to the source folder and click **Refresh music** in **03 Music** to add them to the list. Existing accents stay in place until you confirm a track change.
 
 ### Mark and review
 
 1. Select a flight and press **M** at the most important instant of the action. Mark as many moments as you like across your flights. Rate them from 1 to 5 stars.
 2. Click **Review / edit**. Change the star rating here or directly in the list. Closing the dialog discards pending changes. Pause on the first clean frame and click **Set In**, then at the end of the move click **Set Out**. You can also enter **Before** and **After** in seconds. Each defaults to 2 seconds. Set Before to 0 to start on the trick. Use **Set trick** to move the sync point within the window, or type a new trick time to shift the window. Check **Replay window** and click **Save moment**.
-3. Select your music file. Press **M** on the drops or accents and rate them. Switch a moment to **Free shot** to keep it between synced moments without assigning it a drop.
-4. Select **05 Edit** to see the matches, unassigned moments and shot counts by file. **Shuffle tied moments** varies the starting order within a rating and mode. The planner may settle on the same cut if it fits better.
+3. In **03 Music**, choose your track. Press **M** on the drops or accents and rate them. Switch a moment to **Free shot** to keep it between synced moments without assigning it a drop.
+4. Select **06 Edit** to see the matches, unassigned moments and shot counts by file. **Shuffle tied moments** varies the starting order within a rating and mode. The planner may settle on the same cut if it fits better.
 5. Click **Preview edit**, then **Render →** and **Export MP4**. The preview follows the export aspect ratio with a maximum long edge of 640 pixels. Both use the original footage. The MP4 uses H.264 at CRF 18 and 30 fps, with AAC music.
 
 On the timeline the white dot follows playback. Click the track to seek, or a pin to pause on its marker. Brighter pins have higher ratings. The faint band shows the preferred window. Lock the window for strict limits. Hover over the pin for times and the rating. In the review dialog, the track zooms to the action for precise seeking. Click **Show full flight** to zoom out. **Quick guide** in the header gives a short walkthrough.
@@ -110,29 +110,42 @@ Use **Create all playback copies** in **01 Setup**. The selected flight runs fir
 
 Video copies use H.264 at 15 fps within 320 × 180 pixels. Large MJPEG recordings use reduced-resolution decoding where supported. Return to **01 Setup** to switch between **Use original** and **Use playback copy** for the selected file. A playback error also offers a single-file fix in the player. Click a tick below the player to jump to a marker. The arrow buttons beside the filename switch files.
 
-## 03 · Crash review
+## 03 · Music
+
+Choose the track here. FPV Cut listens to it once, on your computer, in about ten seconds. Then it knows where the music is calm and where it pushes.
+
+- **The track** — The colour and the white curve show the energy, from **Calm** to **Peak**. The height only shows the loudness. Click to move the playhead. The strip below shows eight seconds around it, with every hit: yellow for the bass and the kick, white for the others. Click a hit to stop right on it.
+- **What energy means** — It counts how much the sound moves: kicks, bass, drums, busy melodies. The volume of the file does not matter, so two tracks can be compared. A drum and bass drop is **Peak** and a slow piece without drums is **Calm**, even at the same volume. Heavily distorted guitars move little and can read too low: correct them.
+- **Energy of a part** — FPV Cut splits the track where its energy changes. Click a part and choose another level if you hear it differently. **Measured** forgets your correction. **Split at the playhead** lets you treat half of a part differently, and **Join with the part before** undoes it.
+- **Music accents** — Press **M** where a trick must land, and rate it. Each accent says what the music does there: **rises to**, **falls to**, or the level it stays in. Accents are optional for shorts. The full edit needs at least one.
+- **Found in the track** — The moments where the energy rises or falls and where the bass comes back. Tick **Bass hits** to add the strongest kicks and bass notes. Shorts already use all of them. **+ Accent** gives one the priority of a moment you marked yourself.
+- **Cutting speed** — The [Pace](#rhythm) of the shorts, and whether it follows the energy. The text shows the shot lengths this gives in your track.
+
+Changing track removes the accents and corrections of the previous one, after asking. **Save** keeps them in the project. The full edit follows the stars of your accents, not the energy.
+
+## 04 · Crash review
 
 Press **C** or **Mark crash** beside Mark moment while playing a flight in 02 Mark. This creates a confirmed 3★ Crash with two seconds on each side. Nearby detections within one second in that flight stay out of the pending list. Use Review / edit to refine the marker.
 
-Choose **03 Crashes** to loop suspected impacts from every flight. Confirm creates a Crash marker. Ignore dismisses the suggestion. The next clip opens automatically. More clips may appear while scanning continues. The original per-flight controls in Mark still let you adjust timing, retry scans and restore ignored detections. Click Save to keep decisions.
+Choose **04 Crashes** to loop suspected impacts from every flight. Confirm creates a Crash marker. Ignore dismisses the suggestion. The next clip opens automatically. More clips may appear while scanning continues. The original per-flight controls in Mark still let you adjust timing, retry scans and restore ignored detections. Click Save to keep decisions.
 
-## 04 · Identify tricks
+## 05 · Identify tricks
 
-Choose **04 Identify** to loop non-crash moments in file and time order. Click a preset to toggle it, or type a custom name and press Enter. Combine tags as needed. Use Next or Previous to move between clips. The count shows how many moments have at least one tag. Save your project before closing. Both review pages are optional.
+Choose **05 Identify** to loop non-crash moments in file and time order. Click a preset to toggle it, or type a custom name and press Enter. Combine tags as needed. Use Next or Previous to move between clips. The count shows how many moments have at least one tag. Save your project before closing. Both review pages are optional.
 
-## 05 · Edit and 06 · Render
+## 06 · Edit and 07 · Render
 
-**05 Edit** builds and previews the full edit and the shorts. **06 Render** holds everything about the files: the look of the shorts and every export. The preview of a short follows you from one step to the other.
+**06 Edit** builds and previews the full edit and the shorts. **07 Render** holds everything about the files: the look of the shorts and every export. The preview of a short follows you from one step to the other.
 
 During MP4 export the bar tracks encoded frames across all shots. For batches it shows the current file and the total count. Speed and remaining time are estimates based on elapsed time. The bar holds at 99% while files are finalized. Reusing an existing batch can finish immediately.
 
 ### Output size
 
-The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **06 Render → Full edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
+The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **07 Render → Full edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
 
 ## Adaptive editing (default)
 
-Mark the tricks and rate the music. Under **05 Edit**, choose **Adaptive** in the Full edit panel to use the local motion scan. Any flights still waiting for their scan will be checked now. The first pass may take a while, especially on high-resolution recordings. FPV Cut keeps motion and signal analysis in the project’s `.fpv-cut/analysis/` folder across restarts. Keep this folder when moving projects. Missing, invalid or outdated entries are recalculated. Use **Mark footage → Crash review → Reanalyse flight** to force a new scan. It works with FFmpeg alone, without a new Python dependency. Playback copies are optional.
+Mark the tricks and rate the music. Under **06 Edit**, choose **Adaptive** in the Full edit panel to use the local motion scan. Any flights still waiting for their scan will be checked now. The first pass may take a while, especially on high-resolution recordings. FPV Cut keeps motion and signal analysis in the project’s `.fpv-cut/analysis/` folder across restarts. Keep this folder when moving projects. Missing, invalid or outdated entries are recalculated. Use **Mark footage → Crash review → Reanalyse flight** to force a new scan. It works with FFmpeg alone, without a new Python dependency. Playback copies are optional.
 
 - **Adaptive** treats Before and After as preferences. Open **Review / edit**, check **Lock In / Out** and save to keep a particular trick inside its window. A locked shot may be shortened. Automatic inserts also avoid the locked window and the three seconds on each side. Other parts of that flight can still be used. The original times in your marker file never move automatically.
 - **Analog static** is filtered automatically. On the 30 fps output timeline the scanner looks for near-neutral color and dense, irregular grain throughout the central image. It excludes likely signal loss plus 0.1 seconds on both sides. Amber stripes on the flight and review timelines show these ranges after the first scan. The duration shown under **Full edit** includes the safety margin across scanned flights. A marker in these ranges stays editable. The filter applies to auto cuts, synced shots, free shots and extensions, including locked moments. Locking a window prevents extension and does not override the filter.
@@ -145,7 +158,7 @@ Mark the tricks and rate the music. Under **05 Edit**, choose **Adaptive** in th
 
 ## Review auto cuts · 0.14.0
 
-Start with **Try auto cuts demo → 05 Edit → Review auto cuts**. The synthetic example has two inserted shots and two extended edges. On your own project, choose Adaptive and mark flight moments and music accents first.
+Start with **Try auto cuts demo → 06 Edit → Review auto cuts**. The synthetic example has two inserted shots and two extended edges. On your own project, choose Adaptive and mark flight moments and music accents first.
 
 - Review is optional. The percentage tracks the duration of added footage cleared in the current edit. Pending ranges and seconds show what remains to check. Excluded counts past rejections and manual exclusions, including those outside the current edit. **Auto cut** is a whole insert. **Extended in** and **Extended out** are only the extra frames before In and after Out. Both sides of a single shot can appear separately.
 - The queue follows the edit. The yellow bar marks the exact range affected. Grey areas show up to half a second of adjacent source footage on each side. Turn off context to see just the addition. Play through advances without approving anything. The player is muted. Use **Preview edit** to hear the music with the actual transitions.
@@ -168,7 +181,7 @@ Compare the proposed source times. **Cancel** keeps your limits. **Apply fix** u
 
 ## Build and export shorts
 
-Select **05 Edit**, then **Build shorts →** in the Full edit panel. A long edit can have gaps or remain unrendered. Shorts have their own planner, use all flights, or only the marked ones without **Use unmarked flights for auto cuts**, and always check movement and signal, even if the full edit is in Classic.
+Select **06 Edit**, then **Build shorts →** in the Full edit panel. A long edit can have gaps or remain unrendered. Shorts have their own planner, use all flights, or only the marked ones without **Use unmarked flights for auto cuts**, and always check movement and signal, even if the full edit is in Classic.
 
 1. Choose **1–5 shorts** and a **5–60 second target**. The initial setting is three shorts of 15 seconds each. The planner aims for ±15% of the target, and never more than ±3 seconds. A shorter track, sparse usable footage or locked limits can force a shorter result.
 2. Choose a **Structure**.
@@ -187,9 +200,11 @@ The planner keeps the requested count when a feasible sequence exists. Check **R
 
 ### Rhythm
 
-FPV Cut listens to your track the first time you build shorts, on your computer, in a few seconds. It finds the hits of the drums and the bass, the tempo, and the drops where the bass comes back. From **Relaxed** up, every cut falls on a hit, and so does every trick. An accent you marked always wins over a hit nearby, and the stars still say which ones count most.
+From **Relaxed** up, every cut falls on a hit of the track, and so does every trick. Hits of the bass and the kick count most. An accent you marked always wins over a hit nearby, and the stars still say which ones count most.
 
-| Pace | Average shot | Highest speed |
+**Follow the energy of the music** starts on. The pace you choose then applies to the strongest parts, and calmer parts get longer shots: about 1.7 times longer at **Medium**, 3 times at **Calm**. Speed-ups and zooms soften too, calm parts prefer flowing footage and the best tricks go to the strongest parts. When the music falls, a cut marks it and longer shots follow. Turn it off to keep one pace from start to end, as in 0.17. When your flights have no long enough passages, shots are shortened a little.
+
+| Pace | Average shot on the strongest parts | Highest speed |
 | --- | ---: | ---: |
 | **Calm** | 4 s | normal. Only your accents count, as in 0.16 |
 | **Relaxed** | 2.4 s | ×1.4 |
@@ -215,7 +230,7 @@ The other shorts of the batch keep their sequence.
 
 ### Vertical layouts
 
-In **06 Render**, tick one or more **Layouts** for every short, or the boxes of one short under **Your files**. Each ticked layout becomes its own file, such as `Night Flight_01_focus.mp4` and `Night Flight_01_triptych.mp4`. Use **View** to switch between versions. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
+In **07 Render**, tick one or more **Layouts** for every short, or the boxes of one short under **Your files**. Each ticked layout becomes its own file, such as `Night Flight_01_focus.mp4` and `Night Flight_01_triptych.mp4`. Use **View** to switch between versions. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
 
 | Layout | Picture | Width kept, 4:3 camera | Width kept, 16:9 camera |
 | --- | --- | ---: | ---: |
@@ -237,7 +252,7 @@ The slider under **Look** applies to every short. The one under the preview chan
 
 **Zoom on impact** enlarges the middle picture by 12% when the action lands, then lets go in a third of a second. Each cut gets a smaller one. **More contrast** gives the middle picture deeper blacks and stronger colours. The outer bands stay as they are. Neither applies to the full edit.
 
-The footage above and below is listed in the **Shot sequence** of 05 Edit and under **Outer videos** here. FPV Cut searches for little movement in the flights where you marked a moment of 3★ or more that is not a crash, preferably within 30 seconds of one. It stays 5 seconds away from your exclusions, and clear of Crash windows, signal loss, the seconds after a possible crash, the end of each flight and every frame already used in that short. Recordings at 50 fps or more play at half speed, slower ones at normal speed. Footage in flight comes before a drone that hardly moves on the ground. When nothing is calm enough, the band shows the blurred main picture. The measure is the amount of change, so check the preview: it cannot recognise a room, an on-screen menu or a slow roll.
+The footage above and below is listed in the **Shot sequence** of 06 Edit and under **Outer videos** here. FPV Cut searches for little movement in the flights where you marked a moment of 3★ or more that is not a crash, preferably within 30 seconds of one. It stays 5 seconds away from your exclusions, and clear of Crash windows, signal loss, the seconds after a possible crash, the end of each flight and every frame already used in that short. Recordings at 50 fps or more play at half speed, slower ones at normal speed. Footage in flight comes before a drone that hardly moves on the ground. When nothing is calm enough, the band shows the blurred main picture. The measure is the amount of change, so check the preview: it cannot recognise a room, an on-screen menu or a slow roll.
 
 - **Replace** moves to the next calm passage. **Exclude** bans the passage from shorts and from the long edit, and builds the batch again. **Choose…** takes any flight and start time. **Blur** shows the main picture. **Automatic** restores the original choice.
 - Your picks may be faster or repeat footage, but never cross an exclusion.
@@ -246,9 +261,9 @@ The footage above and below is listed in the **Shot sequence** of 05 Edit and un
 
 ## Try the included examples
 
-Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **05 Edit**, **Build shorts →**, then **Build shorts**. The default demo makes two different sequences of about 20 seconds from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
+Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **06 Edit**, **Build shorts →**, then **Build shorts**. The default demo makes two different sequences of about 20 seconds from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
 
-Click **Try sample project**, then **05 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports download through the browser until you use **Save** to create a named project.
+Click **Try sample project**, then **06 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports download through the browser until you use **Save** to create a named project.
 
 ## Local checks
 

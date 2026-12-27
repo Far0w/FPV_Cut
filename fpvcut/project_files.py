@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 
 from framing import check_setting
+from music import check_energy
 from planner import PACES, STRUCTURES
 from tags import clean_tags
 from vertical import check_compositions, chosen_layouts, switching
@@ -79,6 +80,7 @@ def validate(data, media):
             raise ValueError('Invalid edit setting.')
     if type(data.get('reviewTolerance',0)) not in (int,float) or not 0 <= data.get('reviewTolerance',0) <= 1:
         raise ValueError('Invalid review tolerance.')
+    check_energy(data.get('energy', {}))
     history = data.get('cutHistory', [])
     if not isinstance(history,list):
         raise ValueError('Invalid review history.')
@@ -96,7 +98,7 @@ def validate(data, media):
     for setting in formats.values():
         check_setting(setting)
     check_compositions(data.get('compositions', {}))
-    keys = ('framing','compositions','cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','crashReviews','shortOptions')
+    keys = ('framing','compositions','cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','crashReviews','shortOptions','energy')
     return {key:data[key] for key in keys if key in data}
 
 
@@ -113,7 +115,7 @@ def check_options(options):
         raise ValueError(f'Pace must be a whole number from 1 to {max(PACES)}.')
     chosen_layouts(options, {})
     switching(options, {})
-    if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse','speed','zoom','contrast')):
+    if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse','speed','follow','zoom','contrast')):
         raise ValueError('Invalid short option.')
 
 

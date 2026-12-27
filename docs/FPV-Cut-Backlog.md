@@ -38,7 +38,7 @@ Check zero additions, both edges, overlapping masks, undo, short replacements, m
 - [x] Set the camera format per video, trim black borders and mix formats in one short.
 - [x] Triptych uses three 640 px bands. Keep the central trick at normal speed. Choose quiet straight lines above and below, dim and desaturate them, avoid sudden lighting changes and distracting OSD. Use half speed for 60 fps or faster input at 30 fps output. Otherwise use normal playback or blur.
 - [x] Focus uses 480 / 960 / 480 px over a blurred background. Default layout after the pilot trial.
-- Full screen moved to 0.18 as a very short passage. The trial lost quality and peripheral vision.
+- Full screen moved to 0.19 as a very short passage. The trial lost quality and peripheral vision.
 - [x] Save framing. Simulate TikTok, Reels and Shorts interface overlays only in preview. Apply exclusions to every band.
 - [ ] Check six phone exports across MOV and TS, mixed sizes, rotation and both aspect ratios. Keep sync within one frame.
 
@@ -78,14 +78,22 @@ For fill cropping, divide band aspect ratio by source aspect ratio and cap at 10
 - [ ] P1 loop test compares direction, horizon, speed, color and beat phase. Watch three repeats. Drop poor loops.
 - [ ] Time review and fixes locally with opt-in logging. Test ten distinct proposals on rich footage. Request fifteen from seven usable passages and explain the shortfall.
 
-## 0.18 · Visual identity and effects / P1
+## 0.18 · Music energy / P0
+
+- [x] Measure the energy of a track on one scale for every track, whatever its volume. Split it where the energy changes.
+- [x] Shot length, speed-ups, zoom and choice of footage follow the energy inside each short.
+- [x] A Music step: energy, hits, accents, corrections by hand.
+- [ ] Check the levels by ear on more styles. Heavily distorted guitars may read too low.
+- [ ] Let the full edit follow the energy too.
+
+## 0.19 · Visual identity and effects / P1
 
 - [ ] Reusable glitch and digital noise style, applied to a whole batch.
 - [ ] Switch layouts on beats. Try full screen at 0–2 s, Triptych at 2–5, Focus at 5–7 around a trick at 6, full screen at 7–10 and Focus at 10–12.
 - [ ] Test a one-to-two-second echo with outer bands offset by ±0.5 s. Align three attempts at one obstacle. Try speed ramps and replay.
 - [ ] Disable each effect independently without shifting the trick or revealing blocked frames.
 
-## 0.19 · First run / P0
+## 0.20 · First run / P0
 
 - [ ] Package a portable Windows launcher and dependencies after checking redistribution rights. Keep Python launch available.
 - [ ] Guide pilots from demo to first export. Recover from unreadable TS, moved footage, unwritable folders and missing dependencies.

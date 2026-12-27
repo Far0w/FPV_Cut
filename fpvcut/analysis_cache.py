@@ -13,7 +13,7 @@ from planner import FPS
 from project_files import subfolder
 
 SCHEMA = 'motion-1'
-MUSIC = 'music-1'
+MUSIC = 'music-2'
 MAX_BYTES = 64 * 1024 * 1024
 
 
@@ -72,18 +72,18 @@ def store_borders(doc, name, stamp, found):
 
 
 def load_music(doc, name, stamp):
-    """Loudness of the bass and of the drums. The rhythm is read from them again."""
+    """Loudness of each band. Rhythm and energy are read from them again."""
     if not doc:
         return None
     try:
         path = location(doc, name).with_suffix('').with_suffix('.music.json')
         if path.is_symlink() or path.stat().st_size > MAX_BYTES:
             return None
-        key, low, high = json.loads(path.read_text(encoding='utf-8'))
-        if key != [MUSIC, name, stamp] or len(low) != len(high) or any(
-                type(v) is not int or not 0 <= v <= 100000 for v in low+high):
+        key, *bands = json.loads(path.read_text(encoding='utf-8'))
+        if key != [MUSIC, name, stamp] or len(bands) != 3 or len(set(map(len, bands))) != 1 or any(
+                type(v) is not int or not 0 <= v <= 100000 for band in bands for v in band):
             return None
-        return [v/100000 for v in low], [v/100000 for v in high]
+        return tuple([v/100000 for v in band] for band in bands)
     except (OSError, ValueError, TypeError, RecursionError):
         return None
 
