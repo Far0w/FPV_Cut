@@ -47,10 +47,12 @@ class ReviewIntegration(unittest.TestCase):
         cls.project = Project(Path(__file__).resolve().parent.parent/'demos'/'shorts-demo', temp.name)
 
     def sample(self, score=5):
-        return dict(mode='adaptive', music='timing.m4a',
+        # This draw takes the three equal moments in the order of the flight.
+        return dict(mode='adaptive', music='timing.m4a', draw=7,
                     clips=[dict(name='motion.mp4', t=t, rating=5, before=2, after=2)
                            for t in (3, 20, 37)],
-                    beats=[dict(t=t, rating=score) for t in (2, 8, 14)])
+                    beats=[dict(t=t) for t in (2, 8, 14)],
+                    energy=dict(splits=[], levels=[[0, 20, score]]))
 
     def test_inserts_rebuild_undo_and_render(self):
         p = self.project

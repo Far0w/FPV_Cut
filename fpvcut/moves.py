@@ -3,7 +3,8 @@
 A move is [landing, first speed, last speed]. The landing is the frame of the
 shot, counted from its cut, where the action meets the music. The shot starts
 fast, slows down to normal speed on the landing and speeds up again to the next
-cut. It never runs below normal speed, so no picture is ever shown twice.
+cut. Planning never goes below normal speed. An effect may slow the landing down
+to half speed, in flights with 60 pictures per second: still no picture twice.
 """
 import math
 from planner import FPS
@@ -11,6 +12,7 @@ from planner import FPS
 NORMAL = 1, 1
 FASTEST = 3
 HIT, HIT_FADE = .12, .12*FPS        # Extra size on the landing, frames to fade
+SLOWEST, EASE = .5, 5               # Speed of the slow motion, frames to reach it
 CUT, CUT_FADE = .05, .08*FPS        # The same on a cut, smaller and shorter
 
 
@@ -23,6 +25,31 @@ def offset(n, size, move):
         return first*n+(1-first)*n*n/(2*at) if at else 0
     extra = n-at
     return at*(first+1)/2+extra+(last-1)*extra*extra/(2*(size-at))
+
+
+def slowed(size, move, slow):
+    """Source frames between the cut and each output frame, with a slow motion.
+
+    slow is [landing, frames before, frames after]. The landing still shows the
+    same picture. A side without slow motion does not change at all.
+    """
+    at, before, after = slow
+    _, first, last = move or [at, *NORMAL]
+
+    def speed(n):
+        away = at-before-n if n < at else n-at-after
+        share = 0 if not (before if n < at else after) else min(1, max(0, 1-away/EASE))
+        usual = first+(1-first)*n/at if n < at else 1+(last-1)*(n-at)/(size-at)
+        return usual+(SLOWEST-usual)*share
+    places = [0]*(size+1)
+    places[at] = offset(at, size, move)
+    for n in range(at, size):
+        places[n+1] = places[n]+speed(n+.5)
+    for n in range(at-1, -1, -1):
+        places[n] = places[n+1]-speed(n+.5)
+    if not before:
+        places[:at] = [offset(n, size, move) for n in range(at)]
+    return places
 
 
 def span(size, move):
@@ -50,13 +77,18 @@ def valid(moves, segments):
         for move, (_, _, size) in zip(moves, segments))
 
 
-def picker(size, move, begin, frames):
+def picker(size, move, begin, frames, slow=None):
     """Which pictures of a 60 per second stream to show, as an FFmpeg expression.
 
     The stream starts at the picture of frame begin. Returns its length too.
     """
-    first = round(2*offset(begin, size, move))
-    ticks = [round(2*offset(n, size, move))-first for n in range(begin, begin+frames)]
+    if slow:
+        places = slowed(size, move, slow)
+        shown = [math.floor(2*places[n]+.5) for n in range(begin, begin+frames)]
+    else:
+        shown = [round(2*offset(n, size, move)) for n in range(begin, begin+frames)]
+    first = shown[0]
+    ticks = [n-first for n in shown]
     parts, i = [], 0
     while i < len(ticks):
         # At normal speed every second picture is shown: write one range.
@@ -79,14 +111,15 @@ def strength(plan, k):
     return push(plan['energy'][k]) if plan.get('energy') else 1
 
 
-def zoom(move, begin, opening, strength=1):
+def zoom(move, begin, opening, strength=1, slow=None):
     """FFmpeg filter that pushes the picture towards the viewer, then lets go."""
+    fade = HIT_FADE*(2.5 if slow and slow[2] else 1)     # It follows a slow motion.
     n = f'(on-1+{begin})'
     size = '1'
     if not opening:
         size += f'+{CUT*strength:g}*exp(-{n}/{CUT_FADE:g})'
     if move:
-        size += f'+gte({n},{move[0]})*{HIT*strength:g}*exp(-max(0,{n}-{move[0]})/{HIT_FADE:g})'
+        size += f'+gte({n},{move[0]})*{HIT*strength:g}*exp(-max(0,{n}-{move[0]})/{fade:g})'
     if size == '1':
         return ''
     # Keep the middle in place: move each corner by the same share.

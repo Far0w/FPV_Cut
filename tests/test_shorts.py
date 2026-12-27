@@ -81,8 +81,9 @@ class Planning(unittest.TestCase):
         marks[5]['rating']=4
         order = simulate(marks)[0]['order']
         self.assertIn(5,order)
-        self.assertNotIn(1,order)
-        self.assertIn(1,simulate(marks,diversity=False)[0]['order'])
+        # Two moments with the same tag and stars: only one of them, whichever.
+        self.assertEqual(len({0,1}&set(order)),1)
+        self.assertLessEqual({0,1},set(simulate(marks,diversity=False)[0]['order']))
         marks[5]['rating']=3
         self.assertNotIn(5,simulate(marks)[0]['order'])
 

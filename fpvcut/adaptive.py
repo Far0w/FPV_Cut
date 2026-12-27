@@ -3,11 +3,12 @@ from bisect import bisect_left
 from heapq import nsmallest
 from itertools import groupby
 
+import ties
 from planner import FPS, Placement, distribute, rating, reused_frames, subtract
 
 
 def pace(a, b):
-    # The user rates the music. No audio amplitude or BPM assumptions.
+    # Strength of the track at both accents, from 1 to 5. See Music.weight.
     if min(a,b) >= 4:
         return 'high'
     if max(a,b) <= 2:
@@ -55,8 +56,8 @@ def moving_bridge(tracks, pool, need, speed, previous, following):
     return result
 
 class Adaptive(Placement):
-    def __init__(self, clips, beats, points, anchors, music_end, tracks):
-        super().__init__(clips, beats, points, anchors, music_end)
+    def __init__(self, clips, beats, points, anchors, music_end, tracks, draw=0):
+        super().__init__(clips, beats, points, anchors, music_end, draw, tracks)
         self.tracks = tracks
         self.names = [c['name'] for c in clips]
         self.stars = list(map(rating, clips))
@@ -72,7 +73,7 @@ class Adaptive(Placement):
         self.available = sum(b-a for tr in tracks.values() for a,b in tr.spans)
         # Give neighboring tricks disjoint source regions. Honor existing
         # non-overlapping handles even when the two windows are asymmetric.
-        by_file = sorted(range(len(clips)), key=lambda i:(self.names[i],self.mark[i],-self.stars[i]))
+        by_file = sorted(range(len(clips)), key=lambda i:(self.names[i],self.mark[i],-self.stars[i],self.ranks[i]))
         for name, group in groupby(by_file, key=self.names.__getitem__):
             track = tracks[name]
             indices = []
@@ -112,7 +113,7 @@ class Adaptive(Placement):
                 self.bounds[i] = (t if lo==t else a, t+1 if hi==t+1 else b)
                 self.hot[i] = track.at(t,True) or self.base[i]
         self.candidates = sorted((i for i in self.base if clips[i].get('sync',True)),
-                                 key=lambda i:(-self.stars[i],i))
+                                 key=lambda i:(-self.stars[i],self.ranks[i]))
         self.free = [i for i in sorted(self.base) if not clips[i].get('sync',True)]
         self.beats_by_rating = sorted(range(len(beats)),key=lambda b:(-self.energy[b],anchors[b]))
         self.chrono = sorted(range(len(beats)),key=anchors.__getitem__)
@@ -152,15 +153,17 @@ class Adaptive(Placement):
         # assignments. This allows coordinated changes across multiple gaps,
         # including lower-ranked substitutes when a top pick cannot fit.
         n = len(beats)
+        # The best moments, each on the accent whose energy suits it.
         baseline = [None]*n
-        for rank, k in enumerate(sorted(range(n),key=lambda k:-self.energy[beats[k]])):
-            baseline[k] = self.candidates[rank]
+        best = sorted(self.candidates[:n],key=lambda i:-self.levels[i])
+        for i, k in zip(best,sorted(range(n),key=lambda k:-self.energy[beats[k]])):
+            baseline[k] = i
         yield tuple(baseline)
         if n==1:
             for i in self.candidates[1:width]:
                 yield (i,)
             return
-        beam = [(0, (), 0)]
+        beam = [(0, (), (), 0)]
         pool = self.candidates[:max(n+12,40)]
         for k,b in enumerate(beats):
             e = self.energy[b]
@@ -168,12 +171,12 @@ class Adaptive(Placement):
             gap = self.anchors[b]-self.anchors[beats[k-1]] if k else 0
             speed = pace(e,self.energy[beats[k-1]])
             edge = {i:self.handles(i,speed) for i in pool}
-            for cost, path, used in beam:
+            for cost, ranked, path, used in beam:
                 for i in pool:
                     if used & (1<<i):
                         continue
                     self.trials += 1
-                    score = cost+9*(5-self.stars[i]) + (self.stars[i]-e)**2
+                    score = cost+9*(5-self.stars[i]) + (self.levels[i]-e)**2
                     if k:
                         j = path[-1]
                         cap = edge[j][1]+edge[i][0]
@@ -181,9 +184,9 @@ class Adaptive(Placement):
                         score += min(12,max(0,gap-cap)/FPS)*1.5
                         score += min(6,abs(preferred-gap)/FPS)*.25
                         score += .3*(self.names[i]==self.names[j])
-                    candidates.append((score, path+(i,), used | (1<<i)))
+                    candidates.append((score, ranked+(self.ranks[i],), path+(i,), used | (1<<i)))
             beam = nsmallest(width, candidates)
-        for _,path,_ in beam:
+        for _,_,path,_ in beam:
             if path!=tuple(baseline):
                 yield path
 
@@ -309,7 +312,7 @@ class Adaptive(Placement):
                       frames=total,reused=reused_frames(segments),fps=FPS,error=None,
                       extended=extended,automatic=indices.count(None),gap=None,shortfall=0)
         # Feasibility comes first. Ratings still dominate cosmetic tradeoffs.
-        score = sum(12*(5-self.energy[b])+10*(5-self.stars[i])+(self.stars[i]-self.energy[b])**2
+        score = sum(12*(5-self.energy[b])+10*(5-self.stars[i])+(self.levels[i]-self.energy[b])**2
                     for i,b in zip(order,beats))
         score += 12*(len(self.free)-sum(map(len,slots)))+overflow/FPS*.2+result['reused']/FPS*2
         for k,(i,j) in enumerate(zip(order,order[1:])):

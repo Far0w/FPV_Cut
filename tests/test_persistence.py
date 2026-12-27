@@ -20,7 +20,8 @@ DEMO = Path(__file__).resolve().parent.parent/'demos'/'shorts-demo'
 def demo():
     return dict(mode='adaptive',music='timing.m4a',allFlights=True,
                 clips=[dict(name='motion.mp4',t=t,rating=5) for t in (3,16,29,42)],
-                beats=[dict(t=t,rating=r) for t,r in [(2,5),(8,5),(14,2),(20,2)]],
+                beats=[dict(t=t) for t in (2,8,14,20)],
+                energy=dict(splits=[],levels=[[0,11,5],[11,40,2]]),
                 cutHistory=[],excludeCrashes=True,reviewTolerance=0.2)
 
 

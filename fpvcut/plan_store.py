@@ -16,7 +16,7 @@ from planner import FPS, reused_frames
 from project_files import subfolder
 
 # Change this name whenever the same input can give another edit.
-ENGINE = 'plan-20a'
+ENGINE = 'plan-22a'
 KINDS = 'long', 'shorts'
 KEEP = 3
 

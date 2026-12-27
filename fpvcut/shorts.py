@@ -8,12 +8,14 @@ from statistics import median
 
 import moves
 import rhythm
+import ties
 from adaptive import moving_bridge
 from planner import FPS, PACES, distribute, rating, subtract, window, reused_frames
 from project_files import check_options
 from tags import HOOK, clean_tags
 
-WEIGHT = [0, 1, 2, 4, 15, 23]   # Value of a music accent by its stars
+WEIGHT = [0, 1, 2, 4, 15, 23]   # Value of a music accent by the energy there, from 1 to 5
+UNLIKE = .3                     # Stars lost for each level away from the energy of the music
 OPENING = FPS                   # The first trick lands within a second
 
 
@@ -30,6 +32,8 @@ class Shot:
     after: int
     lead: int
     tail: int
+    rank: int = 0           # Among equals. Never the place in the list
+    level: int = 3          # Energy, from 1 to 5
     locked: bool = False
 
 
@@ -39,7 +43,7 @@ def containing(ranges, frame):
 
 
 class Shorts:
-    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None, energy=()):
+    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None, energy=(), draw=0):
         check_options(options)
         self.count = options.get('count', 3)
         self.target = options.get('duration', 40)*FPS
@@ -50,7 +54,10 @@ class Shorts:
         self.avoid_reuse = options.get('avoidReuse', True)
         self.tracks = tracks
         self.music_end = music_end
-        self.accents = sorted((t, rating(b)) for t,b in zip(anchors,beats))
+        self.ranks = ties.ranks(clips,tracks,draw)
+        # An accent is a wish: even on a calm part it counts more than a plain hit.
+        self.moods = {t:rating(b) for t,b in zip(anchors,beats)}
+        self.accents = sorted((t, max(3,rating(b))) for t,b in zip(anchors,beats))
         self.times = [t for t,_ in self.accents]
         # Without a pace, or a track to listen to, only marked accents count.
         self.pace = options.get('pace', 1)
@@ -88,7 +95,7 @@ class Shorts:
         groups = defaultdict(list)
         for i,c in enumerate(clips):
             groups[c['name']].append(i)
-        for name, indices in groups.items():
+        for name, indices in sorted(groups.items()):
             track = self.tracks[name]
             masks, guard, choices = list(self.blocked.get(name, ())), [], {}
             for i in indices:
@@ -109,7 +116,7 @@ class Shorts:
                 elif rating(c) < 3:
                     self.excluded['below 3★'] += 1
                     masks.append((mark,mark+1))
-                elif mark not in choices or rating(c)>choices[mark][0]:
+                elif mark not in choices or (rating(c),-self.ranks[i])>(choices[mark][0],-self.ranks[choices[mark][1]]):
                     choices[mark] = (rating(c),i,a,b,tags,hook)
             self.masks[name] = masks
             moving = list(subtract(track.spans,masks))
@@ -140,19 +147,24 @@ class Shorts:
                 extra = 0 if c.get('locked') else 2*FPS
                 lead = min(m-left,before+extra) if a<m else 0
                 tail = min(right-m,after+extra) if b>m+1 else 1
-                self.shots[i] = Shot(i,name,m,stars,tags,c.get('sync',True),hook,before,after,lead,tail,bool(c.get('locked')))
+                self.shots[i] = Shot(i,name,m,stars,tags,c.get('sync',True),hook,before,after,lead,tail,self.ranks[i],ties.level(c,track),bool(c.get('locked')))
                 usable = True
             if usable:
                 for a,b in subtract(track.fast,guard + masks):
                     if b-a >= FPS:
                         self.pool[name].append((a,b))
 
-    def select(self, size, structure, opening=None):
-        remaining = list(self.shots.values())
+    def select(self, size, structure, opening=None, wanted=()):
+        """The moments of one short. Quality decides, then the energy.
+
+        wanted holds the energy levels of the music, one for each shot. A good
+        moment of the nearest level is better than a weak one of the right level.
+        """
+        remaining, wanted = list(self.shots.values()), list(wanted)
         selected, tags, flights = [], Counter(), Counter()
         # Every short to come needs a strong trick of its own to open or to end on.
         strongest = sorted((s for s in remaining if s.sync and not self.usage[s.index] and s is not opening),
-                           key=lambda s: (structure=='impact' and not s.hook, -s.stars, s.index))
+                           key=lambda s: (structure=='impact' and not s.hook, -s.stars, s.rank))
         while remaining and len(selected)<size:
             require_sync = not selected
             kept = {s.index for s in [s for s in strongest if s not in selected][:self.left]} if selected else ()
@@ -170,10 +182,13 @@ class Shorts:
                         self.avoid_reuse and used>0, not s.hook if opens else later,
                         s.stars==3, used if self.avoid_reuse else 0,
                         opens and self.loop and not self.loops(s,True)[0],
-                        penalty-s.stars, flights[s.name], used, s.index)
+                        round(penalty-s.stars+UNLIKE*min((abs(s.level-level) for level in wanted),default=0),3),
+                        flights[s.name], used, s.rank)
             pick = opening if require_sync and opening else min(remaining,key=rank)
             selected.append(pick)
             remaining.remove(pick)
+            if wanted:
+                wanted.remove(min(wanted,key=lambda level:abs(level-pick.level)))
             tags.update(pick.tags)
             flights[pick.name] += 1
         return selected
@@ -271,8 +286,8 @@ class Shorts:
         if lead is not None:
             order[0] = remaining.pop(0)
         todo = [k for k in range(len(slots)) if order[k] is None]
-        # A build-up keeps its best tricks for the end. Otherwise the best
-        # tricks go to the strongest accents.
+        # A build-up keeps its best tricks for the end. Otherwise each accent,
+        # from the strongest, takes the trick whose energy is nearest.
         todo.sort(key=lambda k:-k if structure=='build' else (-slots[k][1],k))
         accents = sum(slots[k][1]>0 for k in todo)
         for k in todo:
@@ -283,7 +298,7 @@ class Shorts:
                 short = max(0,left/(2 if k else 1)-s.lead)+max(0,right/(2 if k+1<len(slots) else 1)-s.tail)
                 repeat = sum(order[j] is not None and order[j].name==s.name
                              for j in (k-1,k+1) if 0<=j<len(order))
-                return (-s.stars if e or structure=='build' else 0,short,repeat,(positions[s.index]-number)%len(shots))
+                return (-s.stars if structure=='build' else abs(s.level-self.moods[t]) if e else 0,-s.stars if e else 0,short,repeat,(positions[s.index]-number)%len(shots))
             reserved = sum(s.sync for s in remaining)<=accents
             choice = min((s for s in remaining if (s.sync if e else not (reserved and s.sync))),key=fit)
             accents -= e>0
@@ -506,8 +521,6 @@ class Shorts:
         few = len(plan['segments'])<3 if rhythmic else len(indices)<3 or len(plan['segments'])<4
         if target>=15 and few or 8<=target<15 and not rhythmic and len(indices)<2:
             warns.append('Few distinct shots')
-        if not rhythmic and not any(p['rating']>=4 for p in plan['pairs']):
-            warns.append('No 4–5★ music accent')
         if abs(plan['frames']-self.target)>self.tolerance:
             warns.append(f'Outside target ±{self.tolerance/FPS:.2g} s')
         if reused:

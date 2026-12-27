@@ -12,6 +12,7 @@ FLAGS = {'creationflags': 0x08000000} if os.name == 'nt' else {}   # CREATE_NO_W
 LOCK = threading.Lock()
 job = None
 stopped = False
+running = set()
 
 
 def new_job():
@@ -38,7 +39,8 @@ def new_job():
     return kernel, handle
 
 
-def start(command, **options):
+def start(command, background=False, **options):
+    """Start FFmpeg. In the background it only takes the time nobody else needs."""
     global job
     # The lock closes the gap between starting FFmpeg and stop().
     with LOCK:
@@ -46,7 +48,18 @@ def start(command, **options):
             raise ValueError('FPV Cut is closing.')
         if os.name == 'nt' and job is None:
             job = new_job()
-        proc = subprocess.Popen(command, **FLAGS, **options)
+        flags = dict(FLAGS)
+        if background and os.name == 'nt':
+            flags['creationflags'] |= 0x40   # IDLE_PRIORITY_CLASS
+        proc = subprocess.Popen(command, **flags, **options)
+        if background and os.name != 'nt':
+            try:
+                os.setpriority(os.PRIO_PROCESS, proc.pid, 19)
+            except OSError:
+                pass
+        for old in [p for p in running if p.returncode is not None]:
+            running.remove(old)
+        running.add(proc)
         if job:
             # A process that already ended cannot join, and does not need to.
             job[0].AssignProcessToJobObject(job[1], int(proc._handle))
@@ -59,6 +72,22 @@ def run(command, capture_output=False, **options):
     with start(command, **options) as proc:
         out, err = proc.communicate()
         return subprocess.CompletedProcess(command, proc.returncode, out, err)
+
+
+def release(path):
+    """End every FFmpeg that reads a file, so Windows lets go of it."""
+    with LOCK:
+        readers = [p for p in running if p.returncode is None and any(str(path) in str(a) for a in p.args)]
+    for proc in readers:
+        try:
+            proc.kill()
+        except OSError:
+            pass  # It has just ended.
+    for proc in readers:
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def stop():
