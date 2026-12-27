@@ -286,7 +286,7 @@ class Rendering(unittest.TestCase):
             p.prepare_sources(self.names)
             for thread in set(threading.enumerate())-before:
                 thread.join(10)
-        index.assert_called_once_with('stretched.ts')
+        index.assert_called_once_with('stretched.ts', prefetch=True)
 
 
 class Layouts(unittest.TestCase):
@@ -330,7 +330,7 @@ class Batch(unittest.TestCase):
             result = p.export_shorts(data)
             self.assertEqual((result['count'], p.progress['index'], p.progress['count']), (3, 3, 3))
             self.assertEqual(p.progress['done'], p.progress['total'])
-            saved = [Path(f).name for f in p.document.publish(p.cache/result['file'], shorts=True)]
+            saved = [Path(f).name for f in result['saved']]
             self.assertEqual(saved, ['Versions_01_focus.mp4', 'Versions_01_triptych.mp4', 'Versions_02.mp4'])
 
     def test_outer_videos_only_from_good_flights(self):

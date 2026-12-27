@@ -13,9 +13,12 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 import zipfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,7 +27,7 @@ from planner import FPS, PACES, Placement, time_limits, reused_frames, window
 import analysis_cache
 import plan_store
 import transport
-from shorts import Shorts
+from shorts import Shorts, variants
 from tags import vocabulary, remember_tags
 from motion import scan
 import framing
@@ -38,10 +41,12 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.19.1'
+VERSION = '0.20.0'
 WEB = Path(__file__).resolve().parent/'web'
 DEMOS = Path(__file__).resolve().parent.parent/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
+SPARE = 2*1024**3        # Disk space left to everything else
+BLEND = .08              # Seconds of music shared by both ends of a loop
 AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
 
 
@@ -60,6 +65,10 @@ def transport_stream(path):
                 return True
             i = data.find(b'\x47',i+1)
     return False
+
+
+class NoSpace(OSError):
+    """The disk is full, or about to be."""
 
 
 class Project:
@@ -87,6 +96,9 @@ class Project:
         self.headers = {}
         self.used = {}
         self.scanning = {}
+        self.disk = threading.Lock()
+        self.copying, self.pinned, self.copied = {}, Counter(), {}
+        self.exported = {}
         self.ts_locks = {name:threading.Lock() for name,p in self.paths.items() if p.suffix.lower()=='.ts'}
         self.motion = {}
         self.scan_status = {}
@@ -160,7 +172,47 @@ class Project:
             self.used[name] = stamp, transport.source(path)
         return self.used[name][1]
 
-    def indexed_source(self, name):
+    @contextmanager
+    def room(self, name, prefetch=False):
+        """Make sure an indexed copy fits on the disk, removing older ones."""
+        need = self.paths[name].stat().st_size
+        with self.disk:
+            while True:
+                free = shutil.disk_usage(self.cache).free-sum(self.copying.values())
+                if free >= need+SPARE:
+                    break
+                # Another short may need these again. Copying is quick enough.
+                old = sorted((used, dest) for dest,(used, source) in self.copied.items() if not self.pinned[source])
+                if prefetch or not old:
+                    if free >= need*1.1 and not prefetch:
+                        break
+                    raise NoSpace(f'Not enough disk space. Free about {math.ceil((need+SPARE-free)/1024**3)} GB '
+                                  f'on the disk that holds {self.cache.parent}, then try again.')
+                del self.copied[old[0][1]]
+                try:
+                    old[0][1].unlink(missing_ok=True)
+                except OSError:
+                    pass  # Still open in the player. Windows keeps it.
+            self.copying[name] = need
+        try:
+            yield
+        finally:
+            with self.disk:
+                del self.copying[name]
+
+    @contextmanager
+    def keep(self, names):
+        """Copies that a cut is using stay until it is rendered."""
+        names = set(names)
+        with self.disk:
+            self.pinned.update(names)
+        try:
+            yield
+        finally:
+            with self.disk:
+                self.pinned.subtract(names)
+
+    def indexed_source(self, name, prefetch=False):
         # Direct input seeking in a transport stream can land between key
         # frames, freezing a cut until the next IDR. Rewrap the original
         # video once, on demand, for both browser seeking and precise cuts.
@@ -172,29 +224,34 @@ class Project:
             key = hashlib.sha256(json.dumps([name,st.st_size,st.st_mtime_ns]).encode()).hexdigest()
             dest = self.cache/f'dvr-{key}.mp4'
             if dest.is_file():
+                with self.disk:
+                    self.copied[dest] = time.monotonic(), name
                 return dest
             stage = self.cache/(secrets.token_hex(12)+'.mp4')
             args = ['-fflags','+genpts','-i',self.readable(name),'-map','0:v:0','-c:v','copy',
                     '-abort_on','empty_output','-movflags','+faststart']
             if self.video_info(name)[2]=='hevc':
                 args += ['-tag:v','hvc1']
-            try:
-                # A DVR microphone can start slightly earlier than video.
-                # Place the first image at zero, like the motion scanner.
-                audio = re.search(r'Audio:\s*(\w+)',self.header(name))
-                if audio:
-                    try:
-                        audio_codec = 'copy' if audio[1]=='aac' else 'aac'
-                        self.run([*args,'-map','0:a:0','-c:a',audio_codec,
-                                  '-bsf:v','setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS',stage])
-                    except ValueError:
-                        # Some recorders use audio that MP4 cannot carry.
+            with self.room(name, prefetch):
+                try:
+                    # A DVR microphone can start slightly earlier than video.
+                    # Place the first image at zero, like the motion scanner.
+                    audio = re.search(r'Audio:\s*(\w+)',self.header(name))
+                    if audio:
+                        try:
+                            audio_codec = 'copy' if audio[1]=='aac' else 'aac'
+                            self.run([*args,'-map','0:a:0','-c:a',audio_codec,
+                                      '-bsf:v','setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS',stage])
+                        except ValueError:
+                            # Some recorders use audio that MP4 cannot carry.
+                            self.run([*args,'-an',stage])
+                    else:
                         self.run([*args,'-an',stage])
-                else:
-                    self.run([*args,'-an',stage])
-                os.replace(stage,dest)
-            finally:
-                stage.unlink(missing_ok=True)
+                    os.replace(stage,dest)
+                finally:
+                    stage.unlink(missing_ok=True)
+            with self.disk:
+                self.copied[dest] = time.monotonic(), name
             return dest
 
     def probe(self, path):
@@ -695,7 +752,17 @@ class Project:
                 self.verify_short(revised,blocked)
                 self.short_edits[stamp] = dict(revised,key=plan['key'])
             plans[number] = self.short_edits[stamp]
-        return dict(batch,plans=plans)
+        return dict(batch,plans=[dict(plan,variant=first) for plan,first in zip(plans,variants(plans))])
+
+    def exported_plans(self, data, plans):
+        """Which shorts of a batch to export, by position."""
+        vertical.check_compositions(data.get('compositions', {}))
+        return [i for i,plan in enumerate(plans)
+                if not data.get('compositions', {}).get(plan['key'], {}).get('skip')]
+
+    def episode(self, data, plans, index):
+        """Episodes follow each other, without a gap for the shorts left out."""
+        return sum(i < index for i in self.exported_plans(data, plans))
 
     def verify_short(self, plan, blocked):
         used = moves.sources(plan)
@@ -713,7 +780,8 @@ class Project:
                 self.verify_short(plan,blocked)
                 if plan['key'] != vertical.plan_key(plan):
                     return None
-            return dict(plans=plans,excluded=batch['excluded'])
+            missing = batch.get('missing')
+            return dict(plans=plans,excluded=batch['excluded'],missing=missing if isinstance(missing,str) else None)
         except (KeyError,TypeError,ValueError):
             return None
 
@@ -785,7 +853,7 @@ class Project:
         index = data['index']
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short first.')
-        composition = self.compose(data, batch['plans'][index], data.get('layout'), index)
+        composition = self.compose(data, batch['plans'][index], data.get('layout'), self.episode(data, batch['plans'], index))
         self.prepare_sources(composition['pictures'])
         return composition
 
@@ -793,7 +861,7 @@ class Project:
         """Index transport streams while the user looks at the short."""
         def index(name):
             try:
-                self.indexed_source(name)
+                self.indexed_source(name, prefetch=True)
             except (OSError, ValueError):
                 pass  # The preview or export reports the problem.
         for name in names:
@@ -806,7 +874,7 @@ class Project:
         if type(index) is not int or not 0 <= index < len(batch['plans']):
             raise ValueError('Choose a short to preview.')
         plan = batch['plans'][index]
-        composition = self.compose(data, plan, data.get('layout'), index)
+        composition = self.compose(data, plan, data.get('layout'), self.episode(data, batch['plans'], index))
         names = {name for name,_,_ in plan['segments']} | {s['name'] for s in composition['outer'] if s['name']}
         copies = {}
         for i,m in enumerate(self.media):
@@ -821,36 +889,88 @@ class Project:
         return dict(file=dest.name,copies=len(copies),sources=len(names))
 
     def export_shorts(self, data):
+        """Render the ticked shorts, into the project folder or else a ZIP.
+
+        Each file is saved as soon as it is ready. Files already saved, and
+        still there, are not rendered again.
+        """
         batch = self.plan_shorts(data)
-        versions = [(number, plan, layout) for number,plan in enumerate(batch['plans'],1)
-                    for layout in self.layouts(data, plan)]
-        self.begin_export(data, [plan for _,plan,_ in versions])
-        compositions = [self.compose(data, plan, layout, number-1) for number,plan,layout in versions]
-        covers = [data.get('compositions', {}).get(p['key'], {}).get('cover') for p in batch['plans']]
-        key = hashlib.sha256(json.dumps([batch['id'],[[p['start'],p['segments']] for p in batch['plans']],compositions,covers]).encode()).hexdigest()
+        chosen = self.exported_plans(data, batch['plans'])
+        if not chosen:
+            raise ValueError('Tick at least one short to export.')
+        films = []
+        for episode,i in enumerate(chosen):
+            plan = batch['plans'][i]
+            layouts = self.layouts(data, plan)
+            for layout in layouts:
+                composition = self.compose(data, plan, layout, episode)
+                cover = data.get('compositions', {}).get(plan['key'], {}).get('cover')
+                cover = cover if cover is not None and cover < plan['frames'] else None
+                # Name the layout only when a short has several versions.
+                name = f'{i+1:02d}'+(f'_{layout}' if len(layouts) > 1 else '')
+                used = {n for n,_,_ in plan['segments']} | {s['name'] for s in composition['outer'] if s['name']}
+                stamp = json.dumps([name, plan['start'], plan['segments'], plan.get('moves'), plan.get('loop'), composition, cover,
+                                    [[n, self.source_id(n)] for n in sorted(used | {data['music']})]])
+                films.append(dict(plan=plan, composition=composition, cover=cover, name=name,
+                                  stamp=hashlib.sha256(stamp.encode()).hexdigest()))
+        saved = self.save_shorts(data, films) if self.document else None
+        file = None if saved else self.zip_shorts(data, films)
+        if not self.demo:
+            identity.remember(data.get('shortOptions', {}), len(chosen))
+        return dict(file=file, count=len(films), **(saved or {}))
+
+    def render_short(self, data, film, work):
+        """One finished short, and its cover: (file, end of its name)."""
+        plan, composition, part = film['plan'], film['composition'], work/'short.mp4'
+        self.render_plan(data, False, plan, part, composition=composition)
+        yield part, f"{film['name']}.mp4"
+        if film['cover'] is not None:
+            self.cover(composition, plan, film['cover'], part, work/'cover.jpg')
+            yield work/'cover.jpg', f"{film['name']}_cover.jpg"
+
+    def save_shorts(self, data, films):
+        def stat(path):
+            found = Path(path).stat()
+            return found.st_size, found.st_mtime_ns
+
+        def intact(stamp):
+            try:
+                return stamp in self.exported and all(stat(path) == seen for path, seen in self.exported[stamp])
+            except OSError:
+                return False
+        todo = [film for film in films if not intact(film['stamp'])]
+        self.begin_export(data, [film['plan'] for film in todo])
+        ends = [end for film in todo for end in (f"{film['name']}.mp4", f"{film['name']}_cover.jpg")]
+        base = self.document.unused('Shorts', [f'_{end}' for end in ends])
+        try:
+            for i,film in enumerate(todo):
+                self.progress = dict(self.progress, index=i+1)
+                with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
+                    paths = [self.document.place(part, 'Shorts', f'{base}_{end}')
+                             for part, end in self.render_short(data, film, Path(scratch))]
+                self.exported[film['stamp']] = [(path, stat(path)) for path in paths]
+        except (OSError, ValueError) as err:
+            if not i:
+                raise
+            raise ValueError(f'{err} The first {i} of {len(todo)} files are saved in the Shorts folder. '
+                             'Export again to make the others.')
+        return dict(saved=[path for film in films for path, _ in self.exported[film['stamp']]],
+                    kept=len(films)-len(todo))
+
+    def zip_shorts(self, data, films):
+        self.begin_export(data, [film['plan'] for film in films])
+        key = hashlib.sha256(json.dumps([film['stamp'] for film in films]).encode()).hexdigest()
         archive = self.cache/f'shorts-{key}.zip'
         if not archive.exists():
             with tempfile.TemporaryDirectory(dir=self.cache) as scratch:
                 work = Path(scratch)
                 with zipfile.ZipFile(work/'shorts.zip', 'w') as bundle:
-                    for i,(number,plan,layout) in enumerate(versions):
+                    for i,film in enumerate(films):
                         self.progress = dict(self.progress, index=i+1)
-                        part = work/'short.mp4'
-                        self.render_plan(data, False, plan, part, composition=compositions[i])
-                        prefix = self.document.name+'_' if self.document else 'fpv-short-'
-                        # Name the layout only when a short has several versions.
-                        suffix = f'_{layout}' if len(self.layouts(data, plan)) > 1 else ''
-                        entry = zipfile.ZipInfo(f'{prefix}{number:02d}{suffix}.mp4')
-                        with part.open('rb') as src, bundle.open(entry,'w',force_zip64=True) as dst:
-                            shutil.copyfileobj(src,dst)
-                        frame = data.get('compositions', {}).get(plan['key'], {}).get('cover')
-                        if frame is not None and frame < plan['frames']:
-                            self.cover(compositions[i], plan, frame, part, work/'cover.jpg')
-                            bundle.write(work/'cover.jpg', f'{prefix}{number:02d}{suffix}_cover.jpg')
+                        for part, end in self.render_short(data, film, work):
+                            bundle.write(part, f'fpv-short-{end}')
                 os.replace(work/'shorts.zip', archive)
-        if not self.demo:
-            identity.remember(data.get('shortOptions', {}), len(batch['plans']))
-        return {'file':archive.name,'count':len(versions)}
+        return archive.name
 
     def render(self, data, preview):
         plan = self.plan(data)
@@ -959,6 +1079,20 @@ class Project:
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
 
+    def soundtrack(self, plan, music):
+        """FFmpeg input and options for the music of a finished video."""
+        start, length = plan['start']/FPS, plan['frames']/FPS
+        blend = min(BLEND, start) if 'loop' in plan else 0
+        if blend < .01:
+            return ['-ss', start, '-i', music], ['-map', '1:a:0']
+        # The end melts into what the track plays just before the start, so
+        # the sound goes on when the video starts again.
+        fade, late = f'd={blend:.6f}:curve=qsin', round((length-blend)*1000)
+        return (['-ss', f'{start:.6f}', '-i', music, '-ss', f'{start-blend:.6f}', '-t', 1, '-i', music, '-filter_complex',
+                 f'[1:a:0]afade=t=out:st={length-blend:.6f}:{fade}[end];'
+                 f'[2:a:0]atrim=0:{blend:.6f},afade=t=in:{fade},adelay={late}|{late},apad[before];'
+                 '[end][before]amix=inputs=2:duration=first,volume=2[sound]'], ['-map', '[sound]'])
+
     def render_plan(self, data, preview, plan, out, copies=None, composition=None):
         start = plan['start']
         stop = start + plan['frames']
@@ -977,6 +1111,12 @@ class Project:
             base, lock, counts = self.progress.get('done', 0), threading.Lock(), {}
 
             def cut(i):
+                cursor, frames = sum(n for _,_,n in segments[:i]), segments[i][2]
+                bands = {s['name'] for s in composition['outer'] if s['start'] < cursor+frames and cursor < s['start']+s['frames']} if tall else set()
+                with self.keep(({segments[i][0]} | bands)-set(copies or ())):
+                    encode(i)
+
+            def encode(i):
                 name, offset, frames = segments[i]
                 cursor = sum(n for _,_,n in segments[:i])
 
@@ -1041,14 +1181,20 @@ class Project:
             # Decoding and scaling barely use a second core, so render several
             # cuts at once. Each one is independent, and concat keeps the order.
             with ThreadPoolExecutor(max(2, min(6 if preview else 4, (os.cpu_count() or 2)//2))) as pool:
-                jobs = [pool.submit(cut, i) for i in range(len(segments))]
+                jobs, alone = [pool.submit(cut, i) for i in range(len(segments))], []
                 try:
-                    for job in jobs:
-                        job.result()
+                    for i,job in enumerate(jobs):
+                        try:
+                            job.result()
+                        except NoSpace:
+                            alone.append(i)
                 except BaseException:
                     for job in jobs:
                         job.cancel()
                     raise
+            for i in alone:
+                # The copies of the other cuts can go now.
+                cut(i)
             files = []
             for i, (_, _, frames) in enumerate(segments):
                 # MP4 metadata may round a final frame down. Use the planned
@@ -1058,9 +1204,9 @@ class Project:
             listing.write_text('\n'.join(files), encoding='utf-8')
             tmp = work/'output.mp4'
             # A short stops in the middle of a track: do not end on a click.
-            fade = ['-af', f"afade=t=out:st={max(0, plan['frames']/FPS-.35):.3f}:d=0.35"] if composition else []
-            self.run(['-f', 'concat', '-safe', 1, '-i', listing.name, '-ss', start/FPS,
-                      '-i', self.paths[data['music']], '-map', '0:v:0', '-map', '1:a:0',
+            fade = ['-af', f"afade=t=out:st={max(0, plan['frames']/FPS-.35):.3f}:d=0.35"] if composition and 'loop' not in plan else []
+            music, chosen = self.soundtrack(plan, self.paths[data['music']])
+            self.run(['-f', 'concat', '-safe', 1, '-i', listing.name, *music, '-map', '0:v:0', *chosen,
                       '-t', (stop-start)/FPS, '-c:v', 'copy', *fade, '-c:a', 'aac', '-b:a', '192k',
                       '-movflags', '+faststart', tmp.name], cwd=work)
             os.replace(tmp, out)
@@ -1290,10 +1436,7 @@ class Handler(BaseHTTPRequestHandler):
                 if ep == 'preview-short':
                     return self.json(project.short_preview(data))
                 if ep == 'shorts':
-                    result = project.export_shorts(data)
-                    if project.document and result['file']:
-                        result['saved'] = project.document.publish(project.cache/result['file'],shorts=True)
-                    return self.json(result)
+                    return self.json(project.export_shorts(data))
                 if ep in ('preview', 'export'):
                     result = project.render(data, ep == 'preview')
                     if project.document and ep=='export':

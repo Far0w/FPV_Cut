@@ -4,7 +4,6 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-import zipfile
 
 from app import Project, VERSION
 from motion import Motion, crash_candidates
@@ -143,7 +142,7 @@ class Planning(unittest.TestCase):
         self.assertLessEqual(abs(plan['frames']/FPS-40),3)
 
     def test_bad_options_and_ineligible_footage(self):
-        for opts in ({'count':0},{'count':6},{'duration':4},{'structure':'loop'},{'duration':61},{'includeCrashes':1}):
+        for opts in ({'count':0},{'count':21},{'loop':1},{'duration':4},{'structure':'loop'},{'duration':61},{'includeCrashes':1}):
             with self.assertRaises(ValueError):
                 simulate(clips(),**opts)
         for marks in ([],[dict(name='V',t=3,rating=2)],[dict(name='V',t=3,sync=False)]):
@@ -257,12 +256,22 @@ class Integration(unittest.TestCase):
             prev = p.short_preview(dict(data,index=0,batchId=batch['id']))
             self.assertEqual(prev['copies'],1)
             export = p.export_shorts(data)
-            master = Path(tmp)/export['file']
-            with zipfile.ZipFile(master) as bundle:
-                self.assertEqual(bundle.namelist(),['Trial_01.mp4','Trial_02.mp4'])
             self.assertFalse((Path(tmp)/'fpv-edit.mp4').exists())
-            for f in doc.publish(master,shorts=True):
+            self.assertEqual([Path(f).name for f in export['saved']],['Trial_01.mp4','Trial_02.mp4'])
+            for f in export['saved']:
                 self.assertGreater(Path(f).stat().st_size,1000)
+            # Only what changed, or is gone, is rendered again.
+            Path(export['saved'][1]).unlink()
+            again = p.export_shorts(data)
+            self.assertEqual((again['kept'],again['saved'][0]),(1,export['saved'][0]))
+            self.assertEqual(Path(again['saved'][1]).name,'Trial_02.mp4')
+            # A short left out gives its episode to the next one.
+            data['compositions'] = {batch['plans'][0]['key']:dict(skip=True)}
+            self.assertEqual(p.episode(data,batch['plans'],1),0)
+            self.assertEqual(p.export_shorts(data)['saved'],again['saved'][1:])
+            data['compositions'][batch['plans'][1]['key']] = dict(skip=True)
+            with self.assertRaisesRegex(ValueError,'at least one'):
+                p.export_shorts(data)
 
     def test_legacy_long_edit_ignores_tags(self):
         with tempfile.TemporaryDirectory() as tmp:

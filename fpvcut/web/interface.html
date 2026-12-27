@@ -579,7 +579,7 @@ footer strong{color:var(--accent)}
       <section class="panel stack">
         <div class="bar"><h2>Build shorts</h2><button id="longEdit">Full edit</button></div>
         <div class="limitFields">
-          <label>Shorts<select id="shortCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+          <label>Shorts<input type="number" id="shortCount" title="1–20 shorts" min="1" max="20" step="1" value="10" required></label>
           <label>Target (s) <small id="shortMargin">±3 s</small><input type="number" id="shortDuration" title="5–60 seconds" min="5" max="60" step="1" value="15" required></label>
         </div>
         <label id="structureField">Structure<select id="shortStructure"><option value="impact">Impact · opens on a trick</option><option value="build">Build-up · best trick last</option><option value="free">Free · follows the music</option></select></label>
@@ -588,6 +588,7 @@ footer strong{color:var(--accent)}
           <label id="followField"><input id="follow" type="checkbox" checked> Follow the energy of the music</label>
         </div></div>
         <div id="shortToggles">
+          <label title="The end leads straight into the start, picture and music, so viewers may watch again without noticing."><input id="loop" type="checkbox" checked> Seamless loop</label>
           <label><input id="speed" type="checkbox" checked> Speed up between tricks</label>
           <label><input id="diversity" type="checkbox" checked> Prefer different tricks</label>
           <label><input id="avoidReuse" type="checkbox" checked> Use fresh moments first</label>
@@ -600,7 +601,9 @@ footer strong{color:var(--accent)}
       </section>
       <section class="panel stack" id="shortResults" hidden>
         <h2>Your shorts</h2>
+        <small id="batchVariety"></small>
         <div id="shortList"></div>
+        <button id="previewAll">▶ Preview all</button>
         <button id="shortsToRender" class="primary">Render →</button>
       </section>
     </div>
@@ -608,7 +611,7 @@ footer strong{color:var(--accent)}
       <div id="shortEmpty">
         <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div></div>
         <h2>Start with your strongest moments</h2>
-        <p>Pick a target from 5 to 60 seconds. Each short gets its own sequence and its own part of the track. <strong>Pace</strong> sets how fast it cuts, always on the hits of the music.</p>
+        <p>Build up to 20 shorts at once, from 5 to 60 seconds. Each one opens on a different trick when it can, with its own part of the track. <strong>Seamless loop</strong> leads the end straight into the start. <strong>Pace</strong> sets how fast it cuts, always on the hits of the music.</p>
         <p>Impact opens right on a trick, on the beat. Tag a moment <strong>Hook</strong> in 05 Identify to make it open a short.</p>
         <p>4–5★ moments and accents have priority. 3★ moments can fill a shortage. Review any compromises before exporting.</p>
       </div>
@@ -674,6 +677,7 @@ footer strong{color:var(--accent)}
       </section>
       <section class="panel stack">
         <h2>Your files</h2>
+        <small>Untick the shorts you do not want to export.</small>
         <div id="renderList"></div>
         <button id="shorts" class="primary">Export shorts</button>
         <p id="shortMessage" role="status"></p>
@@ -761,9 +765,9 @@ footer strong{color:var(--accent)}
   <h3>Review suspected crashes</h3>
   <p>Motion analysis is saved in the project folder. Use <strong>Reanalyse flight</strong> to refresh it. Open <strong>Excluded footage</strong> to block a range or a whole flight. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
   <h3>Make independent shorts</h3>
-  <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number, a target from 5 to 60 seconds and the <strong>Pace</strong>. Cuts and tricks fall on the hits of your track, and shots speed up between tricks. <strong>Impact</strong> opens on a trick, <strong>Build-up</strong> keeps the best trick for last and <strong>Free</strong> follows the music. Tag a moment <strong>Hook</strong> to make it open a short. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
+  <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number, up to 20, a target from 5 to 60 seconds and the <strong>Pace</strong>. Your strongest moments are shared between the shorts, so the last ones are as good as the first. With <strong>Seamless loop</strong>, the last shot runs straight into the first one, and the music comes back on the beat. Cuts and tricks fall on the hits of your track, and shots speed up between tricks. <strong>Impact</strong> opens on a trick, <strong>Build-up</strong> keeps the best trick for last and <strong>Free</strong> follows the music. Tag a moment <strong>Hook</strong> to make it open a short. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
   <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Focus and Triptych</strong> adds slow, calm footage above and below on the way to a trick, then returns to Focus right on it. The <strong>Layout changes</strong> slider sets how often, for the batch or under the preview for one short. Tick one or more layouts for the batch, or for one short. Each ticked layout becomes its own file. Replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
-  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>07 Render</strong> sets their look, with the <strong>Glitch</strong>, the series name, an opening text and a cover, and <strong>Export shorts</strong> renders the batch using originals.</p>
+  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. <strong>Preview all</strong> prepares the whole batch. A short marked as a variant shares its main trick with an earlier one. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>07 Render</strong> sets their look, with the <strong>Glitch</strong>, the series name, an opening text and a cover, and <strong>Export shorts</strong> renders the ticked shorts using originals. In a project, each file is saved as soon as it is ready, and only changed shorts are rendered again.</p>
   <h3>Choose the pace</h3>
   <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
   <p><strong>Adaptive</strong> checks motion locally. Auto cuts can also use unmarked flights. Turn this off in Edit to limit the search to marked flights. Two 1–2★ accents favor longer shots. Two 4–5★ accents favor extra cuts if there is room. Check blue <strong>Auto cut</strong> rows with <strong>Play cut</strong>. Stops of about 0.8 s or longer are filtered. The search can skip a stationary marker or shorten an edit when footage runs out. <strong>Classic</strong> keeps strict windows and ignores the scan for the full edit.</p>
@@ -814,6 +818,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
+<p><strong>0.20.0</strong> · Up to 20 shorts at once, ten by default. Your best moments are shared between them, and each opens on its own trick. The end of a short leads straight into its start, picture and music. Preview the whole batch in one click, untick the shorts you do not want, and find each file in your project as soon as it is ready.</p>
 <p><strong>0.17.1</strong> · The videos above and below a Triptych now appear in the shot sequence. Replace, exclude or blur each one. The automatic ones stay near your 3★ and better moments and away from what you excluded.</p>
 <p><strong>0.19.1</strong> · Set the glitch from Light to Extreme with a slider. The title is now one word in one colour, such as WHOOP_SESSION_017, sits at the top right and can be hidden in one click.</p>
 <p><strong>0.19.0</strong> · A look of your own in 07 Render. A light glitch marks cuts, layout changes and drops, and leaves every trick clean. Name your series and number its episodes, add an opening text to each short and pick its cover from the preview. Turn the glitch off in one click.</p>
@@ -842,7 +847,7 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,zoom:true,contrast:true,glitch:true,glitchLevel:2,title:true,series:'',episode:1,colour:'#ffffff'};
+const defaults={count:10,duration:15,loop:true,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,zoom:true,contrast:true,glitch:true,glitchLevel:2,title:true,series:'',episode:1,colour:'#ffffff'};
 let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'',energy:{splits:[],levels:[]}, clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;

@@ -6,15 +6,20 @@ so that their liveliest instant falls on the beat. Times are in frames.
 
 The energy of the music sets the length of the shots around it: the pace chosen
 by the user on the strongest parts, up to four times longer on calm ones.
+
+A short that loops is cut inside one continuous shot. It opens on the second
+half and ends on the first, so its last picture comes right before its first.
+Where the track has a steady beat, it also lasts a whole number of bars.
 """
 import math
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from copy import copy
 from itertools import accumulate
+from statistics import median
 
 from motion import STEP
-from music import corrected
+from music import PASSAGE, corrected
 from moves import NORMAL, landing, sources, span
 from planner import FPS, PACES, subtract
 
@@ -30,6 +35,10 @@ FULL = .72              # Energy from which the chosen pace applies as it is
 SLOWER = 2.6            # Doublings of the shot length from there down to energy 0
 LONGEST = 4             # Times the chosen pace, however calm the music
 TURN = .15              # A step in energy worth marking with a cut or a trick
+REST = 12               # Frames without a zoom before the video starts again
+CLOSING = 18            # Shortest shot that ends on the first picture
+SAME = .06              # Seconds, at most, between a hit and its place some bars later
+AROUND = 2              # Seconds of hits compared on each side of the start
 
 
 def stretch(energy):
@@ -70,6 +79,8 @@ class Beat:
         marked = [(t, .4+.12*stars, stars) for t, stars in accents]
         self.points = [p for p in thin(hits+marked, 4) if 0 <= p[0] < end]
         self.times = [t for t, _, _ in self.points]
+        self.exact = [t for t, _ in music.hits]
+        self.bars = getattr(music, 'bars', ())
         # The bass coming back is no climax where the energy falls.
         drops = [round(d*FPS) for d in music.drops]
         drops = [d for d in drops if not any(abs(d-t) < FPS for t in self.falls)]
@@ -129,30 +140,69 @@ class Beat:
         edges = [a, *(t for t, _ in self.parts if a < t < b), b]
         return sum((d-c)*self.energy(c) for c, d in zip(edges, edges[1:]))/max(1, b-a)
 
-    def cut(self, start, length, slack, first=None, tail=None):
+    def repeats(self, start, at, length, slack):
+        """Where the music can jump back to start, as {end: beats}.
+
+        at is a frame near the start. The jump is not heard when the hits
+        around it come back a whole number of bars later. Half bars, then beats,
+        only serve when no bar ends within the slack.
+        """
+        # A passage read half in the short, or more, tells its tempo.
+        inside = [bar for begin, bar in self.bars if start/FPS < begin+PASSAGE/2 < (start+length)/FPS]
+        if not inside or max(inside)-min(inside) > .01*min(inside):
+            return {}  # No steady beat, or a change of tempo on the way.
+        bar = sum(inside)/len(inside)
+        # Measured between the hits around the start and the same ones later.
+        # Several of them, because each is only known to a hundredth of a second.
+        near = [t for t in self.exact if abs(t-at/FPS) <= AROUND]
+        for beats in (4, 2, 1):
+            found, step = {}, bar*beats/4
+            for n in range(max(1, math.ceil((length-slack)/FPS/step)), int((length+slack)/FPS/step)+1):
+                goal, gaps = n*step, []
+                for t in near:
+                    i = bisect_left(self.exact, t+goal)
+                    gaps += [min((other-t for other in self.exact[max(0, i-1):i+1]), key=lambda gap: abs(gap-goal))]
+                gaps = [gap for gap in gaps if abs(gap-goal) <= SAME]
+                # The estimate serves where the track leaves these hits out.
+                end = start+round((median(gaps) if len(gaps) > 2 else goal)*FPS)
+                if abs(end-start-length) <= slack and end <= self.end:
+                    found[end] = n*beats
+            if found:
+                return found
+        return {}
+
+    def cut(self, start, length, slack, first=None, tail=None, closing=None, room=None):
         """The best sequence of (cut, landing, value, stars), and its end.
 
         Every cut and every landing is on a hit. first is the landing of the
-        opening trick, and tail the footage it has after that.
+        opening trick, and tail the footage of the first shot after that, or
+        after its cut without first. closing holds the only frames where a short
+        that loops may stop, with the beats played, and room the footage of its last shot.
         """
         points = [(start, .5, 0)]+[p for p in self.range(start+1, min(self.end, start+length+slack)+1)
                                    if p[0] >= start+EDGE]
         if self.end <= start+length+slack and points[-1][0] < self.end:
             points.append((self.end, .5, 0))
+        # The video starts again in the middle of a shot, so between two hits.
+        extra = set(closing or ())-{p[0] for p in points}
+        points = sorted(points+[(t, 0, 0) for t in extra])
         slowest = max(self.mean(t) for t, _ in self.parts)
         best = {(0, 0): (0, None, None)}
         for j in range(1, len(points)):
             stop = points[j][0]
             for i in range(j-1, -1, -1):
                 size = stop-points[i][0]
-                if size < SHORTEST:
+                if size < SHORTEST or points[i][0] in extra:
+                    continue
+                last = closing is not None and stop in closing
+                if last and (size < CLOSING or room is not None and size > room):
                     continue
                 if size > 3*SHAPE[0]*slowest:
                     break
-                if not i and first is not None and stop > first+tail:
+                if not i and tail is not None and stop > (start if first is None else first)+tail:
                     continue
                 mean = size/self.shots(points[i][0], stop)
-                place = self.landing(points, i, j, first if not i else None)
+                place = self.landing(points, i, j, first if not i else None, extra, REST if last else EDGE)
                 if not place:
                     continue
                 for phase, share in enumerate(SHAPE):
@@ -165,9 +215,12 @@ class Beat:
         ends = []
         for (j, phase), (cost, _, _) in best.items():
             off = abs(points[j][0]-start-length)
-            if j and off <= slack:
+            if j and off <= slack and (closing is None or points[j][0] in closing):
                 # Compare sequences of different lengths fairly. End on a long shot.
-                ends.append((cost/self.shots(start, points[j][0])+off/slack*.3-.3*(phase == 1), j, phase))
+                # Music is written in groups of four bars: prefer to jump back after one.
+                beats = closing and closing[points[j][0]]
+                phrase = .3*(not beats % 16)+.15*(not beats % 8) if beats else 0
+                ends.append((cost/self.shots(start, points[j][0])+off/slack*.3-.3*(phase == 1)-phrase, j, phase))
         if not ends:
             return None
         _, j, phase = min(ends)
@@ -179,12 +232,12 @@ class Beat:
             state = before
         return shots[::-1], end
 
-    def landing(self, points, i, j, first=None):
+    def landing(self, points, i, j, first=None, extra=(), rest=EDGE):
         a, b = points[i][0], points[j][0]
         found = None
         for k in range(i+1, j):
             at, value, stars = points[k]
-            if at-a < EDGE or b-at < EDGE:
+            if at-a < EDGE or b-at < rest or at in extra:
                 continue
             if first is not None and at != first:
                 continue
@@ -193,7 +246,7 @@ class Beat:
                 found = gain, (at, value, stars)
         if not found and first is None and (b-a < FPS or self.follow and j == i+1):
             # Nothing to hit inside this shot. The next cut is the event.
-            return -.6, (round(a+(b-a)*.6), 0, 0)
+            return -.6, (min(round(a+(b-a)*.6), b-rest), 0, 0)
         return found
 
 
@@ -201,6 +254,9 @@ class Footage:
     """Instants of strong movement outside the marked tricks."""
     def __init__(self, engine, marked):
         self.actions = []
+        self.open, self.marks = {}, defaultdict(list)
+        for shot in engine.shots.values():
+            self.marks[shot.name].append(shot.mark)
         for name, track in engine.tracks.items():
             masks = list(engine.masks.get(name, engine.blocked.get(name, ())))
             # A crash suggestion is reason enough to stay away: the drone is
@@ -208,6 +264,7 @@ class Footage:
             hits = [round(hit['t']*FPS) for hit in track.crashes]
             masks += [(t-FPS//2, t+6*FPS) for t in hits]
             ending = min([track.end-ENDING]+[t-FPS for t in hits[-1:]])
+            self.open[name] = list(subtract(track.spans, masks+engine.locked[name]+[(0, 3*FPS), (max(0, track.end-ENDING), track.end)]))
             masks += [(0, 3*FPS), (max(0, ending), track.end)]
             # Keep the other tricks for the shorts that will show them.
             masks += [(s.mark-FPS, s.mark+FPS) for s in engine.shots.values() if s.name == name]
@@ -225,6 +282,22 @@ class Footage:
                     self.actions.append((round(score, 4), name, at, a, b))
         self.actions.sort(reverse=True)
 
+    def reach(self, name, frame, back, own=None):
+        """Clean footage before a frame, or after it, up to the next trick.
+
+        own is the trick shown there, if any. Its locked limits still hold.
+        """
+        if own and own.locked:
+            return max(0, frame-own.mark+own.lead if back else own.mark+own.tail-frame)
+        k = bisect_right(self.open[name], (frame-back, float('inf')))-1
+        if k < 0 or frame-back >= self.open[name][k][1]:
+            return 0
+        a, b = self.open[name][k]
+        for mark in self.marks[name]:
+            if not own or mark != own.mark:
+                a, b = (max(a, mark+FPS), b) if mark < frame else (a, min(b, mark-FPS))
+        return max(0, frame-a if back else b-frame)
+
 
 class Cutter:
     """Give footage to every shot of a sequence."""
@@ -240,8 +313,11 @@ class Cutter:
     def free(self, name, a, b, margin=3):
         return all(b+margin <= c or a >= d+margin for c, d in self.used[name])
 
-    def move(self, name, mark, pre, post, before, after):
-        """Speeds that fit in the footage. None when it is too short."""
+    def move(self, name, mark, pre, post, before, after, enter=None, leave=None):
+        """Speeds that fit in the footage. None when it is too short.
+
+        enter and leave impose the speed at one end, to join another shot.
+        """
         if before < pre or after < post:
             return None
         if self.top == 1:
@@ -251,6 +327,7 @@ class Cutter:
         calm = 1-max(0, min(.6, (strength-4)/8))
         first = 1+(self.top-1)*self.ease*calm*min(1, pre/12)
         last = LEAVE if post >= 8 else 1
+        first, last = enter or first, leave or last
         # Whole frames on both sides of the landing. A fraction would round up to
         # one frame more than the footage has, inside an excluded passage.
         early = max(pre, min(before, math.floor(pre*(first+1)/2)))
@@ -271,6 +348,27 @@ class Cutter:
     def take(self, segment, move):
         name, start, size = segment
         self.used[name].append((start, start+span(size, move)))
+
+    def join(self, segment, move, slot, back, own=None):
+        """The shot that continues another one across the loop.
+
+        back asks for what comes right before the segment, not right after.
+        """
+        name, start, size = segment
+        pre, post = slot
+        edge = start if back else start+span(size, move)
+        room = self.engine.footage.reach(name, edge, back, own)
+        if room < pre+post:
+            return None
+        if back:
+            late = max(post, min(room-pre, math.floor(post*(move[1]+1)/2)))
+            other = self.move(name, edge-late, pre, post, room-late, late, leave=move[1])
+        else:
+            early = max(pre, min(room-post, math.floor(pre*(move[2]+1)/2)))
+            other = self.move(name, edge+early, pre, post, early, room-early, enter=move[2])
+        used = span(pre+post, other)
+        at = edge-used if back else edge
+        return ((name, at, pre+post), other) if self.free(name, at, at+used, 0) else None
 
     def action(self, slot, near, flights, spent, energy=1):
         """The best automatic passage for one shot."""
@@ -300,54 +398,88 @@ def make(engine, number, structure, opening=None):
     """One short on the beat, or None when the footage cannot follow."""
     seconds, top = PACES[engine.pace]
     beat, target = engine.beat, min(engine.target, engine.music_end)
-    first = opening
-    size = 1
+    # Leave as many new tricks to each of the shorts to come.
     fresh = sum(not engine.usage[i] for i in engine.shots)
-    left = max(1, engine.count-number)
-    if fresh:
-        # Leave as many new tricks to each of the shorts to come.
-        size = max(3, math.ceil(fresh/left))
+    size = max(1, math.ceil(fresh/max(1, engine.count-number)))
     size = min(size, len(engine.shots), max(1, round(target/seconds/FPS)))
-    tricks = engine.select(size, structure, first)
+    tricks = engine.select(size, structure, opening)
     leads = opening is not None or structure == 'impact'
     lead = min(LEAD, tricks[0].lead) if leads else 0
     if leads and lead < EDGE:
         return None  # The trick has no approach to show.
     passages = beat.passages(target, structure, lead, engine.passages)
-    # Calm music asks for long shots. Rather than give up when the flights have
-    # none left, shorten them a little.
-    for share in (1, .75, .55) if beat.follow else (1,):
-        asked, results = beat.quicker(share), []
-        for score, start, at in passages:
-            sequence = asked.cut(start, target, engine.tolerance, at if leads else None, tricks[0].tail)
-            room = max(1, round(asked.shots(start, start+target)))
-            plan = sequence and fill(engine, *sequence, tricks[:room], structure, leads, top if engine.speed else 1)
-            if plan:
-                tricky = sum(i is not None for i in plan['order'])
-                results.append((score+.3*tricky, -start, plan))
-        if results:
-            return max(results, key=lambda row: row[:2])[2]
+    top = top if engine.speed else 1
+    back = leads or structure != 'build'
+    # Try hard to loop, and give it up last.
+    for loop in (True, False) if engine.loop else (False,):
+        tail, room = tricks[0].tail if leads else None, None
+        if loop and leads:
+            room, limit = engine.loops(tricks[0], True)
+        elif loop and not back:
+            tail, limit = engine.loops(tricks[0], False)
+        else:
+            limit = top
+        if loop and any(v is not None and v < CLOSING for v in (room, tail)):
+            continue
+        # Calm music asks for long shots. Rather than give up when the flights
+        # have none left, shorten them a little.
+        for share in (1, .75, .55) if beat.follow else (1,):
+            asked, results = beat.quicker(share), []
+            for score, start, at in passages:
+                ends = beat.repeats(start, at, target, engine.tolerance) if loop else None
+                if loop and not ends:
+                    # Without a steady beat only the picture loops.
+                    ends = {t: 0 for t in beat.times if abs(t-start-target) <= engine.tolerance}
+                sequence = asked.cut(start, target, engine.tolerance, at if leads else None, tail, ends, room)
+                count = max(1, round(asked.shots(start, start+target)))
+                plan = sequence and fill(engine, *sequence, tricks[:count], structure, leads, top, ends, min(top, limit))
+                if plan:
+                    tricky = sum(i is not None for i in plan['order'])
+                    results.append((score+.3*tricky, -start, plan))
+            if results:
+                return max(results, key=lambda row: row[:2])[2]
     return None
 
 
-def fill(engine, shots, end, tricks, structure, leads, top):
+def fill(engine, shots, end, tricks, structure, leads, top, loop=None, limit=1):
+    """Footage for every shot.
+
+    loop holds the beats played at each possible end, and limit the highest
+    speed that leaves enough footage to both ends of the loop.
+    """
     cutter = Cutter(engine, top)
     count = len(shots)
     cuts = [shot[0] for shot in shots]+[end]
     slots = [(at-cut, cuts[k+1]-at) for k, (cut, at, _, _) in enumerate(shots)]
     energy = [round(engine.beat.average(a, b), 3) for a, b in zip(cuts, cuts[1:])]
     chosen = [None]*count
+    # The two ends of a loop are one shot. The closing one is found first in a
+    # build-up, whose best trick comes last. The opening one is otherwise.
+    back = leads or structure != 'build'
+    anchor, other = (0, count-1) if back else (count-1, 0)
+    if loop and count < 2:
+        return None
 
     def near(k):
         return {chosen[j][0][0] for j in (k-1, k+1) if 0 <= j < count and chosen[j]}
+
+    def close():
+        segment, move, trick = chosen[anchor]
+        cutter.follow(energy[other])
+        found = cutter.join(segment, move, slots[other], back, trick)
+        if found:
+            chosen[other] = *found, None
+            cutter.take(*found)
+        return found
     for n, trick in enumerate(tricks):
-        opens = leads and not n
+        opens = not n and (leads or loop and not back)
         best = None
-        for k in (0,) if opens else range(leads, count):
-            if chosen[k]:
+        for k in (anchor if loop else 0,) if opens else range(leads, count):
+            if chosen[k] or loop and k == other:
                 continue
             pre, post = slots[k]
             cutter.follow(energy[k])
+            cutter.top = limit if loop and opens else top
             found = cutter.place(trick.name, trick.mark, pre, post, trick.lead, trick.tail)
             if not found:
                 continue
@@ -368,13 +500,20 @@ def fill(engine, shots, end, tricks, structure, leads, top):
         if best:
             chosen[best[1]] = *best[2], trick
             cutter.take(*best[2])
-        elif opens:
+        cutter.top = top
+        if opens and (not best or loop and not close()):
             return None
-    if not any(c and c[2].sync for c in chosen):
+    if not any(c and c[2] and c[2].sync for c in chosen):
+        return None
+    if loop and chosen[anchor] and not chosen[other] and not close():
         return None
     flights = Counter(c[0][0] for c in chosen if c)
-    # Long shots are the hardest to fill, so they choose first.
-    for k in sorted((k for k in range(count) if not chosen[k]), key=lambda k: -sum(slots[k])):
+    # Long shots are the hardest to fill, so they choose first. A loop needs its
+    # anchor before anything else.
+    for k in sorted((k for k in range(count) if not chosen[k]),
+                    key=lambda k: (not loop or k != anchor, -sum(slots[k]))):
+        if chosen[k]:
+            continue
         cutter.follow(energy[k])
         found = cutter.action(slots[k], near(k), flights, engine.spent, energy[k])
         if not found:
@@ -382,9 +521,13 @@ def fill(engine, shots, end, tricks, structure, leads, top):
         chosen[k] = *found, None
         cutter.take(*found)
         flights[found[0][0]] += 1
+        if loop and k == anchor and not close():
+            return None
     pairs = [dict(clip=trick.index, beat=shots[k][1]/FPS, rating=shots[k][3])
              for k, (_, _, trick) in enumerate(chosen) if trick and trick.sync]
     heard = dict(energy=energy, falls=[t-cuts[0] for t in engine.beat.falls if cuts[0] <= t < end]) if engine.beat.follow else {}
+    if loop:
+        heard['loop'] = loop[end]
     return dict(heard, start=cuts[0], frames=end-cuts[0], fps=FPS, mode='adaptive', pairs=pairs,
                 segments=[c[0] for c in chosen], moves=[c[1] for c in chosen],
                 order=[c[2].index if c[2] else None for c in chosen],
@@ -394,6 +537,8 @@ def fill(engine, shots, end, tricks, structure, leads, top):
 
 def swap(engine, plan, k, refused):
     """Another automatic passage for shot k of a plan, with the same timing."""
+    if 'loop' in plan and k in (0, len(plan['segments'])-1):
+        return None  # Both ends are one shot.
     cutter = Cutter(engine, PACES[engine.pace][1] if engine.speed else 1)
     for j, (name, start, size) in enumerate(sources(plan)):
         if j != k:

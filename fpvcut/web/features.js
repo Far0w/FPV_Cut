@@ -162,15 +162,17 @@ el('resetIgnored').onclick=()=>{
 
 // An independent workspace. The client never supplies render segments.
 const shortVideo=el('shortVideo'),shortPanel=el('shortWorkspace');
-const toggles=['speed','follow','diversity','avoidReuse','includeCrashes'];
-let batch=null,chosen=0,renderKind='full';
-const showPace=()=>{el('paceName').textContent=musicStep.paceText();el('follow').disabled=busy||el('pace').value==='1'};
+const toggles=['loop','speed','follow','diversity','avoidReuse','includeCrashes'];
+let previewing=false,batch=null,chosen=0,renderKind='full';
+const showPace=()=>{el('paceName').textContent=musicStep.paceText();el('follow').disabled=el('loop').disabled=busy||el('pace').value==='1'};
 function shortButtons(){
   for(const id of ['longEdit','shortCount','shortDuration','shortStructure','pace','shortFlights','zoom','contrast','glitch','glitchLevel','title','series','episode','colour','hookText','shortsToRender','toRender','renderFullTab','renderShortsTab','renderBuild','backToFull','openWith','oneStructure','undoSwaps',...toggles])el(id).disabled=busy;
   el('toShorts').disabled=busy;
   el('shorts').disabled=el('previewShort').disabled=busy||!batch||!!formatError;
   for(const control of [...el('shortList').children,...el('renderList').querySelectorAll('button,input'),...shortPanel.querySelectorAll('.shotTools button')])control.disabled=busy;
   if(!el('renderPage').hidden)drawRender();
+  if(el('pace').value==='1')el('follow').disabled=el('loop').disabled=true;
+  el('previewAll').disabled=busy&&!previewing||!batch||!!formatError;
   drawSeek();
   layoutButtons();
   const eligible=state.clips.filter(c=>c.rating>=3&&c.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(c)));
@@ -260,7 +262,7 @@ function resetBatch(){
 function shortSettings(){
   resetBatch();
   const options=state.shortOptions;
-  options.count=Number(el('shortCount').value);
+  if(el('shortCount').checkValidity())options.count=el('shortCount').valueAsNumber;
   if(el('shortDuration').checkValidity())options.duration=el('shortDuration').valueAsNumber;
   options.structure=el('shortStructure').value;
   options.pace=Number(el('pace').value);
@@ -285,7 +287,7 @@ function selectShort(i,at=0){
   drawTexts();drawFiles();el('renderTitle').textContent=shortName(i)+' · '+durationText(plan);
   el('shortReview').hidden=false;el('shortEmpty').hidden=true;
   el('shortTitle').textContent=shortName(i)+' · '+durationText(plan);
-  el('shortMusic').textContent=state.music+' · '+musicRange(plan)+(batch.tempo?' · about '+batch.tempo+' BPM':'')+
+  el('shortMusic').textContent=state.music+' · '+musicRange(plan)+(batch.tempo?' · about '+batch.tempo+' BPM':'')+(plan.loop===undefined?'':' · loops'+(plan.loop?' after '+(plan.loop%4?plan.loop+' beats':plan.loop/4+' bars'):', picture only: no steady beat here'))+
     (plan.drops?.length?' · rises at '+plan.drops.map(t=>time(t/plan.fps)).join(', '):'')+
     (plan.falls?.length?' · falls at '+plan.falls.map(t=>time(t/plan.fps)).join(', '):'');
   el('shortWarning').hidden=!plan.warnings.length;
@@ -305,6 +307,9 @@ function selectShort(i,at=0){
     else if(clip)info.push(clip.sync===false?'Free shot':'Extra moment');
     if(plan.shared.includes(index))info.push('Shared');
     if(index!==null&&index===plan.opening)info.push('Opening');
+    // Both ends of a loop are one shot: another passage would break it.
+    const joined=plan.loop!==undefined&&(k===0||k===plan.segments.length-1);
+    if(joined&&!clip)info.push(k?'Leads back to the start':'Goes on from the end');
     label.append(make('small','',info.join(' · ')));
     addChips(label,clip?.tags);
     if(!clip){
@@ -313,7 +318,7 @@ function selectShort(i,at=0){
       swap.title='Another passage of the same length, in this short only';
       const drop=action('Exclude',()=>excludeShot(name,offset,used));
       drop.title='Never use this passage again, in shorts or in the long edit';
-      tools.append(swap,drop);label.append(tools)
+      if(!joined)tools.append(swap);tools.append(drop);label.append(tools)
     }
     const seek=action(time(cursor/plan.fps),()=>{shortVideo.currentTime=+row.dataset.start});
     seek.className='stamp seekMarker';seek.title='Show in the preview';
@@ -331,11 +336,13 @@ shortVideo.ontimeupdate=()=>{
 };
 function drawShortList(){
   el('shortList').replaceChildren();
+  const count=batch.plans.length,copies=batch.plans.filter(p=>p.variant!=null).length;
+  el('batchVariety').textContent=count<2?'':count+' shorts · '+(copies?count-copies+' different main tricks. Mark more 4–5★ moments for more variety.':'each with its own main trick.');
   batch.plans.forEach((plan,i)=>{
     const button=action('',()=>selectShort(i)),heading=make('span','bar',shortName(i)+' · '+durationText(plan));
     const flag=plan.warnings.length;
     heading.append(make('span','quality'+(flag?' caution':''),flag?'Review':'Ready'));
-    button.append(heading,make('small','',plan.average+'★ · '+musicRange(plan)));
+    button.append(heading,make('small','',(plan.variant==null?'':'Variant of '+shortName(plan.variant)+' · ')+plan.average+'★ · '+musicRange(plan)));
     el('shortList').append(button)
   })
 }
@@ -389,14 +396,14 @@ async function excludeShot(name,start,size){
 }
 el('buildShorts').onclick=()=>buildBatch(0);
 function buildBatch(index){
-  if(!el('shortDuration').reportValidity())return;
+  if(!el('shortCount').reportValidity()||!el('shortDuration').reportValidity())return;
   resetBatch();
   return work('Matching moments with music…',async()=>{
     el('batchInfo').textContent='Checking motion and building sequences…';
     try{batch=await withProgress('Building the shorts',()=>post('plan-shorts',state))}
     catch(err){el('batchInfo').textContent=err.message;throw err}
     const notes=Object.entries(batch.excluded).map(([reason,n])=>n+' '+reason);
-    el('batchInfo').textContent=notes.length?'Skipped · '+notes.join(' · '):'';
+    el('batchInfo').textContent=(batch.missing?batch.plans.length+' of '+state.shortOptions.count+' shorts. '+batch.missing+' ':'')+(notes.length?'Skipped · '+notes.join(' · '):'');
     el('shortResults').hidden=false;
     drawShortList();tell('Shorts ready for review.');
     selectShort(Math.min(index,batch.plans.length-1))
@@ -410,14 +417,30 @@ el('previewShort').onclick=()=>work('Rendering short preview…',async()=>{
   previews.set(key,result);showPreview(result);
   tell('Preview ready.');shortVideo.play().catch(()=>tell('Preview ready. Press Play.'))
 });
+// Prepare every preview in a row. A second click stops after the current one.
+el('previewAll').onclick=()=>{
+  if(previewing){previewing=false;el('previewAll').textContent='Stopping…';return}
+  const list=batch.plans.map((plan,i)=>({i,layout:layoutsOf(plan).includes(shown)?shown:layoutsOf(plan)[0]})).filter(v=>!previews.has(v.i+'|'+v.layout));
+  previewing=true;
+  return work('Rendering previews…',async()=>{
+    try{
+      for(const [n,{i,layout}] of list.entries()){
+        if(!previewing)break;
+        el('previewAll').textContent='Stop · '+(n+1)+' / '+list.length;tell('Rendering preview '+(n+1)+' / '+list.length+' · '+shortName(i));
+        previews.set(i+'|'+layout,await post('preview-short',{...state,batchId:batch.id,index:i,layout}))
+      }
+      tell('Previews ready. Click a short to watch it.')
+    }finally{previewing=false;el('previewAll').textContent='▶ Preview all';showVersion()}
+  })
+};
 el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>{
   shortVideo.pause();
   el('shortMessage').textContent='Exporting from original footage…';
   const result=await exportJob('shorts',{...state,batchId:batch.id})
     .catch(err=>{el('shortMessage').textContent=err.message;throw err});
   const link=el('shortDownload');
-  link.href=result.file;link.download=doc?doc.name+' - Shorts.zip':'fpv-shorts.zip';link.hidden=false;
-  el('shortMessage').textContent=result.saved?result.saved.join('\n'):'Your ZIP is ready.';
+  if(result.file){link.href=result.file;link.hidden=false}
+  el('shortMessage').textContent=result.saved?(result.kept?result.kept+(result.kept===1?' file was':' files were')+' already up to date.\n':'')+result.saved.join('\n'):'Your ZIP is ready.';
   if(!result.saved)link.click();
   tell(result.saved?'Shorts saved in your project.':'Export complete.')
 });

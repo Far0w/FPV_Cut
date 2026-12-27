@@ -103,7 +103,9 @@ def remember(options, count):
 def bursts(plan, landings, passages=(), level=1):
     """Where the picture glitches, as (frame, strength of each frame)."""
     fade = LEVELS[level][4]
-    total, at, wanted = plan['frames'], 0, [(0, 1)]
+    # A loop hides where the video starts again: leave that place alone.
+    loop = 'loop' in plan
+    total, at, wanted = plan['frames'], 0, [] if loop else [(0, 1)]
     for k, (_, _, size) in enumerate(plan['segments']):
         if k:
             wanted.append((at, .55+.4*moves.strength(plan, k)))
@@ -112,9 +114,9 @@ def bursts(plan, landings, passages=(), level=1):
     wanted += [(t, .8) for start, frames in passages for t in (start, start+frames)]
     # The last frames answer the first ones when the video starts again.
     ending = total-len(fade)
-    found = [(ending, [round(.9*v, 3) for v in fade[::-1]])] if ending >= APART else []
+    found = [(ending, [round(.9*v, 3) for v in fade[::-1]])] if ending >= APART and not loop else []
     for at, power in sorted(set(wanted), key=lambda b: (-b[1], b[0])):
-        if 0 <= at < total and all(abs(at-other) >= APART for other, _ in found):
+        if 0 <= at < (ending if loop else total) and all(abs(at-other) >= APART for other, _ in found):
             found.append((at, [round(power*v, 3) for v in fade]))
     clean = {n for t in landings for n in range(t-CLEAN[0], t+CLEAN[1])}
     result = []

@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
-import zipfile
 
 import identity
 from framing import check_setting
@@ -106,7 +105,7 @@ def validate(data, media):
 def check_options(options):
     if not isinstance(options,dict):
         raise ValueError('Invalid short settings.')
-    for key,lo,hi in [('count',1,5),('duration',5,60)]:
+    for key,lo,hi in [('count',1,20),('duration',5,60)]:
         value = options.get(key,lo)
         if type(value) is not int or not lo <= value <= hi:
             raise ValueError(f'Short {key} must be a whole number from {lo} to {hi}.')
@@ -116,7 +115,7 @@ def check_options(options):
         raise ValueError(f'Pace must be a whole number from 1 to {max(PACES)}.')
     chosen_layouts(options, {})
     switching(options, {})
-    if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse','speed','follow','zoom','contrast')):
+    if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse','speed','follow','loop','zoom','contrast')):
         raise ValueError('Invalid short option.')
     identity.check(options)
 
@@ -219,45 +218,28 @@ class Document:
         key = json.dumps(['proxy-v1',str(source),stat.st_size,stat.st_mtime_ns]).encode()
         return subfolder(self.directory, '.fpv-cut')/(hashlib.sha256(key).hexdigest()+suffix)
 
-    def publish(self, file, shorts=False):
-        folder = subfolder(self.directory,'Shorts' if shorts else 'Exports')
-        # Render to temporary storage first. Reserve the entire batch before
-        # publishing to avoid overwriting any earlier export.
+    def unused(self, folder, ends):
+        """A name that none of these files has yet, in an export folder."""
+        folder, iteration = subfolder(self.directory, folder), 1
+        while True:
+            base = self.name+(f' ({iteration})' if iteration > 1 else '')
+            if not any(os.path.lexists(folder/(base+end)) for end in ends):
+                return base
+            iteration += 1
+
+    def place(self, file, folder, name):
+        """Add a finished file to an export folder. Never overwrite another."""
+        folder = subfolder(self.directory, folder)
         with tempfile.TemporaryDirectory(dir=folder) as scratch:
-            parts, versions = [], [None]
-            if shorts:
-                with zipfile.ZipFile(file) as bundle:
-                    # Keep the number and layout given to each version.
-                    versions = [re.search(r'_?(\d+(?:_[a-z]+)*\.(?:mp4|jpg))$',n)[1] for n in bundle.namelist()]
-                    for i,entry in enumerate(bundle.infolist(),1):
-                        part = Path(scratch)/str(i)
-                        with bundle.open(entry) as src, part.open('wb') as dst:
-                            shutil.copyfileobj(src,dst)
-                        parts.append(part)
-            else:
-                parts.append(Path(scratch)/'master')
-                shutil.copyfile(file,parts[0])
-            iteration = 1
-            while True:
-                base = self.name + (f' ({iteration})' if iteration>1 else '')
-                targets = [folder/(base+(f'_{v}' if shorts else '.mp4')) for v in versions]
-                reserved = []
-                try:
-                    for path in targets:
-                        path.touch(exist_ok=False)
-                        reserved.append(path)
-                except OSError as err:
-                    for path in reserved:
-                        path.unlink(missing_ok=True)
-                    if isinstance(err, FileExistsError):
-                        iteration += 1
-                        continue
-                    raise
-                try:
-                    for part,path in zip(parts,targets):
-                        os.replace(part,path)
-                except OSError:
-                    for path in reserved:
-                        path.unlink(missing_ok=True)
-                    raise
-                return [str(path) for path in targets]
+            part, target = Path(scratch)/'part', folder/name
+            shutil.copyfile(file, part)
+            target.touch(exist_ok=False)
+            try:
+                os.replace(part, target)
+            except OSError:
+                target.unlink(missing_ok=True)
+                raise
+        return str(target)
+
+    def publish(self, file):
+        return [self.place(file, 'Exports', self.unused('Exports', ['.mp4'])+'.mp4')]

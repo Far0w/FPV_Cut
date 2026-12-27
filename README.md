@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.19.1
+# FPV Cut ⚡ v0.20.0
 
 **Land the trick. Hit the drop.**
 
@@ -19,7 +19,7 @@ Turn a card full of FPV footage into a music-synced edit or a batch of vertical 
 
 ## Made for the vertical feed
 
-Build one to five shorts of 5 to 60 seconds from the same session. FPV Cut listens to your track, finds its hits and measures its energy. Every cut lands on a hit, fast when the music pushes and longer when it breathes. The **Pace** slider goes from calm to frantic. The picture races towards each trick, slows down as it lands and punches in on the beat. **Impact** opens right on a trick, **Build-up** keeps the best one for last. Each gets its own shots and its own part of the track, and exports as an MP4 at 1080 × 1920 and 30 fps.
+Build up to twenty shorts of 5 to 60 seconds from the same session, ten by default. Your best tricks are shared out, so each short opens on its own. FPV Cut listens to your track, finds its hits and measures its energy. Every cut lands on a hit, fast when the music pushes and longer when it breathes. The **Pace** slider goes from calm to frantic. The picture races towards each trick, slows down as it lands and punches in on the beat. **Impact** opens right on a trick, **Build-up** keeps the best one for last. Each gets its own shots and its own part of the track, and exports as an MP4 at 1080 × 1920 and 30 fps.
 
 | Layout | What you get |
 | --- | --- |
@@ -27,6 +27,8 @@ Build one to five shorts of 5 to 60 seconds from the same session. FPV Cut liste
 | **Focus and Triptych** | Two slow shots join above and below on the way to a trick, then the trick lands in Focus. A slider sets how often. |
 | **First video’s frame** | The shape and resolution of your first video, instead of 1080 × 1920. |
 
+- **Made to be watched twice.** The last shot runs straight into the first one and the music comes back on the beat, so the video starts again without a visible cut.
+- **A batch in two clicks.** Preview all the shorts, untick the ones you do not want and export. Each file lands in your project as soon as it is ready.
 - **One short, several versions.** Tick more than one layout and each becomes its own file.
 - **Your own look.** A glitch marks the cuts, the changes of layout and the drops, and leaves every trick clean. A slider takes it from light to extreme. Add a title with episode numbers, such as WHOOP_SESSION_017, a short opening text and a cover image.
 - **Any goggles, any ratio.** Mix 4:3 and 16:9 flights in vertical shorts without stretching them. FPV Cut trims black borders and proposes a camera format, which you can correct per flight.

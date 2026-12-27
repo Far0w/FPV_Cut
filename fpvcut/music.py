@@ -133,6 +133,7 @@ class Music:
         for i in range(2, size-2):
             if rise[i] > .25 and rise[i] == max(rise[max(0, i-6):i+7]):
                 peaks.append((i*TICK, rise[i]*min(1, max(loud[i:i+6])/top) if top else 0))
+        self.bars = []          # (start of a passage, seconds in its bar)
         self.hits, self.tempo = self.rank(peaks)
         # Which hits come from the bass or the kick, and how hard they push.
         self.bass = []
@@ -206,6 +207,7 @@ class Music:
             bar = find_bar(near, 2*PASSAGE)
             if bar:
                 bars.append(bar)
+                self.bars.append((begin, bar))
                 p = folded(near, bar)
                 p = [p[i]+max(p[i-1], p[(i+1) % BINS]) for i in range(BINS)]
                 most = max(p)

@@ -3,7 +3,6 @@ import re
 import subprocess
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -39,6 +38,11 @@ class Bursts(unittest.TestCase):
         self.assertTrue(all(0 < power <= 1 for power in frames.values()))
         for landing in landings:
             self.assertFalse(set(range(landing-1, landing+7)) & set(frames))
+
+    def test_a_loop_starts_and_ends_without_a_glitch(self):
+        for level in identity.LEVELS:
+            found = identity.bursts(plan([40, 40, 40], loop=48), [], [], level)
+            self.assertEqual([at for at, _ in found], [40, 80])
 
     def test_parts_of_a_shot_share_the_glitch_of_the_short(self):
         look = dict(bursts=identity.bursts(plan([40, 40]), []), seed='ab', level=2)
@@ -131,13 +135,11 @@ class Rendering(unittest.TestCase):
             p.document = Document.create(Path(tmp), 'Series_2', p, data, VERSION)
             result = p.export_shorts(data)
             self.assertEqual(result['count'], 2)
-            saved = [Path(f) for f in p.document.publish(p.cache/result['file'], shorts=True)]
+            saved = [Path(f) for f in result['saved']]
             self.assertEqual([f.name for f in saved], ['Series_2_01_focus.mp4', 'Series_2_01_focus_cover.jpg',
                                                        'Series_2_01_original.mp4', 'Series_2_01_original_cover.jpg'])
             self.assertIn(' 1080x1920', p.probe(saved[1]))
             self.assertEqual(identity.remembered()['episode'], 18)
-            with zipfile.ZipFile(p.cache/result['file']) as bundle:
-                self.assertEqual(len(bundle.namelist()), 4)
             # The opening text is on the cover, not at that time in the video.
             film = self.pictures(p, saved[0])[150]
             cover = self.pictures(p, saved[1])[0]
