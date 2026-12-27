@@ -5,7 +5,8 @@
 - Build shorts from 5 seconds. The target used to start at 20.
 - Choose how a short is built. Impact opens on a trick within a second of the first frame, right on a music accent. Build-up goes from the simplest trick to the best. Free follows the music as before. Impact is the default.
 - Tag a moment Hook to make it open a short, or pick the opening and the structure of one short by hand.
-- Triptych is now an accent. The short stays in Focus and shows Triptych for about two seconds on one action. Choose the action and the length. The trick, the cuts and the music do not move.
+- Triptych now alternates with Focus. It leads up to a trick, and the trick lands in Focus. The Layout changes slider goes from rare to very often, for the batch or for one short. Changes fall on cuts, on your music accents and, at the two highest settings, on even parts of the time between them. The tricks, the cuts and the music do not move.
+- Outer videos are brighter and come from more flights.
 - Review the automatic cuts of a short. Replace one in that short only, or exclude the passage everywhere.
 - Keep finished edits. A project that has not changed finds its long edit and its shorts again without matching the tricks a second time. They are saved in the .fpv file too.
 - Follow a progress bar while flights are read, checked and matched with the music.

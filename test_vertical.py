@@ -76,33 +76,51 @@ class OuterShots(unittest.TestCase):
         self.assertTrue(all(s['name'] and s['source'] < 60*FPS for s in shots))
 
 
-class Accent(unittest.TestCase):
-    # Shots of 3, 4, 2 and 3 s. The third is an automatic cut.
-    plan = dict(order=[4, 0, None, 2], segments=[('A', 60, 90), ('A', 300, 120), ('B', 0, 60), ('A', 600, 90)],
-                pairs=[dict(clip=4, rating=5), dict(clip=0, rating=4), dict(clip=2, rating=5)])
-    marks = {4: 90, 0: 345, 2: 680}
+class Switching(unittest.TestCase):
+    # Shots of 3, 5, 2, 4 and 4 s. The third is an automatic cut.
+    plan = dict(order=[4, 0, None, 2, 1], segments=[('A', 60, 90), ('A', 300, 150), ('B', 0, 60), ('A', 600, 120),
+                                                    ('B', 300, 120)])
+    marks = {4: 90, 0: 390, 2: 660, 1: 390}
+    tricks = [30, 180, 360, 510]
+    beats = [(30, 5), (180, 4), (360, 5), (510, 3), (600, 4)]
+    stars = [4, 5, 3, 0, 5]
 
-    def test_starts_on_the_trick_and_spares_the_opening(self):
-        def find(stars, *args):
-            return vertical.accent_range(self.plan, self.marks, stars, *args)
-        # The opening has the best trick, but it stays large.
-        self.assertEqual(find([4, 0, 3, 0, 5]), (0, 90+45, 60))
-        # The last shot must leave room to come back to Focus.
-        self.assertEqual(find([4, 0, 5, 0, 5])[0], 0)
-        self.assertEqual(vertical.accent_range(self.plan, {**self.marks, 2: 605}, [4, 0, 5, 0, 5]), (2, 270, 65))
-        self.assertEqual(find([4, 0, 3, 0, 5], 4, 1), (4, 30, 30))
-        # Whole shot, and a trick too close to the end of its shot.
-        self.assertEqual(find([4, 0, 3, 0, 5], 0, 0), (0, 90, 120))
-        self.assertEqual(find([4, 0, 3, 0, 5], 2, 2), (2, 270+60, 30))
-        # A choice that left the short falls back to the automatic one.
-        self.assertEqual(find([4, 0, 3, 0, 5], 3), (0, 90+45, 60))
-        auto = dict(self.plan, order=[None]*4, pairs=[])
-        self.assertIsNone(vertical.accent_range(auto, {}, []))
+    def find(self, rate):
+        return vertical.switches(self.plan, self.marks, self.beats, self.stars, rate)
+
+    def test_every_trick_lands_in_focus(self):
+        cuts = {90, 240, 300, 420}
+        counts = []
+        for rate in vertical.PACE:
+            passages = self.find(rate)
+            least = vertical.PACE[rate][2]
+            end = 0
+            for start, frames in passages:
+                self.assertGreaterEqual(start-end, least)
+                self.assertGreaterEqual(frames, least)
+                self.assertFalse(any(start <= t < start+frames for t in self.tricks))
+                end = start+frames
+                if rate <= 3:
+                    self.assertIn(start, cuts)
+                    self.assertIn(end, self.tricks)
+            self.assertLess(end, 540)
+            counts.append(len(passages))
+        self.assertEqual(counts, sorted(counts))
+        self.assertLess(counts[0], counts[2])
+        self.assertLess(counts[2], counts[4])
+        # In the middle, a passage leads up to each trick after the opening.
+        self.assertEqual([a+n for a, n in self.find(3)], self.tricks[1:])
+
+    def test_nothing_to_follow(self):
+        for rate in vertical.PACE:
+            self.assertEqual(vertical.switches(dict(order=[None], segments=[('A', 0, 150)]), {}, [], [], rate), [])
+            self.assertEqual(vertical.switches(dict(order=[0], segments=[('A', 0, 150)]), {0: 20}, [(20, 5)], [5], rate), [])
 
     def test_split_keeps_every_frame_in_place(self):
-        parts = vertical.pieces(self.plan['segments'], dict(start=135, frames=60))
+        parts = vertical.pieces(self.plan['segments'], [(135, 60), (240, 90)])
         self.assertEqual(parts, [('A', 60, 90, False), ('A', 300, 45, False), ('A', 345, 60, True),
-                                 ('A', 405, 15, False), ('B', 0, 60, False), ('A', 600, 90, False)])
+                                 ('A', 405, 45, False), ('B', 0, 60, True), ('A', 600, 30, True),
+                                 ('A', 630, 90, False), ('B', 300, 120, False)])
         self.assertEqual([p[:3] for p in vertical.pieces(self.plan['segments'])], self.plan['segments'])
 
 
@@ -131,10 +149,10 @@ class Rendering(unittest.TestCase):
         cls.plan = dict(start=30, frames=60, mode='adaptive', order=[None]*4, pairs=[], key='0'*16,
                         segments=[(n, 45, 15) for n in cls.names])
 
-    def render(self, layout, outer=(), preview=False, accent=None, **data):
+    def render(self, layout, outer=(), preview=False, passages=(), **data):
         data = dict(music='music.m4a', clips=[], shortOptions=dict(layout=layout), **data)
         composition = self.p.compose(data, self.plan)
-        composition.update(outer=list(outer), accent=accent)
+        composition.update(outer=list(outer), passages=passages)
         out = self.root/'out.mp4'
         self.p.render_plan(data, preview, self.plan, out, composition=composition)
         info = self.p.probe(out)
@@ -171,18 +189,18 @@ class Rendering(unittest.TestCase):
                  for b, n, r in (('top', 'wide.mp4', .5), ('bottom', 'native.mov', 1))]
         for shot in outer:
             shot['slot'] = shot['band']+'-0'
-        size = self.render('triptych', outer, accent=dict(start=0, frames=60))
+        size = self.render('triptych', outer, passages=[(0, 60)])
         self.check(size, 640, 1280)
         w, h, frames = size
         for y in (320, 1600):
             row = frames[30][y*w:(y+1)*w]
-            self.assertTrue(20 < min(row[20:80]) < 80)
+            self.assertTrue(70 < min(row[20:80]) < 105)
             self.assertGreater(max(row), 90)
 
-    def test_accent_changes_the_layout_inside_a_shot(self):
+    def test_layout_changes_inside_a_shot(self):
         outer = [dict(slot=b+'-0', band=b, start=20, frames=20, name='wide.mp4', source=s, rate=1)
                  for b, s in (('top', 60), ('bottom', 200))]
-        w, h, frames = self.render('triptych', outer, accent=dict(start=20, frames=20))
+        w, h, frames = self.render('triptych', outer, passages=[(20, 20)])
         def line(frame, y):
             return min(frame[y*w+w//4:y*w+3*w//4])
         for i, frame in enumerate(frames):
@@ -201,7 +219,7 @@ class Rendering(unittest.TestCase):
         plan = dict(self.plan, segments=[('wide.mp4', 45, 25), ('wide.mp4', 100, 35)])
         data = dict(music='music.m4a', clips=[], shortOptions=dict(layout='focus'))
         composition = p.compose(data, plan)
-        composition.update(layout='triptych', accent=dict(start=0, frames=60), outer=[dict(slot='top-0', band='top', start=0, frames=60,
+        composition.update(layout='triptych', passages=[(0, 60)], outer=[dict(slot='top-0', band='top', start=0, frames=60,
                                                           name='count.mp4', source=65, rate=.5)])
         composition['pictures']['count.mp4'] = p.picture('count.mp4')
         out = self.root/'slow.mp4'
@@ -215,15 +233,15 @@ class Rendering(unittest.TestCase):
         data = dict(clips=[], beats=[], music='', framing={'wide.mp4': dict(camera='4:3', trim=False)},
                     compositions={'a'*16: dict(layouts=['triptych', 'focus'], picks={
                         'top-0': None, 'bottom-2': dict(name='wide.mp4', start=30)},
-                        accent=dict(clip=dict(name='wide.mp4', t=2.5), seconds=1.5), structure='build',
+                        switching=5, structure='build',
                         opening=dict(name='wide.mp4', t=4), swaps=[['wide.mp4', 30, 20]])},
-                    shortOptions=dict(count=2, duration=5, structure='impact', layouts=['focus', 'triptych']))
+                    shortOptions=dict(count=2, duration=5, structure='impact', switching=1, layouts=['focus', 'triptych']))
         doc = Document.create(self.root, 'Formats', self.p, data, VERSION)
         self.assertEqual(validate(read_document(doc.path)[0], self.p.media), data)
         for bad in (dict(framing={'wide.mp4': dict(camera='wide')}), dict(framing=[]),
                     dict(shortOptions=dict(layouts=['fullscreen'])), dict(shortOptions=dict(layouts=[])),
                     dict(shortOptions=dict(structure='loop')), dict(shortOptions=dict(duration=4)),
-                    dict(compositions={'a'*16: dict(accent=dict(seconds=9))}),
+                    dict(compositions={'a'*16: dict(switching=9)}), dict(shortOptions=dict(switching=0)),
                     dict(compositions={'a'*16: dict(opening=dict(name='wide.mp4', t=-1))}),
                     dict(compositions={'a'*16: dict(swaps=[['wide.mp4', 30]])}),
                     dict(compositions={'x': {}}), dict(compositions={'a'*16: dict(layouts=['focus', 'focus'])}),
@@ -276,17 +294,18 @@ class Batch(unittest.TestCase):
             p.short_preview(view)
             cuts = len(list(p.cache.glob('cut-*.mp4')))
             composition = p.compose_short(view)
-            parts = vertical.pieces(plans[0]['segments'], composition['accent'])
+            parts = vertical.pieces(plans[0]['segments'], composition['passages'])
+            self.assertTrue(composition['passages'])
             self.assertEqual(cuts, len(parts))
-            # The Focus version shares every cut outside the accent.
+            # The Focus version shares every cut outside the Triptych passages.
             p.short_preview(dict(view, layout='focus'))
             shared = len(list(p.cache.glob('cut-*.mp4')))
-            self.assertLess(shared-cuts, len(plans[0]['segments']))
-            # Changing one outer video only renders the accent again.
+            self.assertLess(shared-cuts, len(parts))
+            # Changing one outer video only renders its passage again.
             shot = composition['outer'][0]
             data['compositions'][plans[0]['key']] = dict(picks={shot['slot']: dict(name='motion.mp4', start=310)})
             p.short_preview(dict(data, index=0, layout='triptych'))
-            self.assertEqual(len(list(p.cache.glob('cut-*.mp4'))), shared+sum(part[3] for part in parts))
+            self.assertEqual(len(list(p.cache.glob('cut-*.mp4'))), shared+1)
             result = p.export_shorts(data)
             self.assertEqual((result['count'], p.progress['index'], p.progress['count']), (3, 3, 3))
             self.assertEqual(p.progress['done'], p.progress['total'])

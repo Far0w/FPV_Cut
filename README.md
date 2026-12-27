@@ -23,7 +23,7 @@ Build one to five shorts of 5 to 60 seconds from the same session. **Impact** op
 | Layout | What you get |
 | --- | --- |
 | **Focus** (default) | The trick fills the middle half. The same picture, dark and blurred, extends above and below. |
-| **Focus + Triptych accent** | Focus, except for one action underlined by two calm shots above and below. Trick and music stay in place. |
+| **Focus and Triptych** | Two slow shots join above and below on the way to a trick, then the trick lands in Focus. A slider sets how often. |
 | **First video’s frame** | The shape and resolution of your first video, instead of 1080 × 1920. |
 
 - **One short, several versions.** Tick more than one layout and each becomes its own file.

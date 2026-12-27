@@ -320,7 +320,7 @@ function reviseShort(change,message){
 }
 // Another opening or structure gives another sequence: earlier choices made
 // on its shots no longer apply.
-const fresh={swaps:undefined,picks:undefined,accent:undefined};
+const fresh={swaps:undefined,picks:undefined};
 el('openWith').onchange=()=>{
   const clip=state.clips[el('openWith').value];
   reviseShort({...fresh,opening:clip&&el('openWith').value!==''?clipPlace(clip):undefined},'Changing the opening…')

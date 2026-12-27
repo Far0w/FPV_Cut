@@ -186,7 +186,7 @@ The planner keeps the requested count when a feasible sequence exists. Check **R
 
 The other shorts of the batch keep their sequence.
 
-- **Opens with** puts a chosen moment first, on an accent. **Structure** overrides the batch. Changing either one gives a new sequence, so replaced cuts, outer videos and the accent of that short start over.
+- **Opens with** puts a chosen moment first, on an accent. **Structure** overrides the batch. Changing either one gives a new sequence, so replaced cuts and outer videos of that short start over.
 - In **Shot sequence**, **Replace** swaps an auto cut for another moving passage of the same length, in this short only. **Restore replaced cuts** brings the first ones back.
 - **Exclude** bans the passage from shorts and from the long edit, then builds the batch again. Restore it in **02 Mark → Excluded footage**.
 - Click a time in the sequence to jump there in the preview.
@@ -198,14 +198,22 @@ Tick one or more **Layouts** for the batch, or change **Export this short as** i
 | Layout | Picture | Width kept, 4:3 camera | Width kept, 16:9 camera |
 | --- | --- | ---: | ---: |
 | **Focus** (default) | Trick on the middle half. The same picture, dark and blurred, extends above and below | 84% | 63% |
-| **Focus + Triptych accent** | Focus, then for one action the trick on the middle third with slow footage above and below. The widths are those of the accent | 100%, with 21% of the height cropped | 95% |
+| **Focus and Triptych** | Focus on the tricks. In between, the trick shot on the middle third with slow footage above and below. The widths are those of the Triptych passages | 100%, with 21% of the height cropped | 95% |
 | **First video’s frame** | Shape and resolution of the first video, as before 0.15. Other shapes get black bars | 100% | 100% |
 
 Every shot fills its band without stretching or bars, even when a short mixes formats. The crop is centred.
 
-**Triptych accent** underlines one action. By default it starts on the best trick after the opening and lasts two seconds. Choose another **Action** or a **Length** from one second to the whole shot. If the trick comes right at the end of its shot, the accent starts a little earlier or gets shorter. Only the layout changes: trick, cuts and music are the same frame for frame as in the Focus version.
+**Layout changes** sets how often the short alternates. A Triptych passage leads up to a trick and ends exactly on it, so the picture grows with the action. A trick is never shown in Triptych. Only the layout changes: tricks, cuts and music are the same frame for frame as in the Focus version.
 
-The list below shows the footage above and below the accent. FPV Cut searches the marked flights for little movement. It stays clear of your exclusions, Crash windows, signal loss, the seconds after a possible crash, the end of each flight and every frame already used in that short. Recordings at 50 fps or more play at half speed, slower ones at normal speed. Footage in flight comes before a drone that hardly moves on the ground. When nothing is calm enough, the band shows the blurred main picture. The measure is the amount of change, so check the preview: it cannot recognise an on-screen menu or a slow roll.
+| Slider | What happens |
+| --- | --- |
+| **Rare**, **Now and then** | A passage before some of the strongest tricks |
+| **Every trick** (default) | A passage before each trick or 4–5★ accent, when a cut or an accent gives it at least one second |
+| **Often**, **Very often** | More changes in between, on your accents and on even parts of the time between two accents. FPV Cut does not detect the tempo, so check these by ear |
+
+The slider in **Build shorts** applies to the whole batch. The one under the preview changes a single short. The strip below it shows the Triptych passages in blue. Click it to jump there in the preview. For no change at all, tick **Focus** instead.
+
+Open **Outer videos** for the footage above and below. FPV Cut searches the marked flights for little movement. It stays clear of your exclusions, Crash windows, signal loss, the seconds after a possible crash, the end of each flight and every frame already used in that short. Recordings at 50 fps or more play at half speed, slower ones at normal speed. Footage in flight comes before a drone that hardly moves on the ground. When nothing is calm enough, the band shows the blurred main picture. The measure is the amount of change, so check the preview: it cannot recognise an on-screen menu or a slow roll.
 
 - **Replace** moves to the next calm passage. **Choose…** takes any flight and start time. **Blur** shows the main picture. **Automatic** restores the original choice.
 - Your picks may be faster or repeat footage, but never cross an exclusion.

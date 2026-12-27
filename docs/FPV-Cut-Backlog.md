@@ -54,7 +54,7 @@ For fill cropping, divide band aspect ratio by source aspect ratio and cap at 10
 
 - [x] Extend duration from 20–60 to 5–60 seconds in UI, project validation and planning. Allow a single move in very short clips. Check sparse accents and short tracks.
 - [x] Impact, Build-up and Free structures. Choose the opening with a Hook tag or by hand.
-- [x] Triptych as a short accent on one action. Trick, cuts and music stay in place.
+- [x] Alternate Focus and Triptych on tricks and accents, with a frequency slider. A single accent was tried first and went unnoticed.
 - [x] Review auto cuts in shorts. Keep finished edits in the project and show planning progress.
 - [ ] Test hook types on published shorts: a tight gap, proximity, mid-trick opening, failed attempt, reveal, mystery or question.
 - [ ] Match tags, locks and beats to compatible structures. Require explicit permission for crashes. Manual exclusions always win.

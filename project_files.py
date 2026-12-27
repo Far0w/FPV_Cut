@@ -12,7 +12,7 @@ import zipfile
 from framing import check_setting
 from planner import STRUCTURES
 from tags import clean_tags
-from vertical import check_compositions, chosen_layouts
+from vertical import check_compositions, chosen_layouts, switching
 
 FORMAT = 'fpv-cut/1'
 LIMIT = 16_000_000
@@ -110,6 +110,7 @@ def check_options(options):
     if options.get('structure','free') not in STRUCTURES:
         raise ValueError('Unknown short structure.')
     chosen_layouts(options, {})
+    switching(options, {})
     if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse')):
         raise ValueError('Invalid short option.')
 

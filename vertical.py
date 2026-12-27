@@ -1,8 +1,8 @@
 """1080 x 1920 compositions: Focus and Triptych. Source times are 30 fps ticks.
 
-The planned sequence of a short never changes with its layout. Triptych is an
-accent: the short stays in Focus, and one action gets slow, calm footage above
-and below. The trick and the music do not move by a single frame.
+The planned sequence of a short never changes with its layout. The Triptych
+version alternates: slow, calm footage above and below on the way to a trick,
+Focus on the trick. Tricks and music do not move by a single frame.
 """
 import hashlib
 import json
@@ -17,8 +17,12 @@ from planner import FPS, STRUCTURES, subtract
 WIDTH, HEIGHT = 1080, 1920
 LAYOUTS = ('focus', 'triptych', 'original')
 BANDS = {'focus': (480, 960, 480), 'triptych': (640, 640, 640)}
-ACCENT = 2              # Seconds of Triptych from the trick on
-SLIVER = 10             # Never flash back to Focus for a few frames
+# How often the layout changes: seconds between two returns to Focus, share of
+# Triptych in between, fewest frames either layout stays on screen, and shortest
+# even part, in seconds, of the time between two music accents. With 0, only
+# tricks and strong accents bring Focus back. None also skips some of them.
+PACE = {1: (10, .3, 30, None), 2: (7, .4, 30, None), 3: (4.5, .45, 30, 0), 4: (2.7, .5, 22, 1), 5: (1.7, .55, 18, .6)}
+SWITCHING = 3
 SAFETY = 3*FPS          # Keep clear of signal loss
 ENDING = 8*FPS         # Landing, disarming and handling
 CALM = 3.4, 5.0         # Average and peak change on screen, at playback speed
@@ -39,6 +43,14 @@ def chosen_layouts(options, choice):
                    for d in (choice, options) if 'layouts' in d or 'layout' in d), ['focus'])
     check_layouts(picked)
     return [v for v in LAYOUTS if v in picked]
+
+
+def switching(options, choice):
+    """How often one short changes layout. A short can differ from the batch."""
+    rate = choice.get('switching', options.get('switching', SWITCHING))
+    if type(rate) is not int or rate not in PACE:
+        raise ValueError(f'Layout changes must be a whole number from 1 to {max(PACE)}.')
+    return rate
 
 
 def plan_key(plan):
@@ -62,11 +74,9 @@ def check_compositions(items):
                     isinstance(pick, dict) and isinstance(pick.get('name'), str)
                     and type(pick.get('start')) is int and 0 <= pick['start'] < 2**40):
                 raise ValueError('Invalid outer shot.')
-        accent = item.get('accent', {})
-        if (not isinstance(accent, dict) or accent.get('seconds', ACCENT) not in (0, 1, 1.5, 2, 3, 4)
-                or not all(moment(m) for m in (accent.get('clip'), item.get('opening')))
-                or item.get('structure', 'free') not in STRUCTURES):
-            raise ValueError('Invalid short opening or accent.')
+        if not moment(item.get('opening')) or item.get('structure', 'free') not in STRUCTURES:
+            raise ValueError('Invalid short opening or structure.')
+        switching({}, item)
         swaps = item.get('swaps', [])
         if not isinstance(swaps, list) or len(swaps) > 500 or not all(
                 isinstance(s, list) and len(s) == 3 and isinstance(s[0], str)
@@ -80,52 +90,74 @@ def moment(value):
                              and type(value.get('t')) in (int, float) and 0 <= value['t'] < 1e9)
 
 
-def accent_range(plan, marks, stars, clip=None, seconds=None):
-    """The passage of one short shown as a Triptych: clip, first frame, length.
+def switches(plan, marks, beats, stars, rate=SWITCHING):
+    """Passages of a short shown as a Triptych, as (first frame, length).
 
-    It begins on the trick, so the layout changes on the beat. By default it
-    underlines the best trick after the opening, which stays large, and leaves
-    room to come back to Focus before the end when another trick allows it.
-    None when the short only holds automatic cuts.
+    Every trick lands in Focus: a passage leads up to it and ends exactly on
+    it, so the picture grows with the action. Other changes fall on cuts and on
+    the music. beats holds (frame, rating) pairs, counted from the first frame
+    of the short. A higher rate changes more often.
     """
-    seconds = ACCENT if seconds is None else seconds
-    ratings = {p['clip']: p['rating'] for p in plan['pairs']}
-    shots, cursor = {}, 0
+    period, share, least, part = PACE[rate]
+    tricks, cuts, total = {}, set(), 0
     for index, (_, start, size) in zip(plan['order'], plan['segments']):
+        cuts.add(total)
         if index is not None:
-            shots[index] = cursor, size, marks[index]-start
-        cursor += size
-    if not shots:
-        return None
-    if clip not in shots:
-        def order(i):
-            first, size, lead = shots[i]
-            opening = len(shots) > 1 and not first
-            ending = first+size == cursor and size-lead < seconds*FPS+SLIVER
-            return opening, ending, -stars[i], -ratings.get(i, 0), first
-        clip = min(shots, key=order)
-    first, size, lead = shots[clip]
-    if not seconds:
-        return clip, first, size
-    length = min(size, round(seconds*FPS))
-    # A trick close to the end of its shot starts the accent a little earlier.
-    begin = min(lead, max(0, size-min(length, FPS)))
-    end = min(size, begin+length)
-    if begin < SLIVER:
-        begin = 0
-    if size-end < SLIVER:
-        end = size
-    return clip, first+begin, end-begin
+            tricks[total+marks[index]-start] = 10+stars[index]
+        total += size
+    # Without a tempo, even parts of the time between two accents are the
+    # likeliest place for a beat.
+    marked = sorted({at for at, _ in beats})
+    points = cuts | set(marked)
+    for a, b in zip(marked, marked[1:]) if part else ():
+        count = 2**max(0, int(math.log2(max(1, (b-a)/FPS/part))))
+        points |= {round(a+(b-a)*n/count) for n in range(1, count)}
+    points = sorted(t for t in points if 0 < t < total and t not in tricks)
+    landings = {at: rating for at, rating in beats if rating >= 4 and 0 < at < total} | tricks
+    position = min(tricks, default=0)
+    period, found = min(period*FPS, total*.6), []
+
+    def passages(begin, end, last):
+        """Share the time between two landings into about one passage a period."""
+        most = max(1, round((end-begin)/period)) if part else 1
+        for count in range(most, 0, -1):
+            cycle = (end-begin)/count
+            goals = [begin+cycle*(n-late) for n in range(1, count+1) for late in (share, 0)]
+            # The trick closes the last passage. After the last trick, end large.
+            goals = goals[:-2] if last else goals[:-1]
+            paths = {begin: (0, ())}
+            for goal in goals:
+                paths = {t: min((cost+abs(t-goal), (*path, t)) for at, (cost, path) in paths.items() if at+least <= t)
+                         for t in points if min(paths, default=end)+least <= t <= end-least}
+            if paths and goals:
+                times = [*min(paths.values())[1], *([] if last else [end])]
+                return [(a, b-a) for a, b in zip(times[::2], times[1::2])]
+        return []
+    while True:
+        ahead = sorted(t for t in landings if t >= position+2*least and t <= total-least//2)
+        if part is None:
+            # Fewer changes: keep the strongest landing around each period.
+            ahead = [t for t in ahead if t >= position+.6*period]
+            near = [t for t in ahead if t <= position+1.6*period]
+            ahead = [max(near, key=lambda t: (landings[t], -abs(t-position-period)))] if near else ahead
+        stop = ahead[0] if ahead else total
+        # Never hide an earlier trick behind a small picture.
+        begin = max([position, *(t for t in tricks if t < stop)])
+        found.extend(passages(begin, stop, not ahead))
+        if not ahead:
+            return found
+        position = stop
 
 
-def pieces(segments, accent=None):
+def pieces(segments, passages=()):
     """Split the shots where the layout changes: name, source, length, inside."""
     result, cursor = [], 0
-    begin, end = (accent['start'], accent['start']+accent['frames']) if accent else (0, 0)
+    changes = {t for start, frames in passages for t in (start, start+frames)}
     for name, start, size in segments:
-        cuts = sorted({0, size} | {t-cursor for t in (begin, end) if 0 < t-cursor < size})
+        cuts = sorted({0, size} | {t-cursor for t in changes if 0 < t-cursor < size})
         for a, b in zip(cuts, cuts[1:]):
-            result.append((name, start+a, b-a, begin <= cursor+a < end))
+            inside = any(t <= cursor+a < t+n for t, n in passages)
+            result.append((name, start+a, b-a, inside))
         cursor += size
     return result
 
@@ -214,7 +246,8 @@ def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None):
             continue
         rows = choices(slot)
         if rows:
-            _, name, start = rows[0]
+            # A little less calm is better than the same flight every time.
+            _, name, start = min(rows, key=lambda row: row[0]+len(used[row[1]]))
             slot.update(name=name, source=start, rate=rates[name])
             used[name].append((start, start+need(slot, name)))
     for slot in slots:
@@ -268,7 +301,7 @@ def graph(layout, width, height, main, outer, flags='lanczos'):
         else:
             chain, other, tint = item
             steps.append(f'[{source}:v:0]{chain},{cover(other, width, heights[place], tint, flags)},'
-                         f'{shade(.5, .75)}[outer{i}]')
+                         f'{shade(.8, .9)}[outer{i}]')
             source += 1
     line = max(2, even(LINE*width/WIDTH))
     bars = ','.join(f'drawbox=0:{y-line//2}:{width}:{line}:black:fill'

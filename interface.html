@@ -548,7 +548,8 @@ footer strong{color:var(--accent)}
           <label>Target (s) <small id="shortMargin">±3 s</small><input type="number" id="shortDuration" title="5–60 seconds" min="5" max="60" step="1" value="40" required></label>
         </div>
         <label id="structureField">Structure<select id="shortStructure"><option value="impact">Impact · opens on a trick</option><option value="build">Build-up · best trick last</option><option value="free">Free · follows the music</option></select></label>
-        <fieldset id="batchLayouts" class="layoutBoxes"><legend>Layouts <small>one file per ticked box</small></legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Focus + Triptych accent</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
+        <fieldset id="batchLayouts" class="layoutBoxes"><legend>Layouts <small>one file per ticked box</small></legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Focus and Triptych</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
+        <label id="switchingField">Layout changes · <span id="switchingName"></span><input type="range" id="switching" min="1" max="5" step="1"></label>
         <div id="shortToggles">
           <label><input id="diversity" type="checkbox" checked> Prefer different tricks</label>
           <label><input id="avoidReuse" type="checkbox" checked> Use fresh moments first</label>
@@ -583,7 +584,7 @@ footer strong{color:var(--accent)}
           <label>Structure<select id="oneStructure"><option value="">Same as the batch</option><option value="impact">Impact · opens on a trick</option><option value="build">Build-up · best trick last</option><option value="free">Free · follows the music</option></select></label>
         </div>
         <div id="layoutTools">
-          <fieldset id="oneLayouts" class="layoutBoxes"><legend>Export this short as</legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Focus + Triptych accent</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
+          <fieldset id="oneLayouts" class="layoutBoxes"><legend>Export this short as</legend><label><input type="checkbox" value="focus"> Focus</label><label><input type="checkbox" value="triptych"> Focus and Triptych</label><label><input type="checkbox" value="original"> First video’s frame</label></fieldset>
         </div>
         <div class="bar" id="previewTools">
           <div class="bar" id="layoutTabs" role="group" aria-label="Version shown" hidden></div><span class="spacer"></span>
@@ -593,12 +594,10 @@ footer strong{color:var(--accent)}
         <small id="zoneHint" hidden>Your video keeps its full picture: nothing is cropped. The app draws these icons and texts on top. Positions are approximate and are not exported.</small>
         <small id="previewHint"></small>
         <small id="shortPictures"></small>
-        <div id="outerPanel" hidden><h3>Triptych accent</h3>
-          <div class="limitFields">
-            <label>Action<select id="accentClip"></select></label>
-            <label>Length<select id="accentLength"><option value="1">1 s</option><option value="1.5">1.5 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option><option value="0">Whole shot</option></select></label>
-          </div>
-          <p id="outerInfo"></p><div id="outerShots"></div></div>
+        <div id="outerPanel" hidden><h3>Focus and Triptych</h3>
+          <label id="oneSwitchingField">Layout changes · <span id="oneSwitchingName"></span><input type="range" id="oneSwitching" min="1" max="5" step="1"></label>
+          <div id="layoutStrip"></div>
+          <p id="outerInfo"></p><details id="outerList"><summary>Outer videos <small id="outerCount"></small></summary><div id="outerShots"></div></details></div>
         <div class="bar" id="shortLegend"><h3>Shot sequence</h3><button id="undoSwaps" hidden>Restore replaced cuts</button><span class="spacer"></span><small id="shortStats"></small></div>
         <div id="shortSequence"></div>
       </div>
@@ -672,7 +671,7 @@ footer strong{color:var(--accent)}
   <p>Motion analysis is saved in the project folder. Use <strong>Reanalyse flight</strong> to refresh it. Open <strong>Excluded footage</strong> to block a range or a whole flight. Expand <strong>Crash review</strong> under the player for the selected flight. A dashed orange pin marks a possible impact. Review, confirm or ignore it. Only confirmation creates a moment. A sudden stop may also be a landing, and crashes without a stop can be missed. Tag missed crashes manually and save your project to keep your decisions.</p>
   <h3>Make independent shorts</h3>
   <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number and a target from 5 to 60 seconds. <strong>Impact</strong> opens on a trick, <strong>Build-up</strong> keeps the best trick for last and <strong>Free</strong> follows the music. Tag a moment <strong>Hook</strong> to make it open a short. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
-  <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Focus + Triptych accent</strong> underlines one action with slow, calm footage above and below, then returns to Focus. Choose the action and the length under the preview. Tick one or more layouts for the batch, or for one short. Each ticked layout becomes its own file. Replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
+  <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Focus and Triptych</strong> adds slow, calm footage above and below on the way to a trick, then returns to Focus right on it. The <strong>Layout changes</strong> slider sets how often, for the batch or under the preview for one short. Tick one or more layouts for the batch, or for one short. Each ticked layout becomes its own file. Replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
   <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>Export shorts</strong> renders the batch using originals.</p>
   <h3>Choose the pace</h3>
   <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
@@ -724,7 +723,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
-<p><strong>0.16.0</strong> · Shorts from 5 seconds. Open on a trick with Impact, or keep the best for last with Build-up. Tag a moment Hook or choose the opening yourself. Triptych becomes a short accent on one action. Replace or exclude the auto cuts of a short. Finished edits are kept with the project, with a progress bar while they are made.</p>
+<p><strong>0.16.0</strong> · Shorts from 5 seconds. Open on a trick with Impact, or keep the best for last with Build-up. Tag a moment Hook or choose the opening yourself. Focus and Triptych alternate on the way to each trick, as often as you like. Replace or exclude the auto cuts of a short. Finished edits are kept with the project, with a progress bar while they are made.</p>
 <p><strong>0.15.0</strong> · Vertical 1080 × 1920 shorts. Focus by default, or Triptych with slow outer videos you can replace. Tick both to get two versions. Faster previews and exports. Set the camera format of each flight in Mark, trim black borders and mix 4:3 with 16:9.</p>
 <p><strong>0.14.1</strong> · Confirm a crash with C. Review all flights in 03 Crashes, tag moves in 04 Identify and track MP4 exports in 05 Edit. Transparent project icon.</p>
 <p><strong>0.14.0</strong> · Save .fpv projects, reuse motion analysis and review only new footage. Replace locally using unmarked flights. Manage exclusions in Mark footage.</p>
@@ -747,7 +746,7 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus']};
+const defaults={count:3,duration:40,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3};
 let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'', clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;

@@ -585,7 +585,7 @@ class Project:
         if not beats or not clips:
             raise ValueError('Mark flight moments and music accents first.')
         # The layout only changes the rendering, never the planned sequence.
-        options = {k:v for k,v in data.get('shortOptions',{}).items() if k not in ('layout','layouts')}
+        options = {k:v for k,v in data.get('shortOptions',{}).items() if k not in ('layout','layouts','switching')}
         names = sorted({c['name'] for c in clips})
         music = data['music']
         stamps = []
@@ -678,20 +678,16 @@ class Project:
         choice = data.get('compositions', {}).get(plan['key'], {})
         if layout == 'original':
             width, height = self.output_size()
-            return dict(layout=layout, width=width, height=height, outer=[], accent=None, pictures={})
+            return dict(layout=layout, width=width, height=height, outer=[], passages=[], pictures={})
         names = {name for name,_,_ in plan['segments']}
-        outer, accent = [], None
+        outer, passages = [], []
         if layout == 'triptych':
             clips = data['clips']
-            wanted = choice.get('accent', {})
-            place = wanted.get('clip')
-            index = place and next((i for i in plan['order'] if i is not None and clips[i]['name']==place['name']
-                                    and round(clips[i]['t']*FPS)==round(place['t']*FPS)), None)
             marks = {i:self.frame(clips[i]['name'], clips[i]['t'], VIDEO)[0] for i in plan['order'] if i is not None}
-            found = vertical.accent_range(plan, marks, [c.get('rating', 3) for c in clips],
-                                          index, wanted.get('seconds'))
-            if found:
-                accent = dict(zip(('clip', 'start', 'frames'), found), manual=index is not None)
+            beats = [b if isinstance(b, dict) else dict(t=b) for b in data.get('beats', [])]
+            beats = [(round(b['t']*FPS)-plan['start'], b.get('rating', 3)) for b in beats]
+            passages = vertical.switches(plan, marks, beats, [c.get('rating', 3) for c in clips],
+                                         vertical.switching(data.get('shortOptions', {}), choice))
             picks = choice.get('picks', {})
             marked = {c['name'] for c in clips}
             sources = sorted(marked | {p['name'] for p in picks.values() if p and p['name'] in self.scan_locks})
@@ -706,14 +702,13 @@ class Project:
             # would stutter, so they play at normal speed.
             rates = {name:.5 if self.video_shape(name)[1] >= 49 else 1 for name in sources}
             lengths = {name:math.floor(self.duration(name)*FPS) for name in sources}
-            outer = vertical.outer_shots(plan, [(accent['start'], accent['frames'])] if accent else [],
-                                         tracks, rates, blocked, lengths, picks)
+            outer = vertical.outer_shots(plan, passages, tracks, rates, blocked, lengths, picks)
             verify_ranges(vertical.outer_ranges(outer), blocked)
             names |= {s['name'] for s in outer if s['name']}
         formats, names = data.get('framing', {}), sorted(names)
         with ThreadPoolExecutor(3) as pool:
             pictures = dict(zip(names, pool.map(lambda name: self.picture(name, formats.get(name)), names)))
-        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, accent=accent,
+        return dict(layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, passages=passages,
                     pictures=pictures)
 
     def compose_short(self, data):
@@ -844,7 +839,7 @@ class Project:
         stop = start + plan['frames']
         tall = composition and composition['layout'] != 'original'
         # The layout changes in the middle of a shot, so render it in parts.
-        shots = vertical.pieces(plan['segments'], composition['accent'] if tall else None)
+        shots = vertical.pieces(plan['segments'], composition['passages'] if tall else ())
         segments = [shot[:3] for shot in shots]
         w, h = (composition['width'], composition['height']) if tall else self.output_size()
         if preview:
