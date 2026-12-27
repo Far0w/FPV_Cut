@@ -10,6 +10,7 @@
 - Save with Ctrl+S.
 - Open the folder of your exports and shorts from 07 Render.
 - Closing FPV Cut always stops its exports, even after a crash. The temporary copies left by an interrupted session are removed at the next start.
+- Work with FFmpeg 9, which refused the motion analysis. FFmpeg 5.1 or newer is now required.
 - Start-Windows.bat and the other systems work as before, from the ZIP.
 
 ## 0.20.0
