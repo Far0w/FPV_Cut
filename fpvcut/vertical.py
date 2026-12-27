@@ -25,6 +25,8 @@ BANDS = {'focus': (480, 960, 480), 'triptych': (640, 640, 640)}
 PACE = {1: (10, .3, 30, None), 2: (7, .4, 30, None), 3: (4.5, .45, 30, 0), 4: (2.7, .5, 22, 1), 5: (1.7, .55, 18, .6)}
 SWITCHING = 3
 SAFETY = 3*FPS          # Keep clear of signal loss
+AROUND = 5*FPS          # An excluded passage is rarely the only bad one of its scene
+NEAR = 30*FPS           # Footage this close to a good moment is as good
 ENDING = 8*FPS         # Landing, disarming and handling
 CALM = 3.4, 5.0         # Average and peak change on screen, at playback speed
 GROUNDED = 3           # Below this change at normal speed, the drone hardly flies
@@ -190,13 +192,15 @@ def calm_windows(track, spans, need, rate):
     return sorted(found)
 
 
-def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None):
+def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None, liked=None):
     """Fill the outer bands of each passage, a (first frame, length) pair.
 
     No frame may appear twice anywhere in this short.
 
     A slot holds None as a name when no calm footage is left. It then shows
     the blurred main picture. Manual picks only have to respect exclusions.
+    liked holds the good moments of each flight. Around them the drone flies
+    well. Far from them it may wait on the ground or tour the living room.
     """
     picks = picks or {}
     slots = [dict(slot=f'{band}-{k}', band=band, start=start, frames=frames)
@@ -227,7 +231,7 @@ def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None):
         # A crash suggestion is enough to rule out an automatic outer shot. The
         # drone is then often carried by hand, and the flight controller shows
         # its statistics after the last landing.
-        masks = list(blocked.get(name, ()))
+        masks = [(a-AROUND, b+AROUND) for a, b in blocked.get(name, ())]
         hits = sorted(round(hit['t']*FPS) for hit in track.crashes)
         masks += [(t-FPS, t+6*FPS) for t in hits]
         masks.append((0, 3*FPS))
@@ -237,12 +241,17 @@ def outer_shots(plan, passages, tracks, rates, blocked, lengths, picks=None):
         spans[name] = [(a+FPS//2, b-FPS//2) for a, b in subtract(track.spans, masks) if b-a > FPS]
     cache = {}
 
+    def far(name, start):
+        away = min((abs(start-t) for t in (liked or {}).get(name, ())), default=0)
+        return max(0, away-NEAR)/NEAR
+
     def choices(slot):
         rows = []
         for name, track in tracks.items():
             size = need(slot, name)
             if (name, size) not in cache:
-                cache[name, size] = calm_windows(track, spans[name], size, rates[name])
+                cache[name, size] = [(score+far(name, start), start) for score, start in
+                                     calm_windows(track, spans[name], size, rates[name])]
             rows.extend((score, name, start) for score, start in cache[name, size]
                         if all(b+FPS//2 <= start or a >= start+size+FPS//2 for a, b in used[name]))
         return sorted(rows)

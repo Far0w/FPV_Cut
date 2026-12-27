@@ -88,7 +88,8 @@ function layoutButtons(){
   for(const button of el('layoutTabs').children)button.disabled=busy;
   for(const id of ['switching','oneSwitching'])el(id).disabled=busy;
   for(const button of el('layoutStrip').children)button.disabled=busy;
-  for(const control of el('outerShots').querySelectorAll('button,select,input'))control.disabled=busy
+  for(const control of document.querySelectorAll('#outerShots :is(button,select,input),#shortSequence .outer :is(button,select,input)'))control.disabled=busy;
+  drawSeek()
 }
 function drawLayouts(){
   for(const box of layoutBoxes('batchLayouts'))box.checked=state.shortOptions.layouts.includes(box.value);
@@ -196,43 +197,60 @@ async function loadComposition(){
   const token=++composeSerial;
   drawZones();
   el('outerPanel').hidden=shown!=='triptych';
-  el('shortPictures').textContent='Checking picture formats…';
   try{
     const result=await post('compose-short',{...state,batchId:batch.id,index:chosen,layout:shown});
     if(token!==composeSerial)return;
     composition=result;drawComposition()
   }catch(err){
-    if(token===composeSerial){composition=null;el('outerShots').replaceChildren();el('shortPictures').textContent=err.message}
+    if(token===composeSerial){composition=null;drawComposition();tell(err.message,true)}
   }
 }
 function drawComposition(){
-  const names=Object.entries(composition.pictures);
-  el('shortPictures').textContent=names.length?'Picture · '+names.map(([name,pic])=>name+' '+formatLabel(pic)).join(' · ')+
-    '. Change it in 02 Mark, Picture format.':'';
-  const list=el('outerShots');list.replaceChildren();
-  if(composition.layout!=='triptych')return;
+  const list=el('outerShots'),sequence=el('shortSequence');list.replaceChildren();
+  for(const row of sequence.querySelectorAll('.outer'))row.remove();
+  if(composition?.layout!=='triptych')return;
   drawStrip();
   const empty=composition.outer.filter(s=>!s.name&&!s.manual).length,count=composition.passages.length;
   el('outerCount').textContent=composition.outer.length;el('outerList').hidden=!count;
   el('outerInfo').textContent=count?count+(count===1?' Triptych passage':' Triptych passages')+' · Every trick lands in Focus. Tricks, cuts and music stay in place.'+
     (empty?' '+empty+' outer video(s) without calm footage left show the blurred main picture.':''):'This short is too short to change layout. It stays in Focus.';
+  // In the sequence, both videos follow the shot they appear with.
+  const shots=[...sequence.children];
   for(const shot of composition.outer){
-    const row=make('div','entry'),label=make('span','marker-title',(shot.band==='top'?'Top':'Bottom')+
-      ' · '+time(shot.start/30)+' – '+time((shot.start+shot.frames)/30));
-    const end=shot.source+Math.ceil(shot.frames*shot.rate);
-    label.append(make('small','',shot.name?shot.name+' · '+time(shot.source/30)+' – '+time(end/30)+
-      (shot.rate<1?' · half speed':' · normal speed')+(shot.manual?' · your pick':''):'Blurred main picture'));
-    if(shot.refused)label.append(make('small','error','Your pick crosses excluded footage or the end of the flight. Automatic choice used.'));
-    row.append(label);
-    const tools=make('span','bar');
-    if(shot.options.length)tools.append(action('Replace',()=>nextShot(shot)));
-    tools.append(action('Choose…',()=>{choosing=choosing===shot.slot?'':shot.slot;drawComposition()}));
-    if(shot.name)tools.append(action('Blur',()=>pickShot(shot.slot,null)));
-    if(shot.manual||shot.refused)tools.append(action('Automatic',()=>pickShot(shot.slot)));
-    row.append(tools);list.append(row);
-    if(choosing===shot.slot)list.append(chooser(shot))
+    list.append(...outerRows(shot));
+    const at=shots.findLast(row=>+row.dataset.start<=shot.start/30+.001);
+    let last=at;
+    while(last?.nextSibling?.classList.contains('outer'))last=last.nextSibling;
+    last?.after(...outerRows(shot))
   }
   layoutButtons()
+}
+// One outer video: where it comes from, when it shows and how to change it.
+function outerRows(shot){
+  const row=make('div','entry outer'),label=make('span','marker-title',shot.band==='top'?'▲ Top':'▼ Bottom');
+  row.dataset.start=shot.start/30;row.dataset.stop=(shot.start+shot.frames)/30;
+  const size=Math.ceil(shot.frames*shot.rate),end=shot.source+size;
+  label.append(make('small','',shot.name?shot.name+' · '+time(shot.source/30)+' – '+time(end/30)+
+    (shot.rate<1?' · half speed':' · normal speed')+(shot.manual?' · your pick':''):'Blurred main picture'));
+  if(shot.refused)label.append(make('small','error','Your pick crosses excluded footage or the end of the flight. Automatic choice used.'));
+  const tools=make('span','bar shotTools');
+  if(shot.options.length)tools.append(action('Replace',()=>nextShot(shot)));
+  if(shot.name){
+    const drop=action('Exclude',()=>{
+      // An excluded pick would come back as a refused one.
+      const picks={...shortEdit().picks};delete picks[shot.slot];saveComposition({picks});
+      return excludeShot(shot.name,shot.source,size)
+    });
+    drop.title='Never use this passage again, in shorts or in the long edit';tools.append(drop)
+  }
+  tools.append(action('Choose…',()=>{choosing=choosing===shot.slot?'':shot.slot;drawComposition()}));
+  if(shot.name)tools.append(action('Blur',()=>pickShot(shot.slot,null)));
+  if(shot.manual||shot.refused)tools.append(action('Automatic',()=>pickShot(shot.slot)));
+  label.append(tools);
+  const seek=action(time(shot.start/30),()=>{shortVideo.currentTime=+row.dataset.start});
+  seek.className='stamp seekMarker';seek.title='Show in the preview';
+  row.append(seek,label);
+  return choosing===shot.slot?[row,chooser(shot)]:[row]
 }
 function saveComposition(change){
   const key=batch.plans[chosen].key,saved=state.compositions;
@@ -303,7 +321,7 @@ function nextShot(shot){
   return pickShot(shot.slot,next)
 }
 function chooser(shot){
-  const row=make('div','bar chooser'),flight=make('select'),start=make('input');
+  const row=make('div','bar chooser outer'),flight=make('select'),start=make('input');
   flight.setAttribute('aria-label','Flight');
   for(const {name} of videos)flight.append(new Option(name,name));
   if(shot.name)flight.value=shot.name;

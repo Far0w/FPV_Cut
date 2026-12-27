@@ -1,5 +1,12 @@
 # FPV Cut release history
 
+## 0.17.1
+
+- See the videos above and below a Triptych in the shot sequence, under the shot they appear with. The ones on screen are highlighted during the preview. Replace, exclude, choose or blur them there or in 06 Render.
+- Exclude an outer video everywhere in one click, like an auto cut.
+- Choose better outer videos. They only come from flights with a moment of 3★ or more that is not a crash, preferably within 30 seconds of one. They stay 5 seconds away from every excluded passage, instead of using what was left right beside it.
+- Remove the list of picture formats under the preview. 02 Mark still shows the format of each video.
+
 ## 0.17.0
 
 - Cut shorts on the music. FPV Cut listens to the track on your computer and finds its hits, its tempo and its drops. Every cut and every trick lands on a hit, and your marked accents keep priority. Marking accents is now optional for shorts.

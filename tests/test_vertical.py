@@ -68,6 +68,25 @@ class OuterShots(unittest.TestCase):
         for slot in (top, bottom):
             self.assertTrue(20*FPS <= slot['source'] < 30*FPS)
 
+    def test_distance_from_exclusions(self):
+        # What surrounds an excluded passage usually shows the same scene.
+        blocked = {'A': [(400, 420), (1500, 1520)]}
+        for s in self.shots(blocked=blocked):
+            for slot in ([s['source']] if s['name'] else [])+[o['start'] for o in s['options']]:
+                self.assertTrue(all(slot >= b+5*FPS or slot+math.ceil(s['frames']/2) <= a-5*FPS
+                                    for a, b in blocked['A']), slot)
+        # A pick only has to avoid the passage itself.
+        pick = self.shots(blocked=blocked, picks={'top-0': dict(name='A', start=1525)})[0]
+        self.assertEqual((pick['source'], pick['manual']), (1525, True))
+
+    def test_near_a_good_moment(self):
+        track = Motion([4]*1200, 120*FPS)
+        for mark in (20*FPS, 100*FPS):
+            top, bottom = vertical.outer_shots(dict(segments=[('A', 1800, 30)]), [(0, 60)], {'A': track}, dict(A=.5), {},
+                                               dict(A=120*FPS), None, {'A': [mark]})
+            for slot in (top, bottom):
+                self.assertLessEqual(abs(slot['source']-mark), 30*FPS)
+
     def test_nothing_after_the_last_crash(self):
         track = Motion([4]*600+[25]+[.4]*30+[4]*569, 120*FPS)
         self.assertTrue(track.crashes)
@@ -313,6 +332,20 @@ class Batch(unittest.TestCase):
             self.assertEqual(p.progress['done'], p.progress['total'])
             saved = [Path(f).name for f in p.document.publish(p.cache/result['file'], shorts=True)]
             self.assertEqual(saved, ['Versions_01_focus.mp4', 'Versions_01_triptych.mp4', 'Versions_02.mp4'])
+
+    def test_outer_videos_only_from_good_flights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(__file__).resolve().parent.parent/'demos'/'shorts-demo'
+            p = Project(root, tmp)
+            data = validate(read_document(root/'markers-single-flight.json')[0], p.media)
+            data['shortOptions'] = dict(count=1, duration=20, layout='triptych')
+            plan = p.plan_shorts(data)['plans'][0]
+            changes = [({}, ['motion.mp4']), (dict(rating=2), []), (dict(tags=['Crash']), [])]
+            for change, flights in changes:
+                view = dict(data, clips=[dict(c, **change) for c in data['clips']])
+                with patch('app.vertical.outer_shots', return_value=[]) as choose:
+                    p.compose(view, plan)
+                self.assertEqual(list(choose.call_args[0][2]), flights)
 
     def test_exclusions_hold_in_every_band(self):
         with tempfile.TemporaryDirectory() as tmp:
