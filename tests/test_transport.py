@@ -121,7 +121,7 @@ class TransportTests(unittest.TestCase):
             vf = ('setpts=PTS-STARTPTS,fps=30:start_time=0:round=up,'
                   f'trim=start_frame={skip}:end_frame={skip+30},setpts=PTS-STARTPTS')
             return subprocess.check_output([self.ffmpeg,'-nostdin','-v','error',
-                *seek,'-i',str(file),'-map','0:v:0','-an','-vf',vf,'-vsync','0','-f','rawvideo','pipe:1'])
+                *seek,'-i',str(file),'-map','0:v:0','-an','-vf',vf,'-fps_mode','passthrough','-f','rawvideo','pipe:1'])
         expected = decode(self.source,[],180)
         self.assertEqual(len(expected),320*180*3//2*30)
         self.assertTrue(expected==decode(indexed,['-ss','6'],0))

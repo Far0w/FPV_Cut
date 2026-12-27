@@ -15,6 +15,8 @@ from itertools import accumulate
 from operator import mul
 from pathlib import Path
 
+import processes
+
 TICK = .01
 # Bass and kick, body of the instruments, then drums and cymbals. Low sounds
 # need fewer samples per second.
@@ -38,7 +40,7 @@ def envelope(ffmpeg, path, band, rate):
     command = [ffmpeg, '-v', 'error', '-nostdin', '-i', str(path), '-map', '0:a:0', '-vn',
                '-af', f'{band},aresample={rate}', '-ac', '1', '-f', 's16le', 'pipe:1']
     levels = []
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+    with processes.start(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         while True:
             raw = proc.stdout.read(2*hop*1000)
             if len(raw) < 2*hop:

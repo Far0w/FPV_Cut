@@ -1,0 +1,11 @@
+FPV Cut for Windows comes with these programs, each under its own license.
+
+FFmpeg       GNU GPL version 3. FPV Cut starts it as a separate program.
+             Binary from imageio-ffmpeg: https://github.com/imageio/imageio-binaries
+             Source code: https://ffmpeg.org/download.html
+Python       PSF License. https://docs.python.org/3/license.html
+pywebview    BSD 3-Clause. https://github.com/r0x0r/pywebview
+pythonnet    MIT. https://github.com/pythonnet/pythonnet
+WebView2 SDK Microsoft, BSD style. https://aka.ms/webview2
+PyInstaller  GPL with an exception for the programs it builds. https://pyinstaller.org
+VT323 font   SIL Open Font License, in assets/fonts/OFL.txt

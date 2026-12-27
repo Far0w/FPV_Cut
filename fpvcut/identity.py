@@ -16,8 +16,9 @@ import re
 from pathlib import Path
 
 import moves
+from places import ROOT
 
-FONT = Path(__file__).resolve().parent.parent/'assets'/'fonts'/'VT323-Regular.ttf'
+FONT = ROOT/'assets'/'fonts'/'VT323-Regular.ttf'
 STORE = Path.home()/'.fpv-cut'/'style.json'
 KEYS = 'glitch', 'glitchLevel', 'title', 'series', 'episode', 'colour'
 COLOUR = '#ffffff'
