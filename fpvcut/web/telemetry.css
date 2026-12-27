@@ -260,10 +260,10 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #layoutTools{margin-top:12px}
 #outerPanel{margin-bottom:12px}
 /* Layout changes along one short */
-#switchingField,#oneSwitchingField{display:block;font-size:.85rem;color:var(--sub)}
-#switchingField[hidden]{display:none}
-#switchingField span,#oneSwitchingField span{color:#fff}
-#switching,#oneSwitching{display:block;width:100%;margin:8px 0 0;padding:0;accent-color:var(--accent)}
+#switchingField,#oneSwitchingField,#glitchField{display:block;font-size:.85rem;color:var(--sub)}
+#switchingField[hidden],#glitchField[hidden]{display:none}
+#switchingField span,#oneSwitchingField span,#glitchField span{color:#fff}
+#switching,#oneSwitching,#glitchLevel{display:block;width:100%;margin:8px 0 0;padding:0;accent-color:var(--accent)}
 #layoutStrip{display:flex;gap:2px;height:22px;margin-top:12px}
 #layoutStrip button{flex:1 1 0;min-width:0;padding:0;border:0;background:rgba(255,255,255,.14)}
 #layoutStrip button.three{background:var(--cyan)}

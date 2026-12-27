@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.19.0
+# FPV Cut ⚡ v0.19.1
 
 **Land the trick. Hit the drop.**
 
@@ -28,7 +28,7 @@ Build one to five shorts of 5 to 60 seconds from the same session. FPV Cut liste
 | **First video’s frame** | The shape and resolution of your first video, instead of 1080 × 1920. |
 
 - **One short, several versions.** Tick more than one layout and each becomes its own file.
-- **Your own look.** A light glitch marks the cuts, the changes of layout and the drops, and leaves every trick clean. Add a series name with episode numbers, a short opening text and a cover image.
+- **Your own look.** A glitch marks the cuts, the changes of layout and the drops, and leaves every trick clean. A slider takes it from light to extreme. Add a title with episode numbers, such as WHOOP_SESSION_017, a short opening text and a cover image.
 - **Any goggles, any ratio.** Mix 4:3 and 16:9 flights in vertical shorts without stretching them. FPV Cut trims black borders and proposes a camera format, which you can correct per flight.
 - **Check before you post.** Preview roughly where TikTok, Instagram Reels and YouTube Shorts put their icons and text. The overlay is never exported.
 

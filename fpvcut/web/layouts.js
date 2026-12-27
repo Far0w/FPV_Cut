@@ -143,7 +143,7 @@ el('batchLayouts').onchange=()=>{
 function drawFiles(){
   const list=el('renderList');list.replaceChildren();
   batch.plans.forEach((plan,i)=>{
-    const row=make('div','entry'),name=action(shortName(i)+(state.shortOptions.series?' · '+episodeName(i):'')+' · '+durationText(plan),()=>selectShort(i)),boxes=make('span','layoutBoxes');
+    const row=make('div','entry'),name=action(shortName(i)+(state.shortOptions.title&&state.shortOptions.series?' · '+episodeName(i):'')+' · '+durationText(plan),()=>selectShort(i)),boxes=make('span','layoutBoxes');
     name.setAttribute('aria-pressed',String(i===chosen));row.append(name,boxes);
     for(const [layout,label] of Object.entries(layoutNames)){
       const box=make('input'),field=make('label');box.type='checkbox';box.value=layout;box.disabled=busy;
@@ -160,15 +160,28 @@ function drawFiles(){
   })
 }
 
-// The series: a name, a number and a colour for every short of the batch.
-const episodeName=i=>'#'+String(state.shortOptions.episode+i).padStart(3,'0');
+// The title: a series, a number and a colour for every short of the batch.
+const glitchNames=['','Light','Medium','Strong','Heavy','Extreme'];
+const episodeName=i=>String(state.shortOptions.episode+i).padStart(3,'0');
 function drawSeries(){
-  for(const id of ['series','episode','colour'])el(id).value=state.shortOptions[id]
+  for(const id of ['glitchLevel','series','episode','colour'])el(id).value=state.shortOptions[id];
+  el('glitchName').textContent=glitchNames[state.shortOptions.glitchLevel];
+  el('glitchField').hidden=!state.shortOptions.glitch;
+  for(const id of ['series','episode','colour'])el(id).parentElement.hidden=!state.shortOptions.title
 }
 function lookChanged(){
-  previews.clear();exportOutdated();
-  if(batch){drawFiles();showVersion()}
+  previews.clear();exportOutdated();refreshLater()
 }
+// Leaving a text field for a button must not move that button under the mouse,
+// or the click is lost. A preview rendered in the meantime is up to date.
+function refreshLater(){
+  setTimeout(()=>{
+    if(busy)return refreshLater();
+    if(batch){drawFiles();if(!previews.has(versionKey()))showVersion()}
+  },250)
+}
+el('glitchLevel').oninput=()=>{el('glitchName').textContent=glitchNames[el('glitchLevel').value]};
+el('glitchLevel').onchange=()=>{state.shortOptions.glitchLevel=Number(el('glitchLevel').value);lookChanged()};
 el('series').onchange=()=>{
   if(!el('series').reportValidity())return;
   state.shortOptions.series=el('series').value.trim().replace(/\s+/g,' ');drawSeries();lookChanged()
@@ -192,7 +205,7 @@ el('hookText').onchange=()=>{
   const hook=el('hookText').value.trim().replace(/\s+/g,' ');
   saveComposition({hook:hook||undefined});
   for(const key of [...previews.keys()])if(key.startsWith(chosen+'|'))previews.delete(key);
-  exportOutdated();showVersion()
+  exportOutdated();refreshLater()
 };
 el('setCover').onclick=()=>{
   shortVideo.pause();

@@ -1,5 +1,11 @@
 # FPV Cut release history
 
+## 0.19.1
+
+- Set the strength of the glitch with a slider, from Light, as in 0.19.0, to Extreme. Medium is the new default, for existing projects too. The picture still stays clean when a trick lands, and there are never more than three bursts a second.
+- The title reads as one word in one colour, like the stamp of a surveillance camera: WHOOP_SESSION_017. White is the default. A project saved with 0.19.0 keeps its colour.
+- Show or hide the title with one click, without losing the series name.
+
 ## 0.19.0
 
 - Give your shorts a light digital glitch. For a sixth of a second, on cuts, layout changes and drops, the colours split, a few lines slip and the grain rises. The picture stays clean when a trick lands, there are never more than three bursts a second and the brightness does not flash. The last frames answer the first ones when the video starts again.

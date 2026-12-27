@@ -661,12 +661,14 @@ footer strong{color:var(--accent)}
         <div class="layoutBoxes" id="effects">
           <label><input id="zoom" type="checkbox" checked> Zoom on impact</label>
           <label><input id="contrast" type="checkbox" checked> More contrast</label>
-          <label title="A short, light glitch on cuts, layout changes and drops. The picture stays clean when a trick lands."><input id="glitch" type="checkbox" checked> Glitch</label>
+          <label title="A short glitch on cuts, layout changes and drops. The picture stays clean when a trick lands."><input id="glitch" type="checkbox" checked> Glitch</label>
         </div>
-        <fieldset id="seriesFields" class="layoutBoxes"><legend>Series <small>optional, shown under the picture</small></legend>
-          <label>Name <input id="series" pattern="[ -~\u00a0-\u017e\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]*" title="Letters, digits and punctuation, without emoji" maxlength="24" size="16" autocomplete="off" spellcheck="false" placeholder="None"></label>
+        <label id="glitchField">Glitch strength · <span id="glitchName"></span><input type="range" id="glitchLevel" min="1" max="5" step="1"></label>
+        <fieldset id="seriesFields" class="layoutBoxes"><legend>Title <small>optional, under the picture</small></legend>
+          <label><input id="title" type="checkbox" checked> Show the title</label>
+          <label>Series <input id="series" pattern="[ -~\u00a0-\u017e\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]*" title="Letters, digits and punctuation, without emoji" maxlength="24" size="16" autocomplete="off" spellcheck="false" placeholder="None"></label>
           <label>First episode <input id="episode" type="number" min="1" max="9999" step="1" required></label>
-          <label>Number colour <input id="colour" type="color"></label>
+          <label>Colour <input id="colour" type="color"></label>
         </fieldset>
         <small id="shortFormat"></small>
       </section>
@@ -813,6 +815,7 @@ footer strong{color:var(--accent)}
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
 <p><strong>0.17.1</strong> · The videos above and below a Triptych now appear in the shot sequence. Replace, exclude or blur each one. The automatic ones stay near your 3★ and better moments and away from what you excluded.</p>
+<p><strong>0.19.1</strong> · Set the glitch from Light to Extreme with a slider. The title is now one word in one colour, such as WHOOP_SESSION_017, and can be hidden in one click.</p>
 <p><strong>0.19.0</strong> · A look of your own in 07 Render. A light glitch marks cuts, layout changes and drops, and leaves every trick clean. Name your series and number its episodes, add an opening text to each short and pick its cover from the preview. Turn the glitch off in one click.</p>
 <p><strong>0.18.0</strong> · A step for the music. 03 Music shows the energy of your track, its rises and falls, and every kick. Correct any part in one click. Shorts follow the energy: longer shots on calm music, quick cuts on strong parts. Later steps move by one number.</p>
 <p><strong>0.17.0</strong> · Shorts cut on the music. FPV Cut finds the hits, tempo and drops of your track. Set the Pace from calm to frantic, speed up between tricks and zoom in when they land. Each short gets its own part of the track. Export everything from the new step 06 Render.</p>
@@ -839,7 +842,7 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
-const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,zoom:true,contrast:true,glitch:true,series:'',episode:1,colour:'#ffcc00'};
+const defaults={count:3,duration:15,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,zoom:true,contrast:true,glitch:true,glitchLevel:2,title:true,series:'',episode:1,colour:'#ffffff'};
 let media = [], state = {framing:Object.create(null),compositions:{},cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'',energy:{splits:[],levels:[]}, clips:[], beats:[],reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;

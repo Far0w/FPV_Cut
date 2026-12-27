@@ -38,7 +38,7 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.19.0'
+VERSION = '0.19.1'
 WEB = Path(__file__).resolve().parent/'web'
 DEMOS = Path(__file__).resolve().parent.parent/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}

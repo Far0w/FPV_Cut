@@ -23,7 +23,12 @@ class Bursts(unittest.TestCase):
     def test_at_most_three_a_second_and_never_on_a_landing(self):
         sizes = [12, 14, 9, 40, 11, 60, 8, 8, 8, 30]
         landings = [7, 20, 50, 100, 190]
-        found = identity.bursts(plan(sizes, drops=[60, 63]), landings, [(80, 20)])
+        for level in identity.LEVELS:
+            with self.subTest(level=level):
+                self.check_bursts(sizes, landings, level)
+
+    def check_bursts(self, sizes, landings, level):
+        found = identity.bursts(plan(sizes, drops=[60, 63]), landings, [(80, 20)], level)
         starts = [at for at, _ in found]
         self.assertEqual(starts[0], 0)
         self.assertTrue(all(b-a >= 10 for a, b in zip(starts, starts[1:])))
@@ -36,7 +41,7 @@ class Bursts(unittest.TestCase):
             self.assertFalse(set(range(landing-1, landing+7)) & set(frames))
 
     def test_parts_of_a_shot_share_the_glitch_of_the_short(self):
-        look = dict(bursts=identity.bursts(plan([40, 40]), []), seed='ab')
+        look = dict(bursts=identity.bursts(plan([40, 40]), []), seed='ab', level=2)
         size = 3*identity.GRID[0]*identity.GRID[1]
         whole = identity.slips(look, 0, 80, 1)
         self.assertEqual(len(whole), 80*size)
@@ -44,16 +49,26 @@ class Bursts(unittest.TestCase):
         self.assertEqual(whole[20*size:21*size], bytes([128])*size)
         self.assertNotEqual(whole[40*size:41*size], bytes([128])*size)
 
+    def test_a_higher_level_moves_more_and_fits_in_a_byte(self):
+        moved = []
+        for level in identity.LEVELS:
+            look = dict(bursts=identity.bursts(plan([40, 40]), [], (), level), seed='ab', level=level)
+            moved.append(sum(abs(v-128) for v in identity.slips(look, 0, 80, 1)))
+        self.assertEqual(moved, sorted(moved))
+        self.assertGreater(moved[4], 5*moved[0])
+
     def test_texts(self):
         self.assertEqual(identity.lines('ça passe là ?'), ['ça passe là ?'])
         self.assertEqual(identity.lines('un trou de souris à 80 km/h'), ['un trou de', 'souris à 80 km/h'])
-        look = identity.describe(dict(series='Whoop', episode=17), dict(hook='Go'), plan([40, 60, 60]), 2, [])
-        self.assertEqual((look['series'], look['episode'], look['hook']), ('WHOOP', '#019', ['GO']))
+        look = identity.describe(dict(series='Whoop session', episode=17), dict(hook='Go'), plan([40, 60, 60]), 2, [])
+        self.assertEqual((look['title'], look['hook']), ('WHOOP_SESSION_019', ['GO']))
         self.assertTrue(54 <= look['until'] <= 78)
         self.assertNotIn('bursts', look)
+        self.assertNotIn('title', identity.describe(dict(series='Whoop', title=False), {}, plan([40]), 0, []))
         self.assertEqual(identity.describe({}, {}, plan([40]), 0, []), {})
         for bad in (dict(glitch=1), dict(series='x'*25), dict(series='🚁'), dict(series=3), dict(episode=0),
-                    dict(episode=1.5), dict(colour='red'), dict(colour='#12345')):
+                    dict(episode=1.5), dict(colour='red'), dict(glitchLevel=0), dict(glitchLevel=6), dict(glitchLevel=1.5), dict(title=1),
+                    dict(colour='#12345')):
             with self.assertRaises(ValueError):
                 check_options(bad)
         for bad in (dict(hook='x'*41), dict(hook='a\nb'), dict(cover=-1), dict(cover=True)):

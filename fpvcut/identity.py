@@ -1,4 +1,4 @@
-"""The visual identity of the shorts: a light digital glitch and a series name.
+"""The visual identity of the shorts: a digital glitch and a series title.
 
 The glitch punctuates the edit. A short burst marks each cut, change of layout
 and drop: colours split by a few pixels, a few lines slip and the grain rises.
@@ -19,19 +19,27 @@ import moves
 
 FONT = Path(__file__).resolve().parent.parent/'assets'/'fonts'/'VT323-Regular.ttf'
 STORE = Path.home()/'.fpv-cut'/'style.json'
-KEYS = 'glitch', 'series', 'episode', 'colour'
-COLOUR = '#ffcc00'
+KEYS = 'glitch', 'glitchLevel', 'title', 'series', 'episode', 'colour'
+COLOUR = '#ffffff'
 NAME, HOOK = 24, 40     # Longest series name and opening text
 TEXT = r'[ -~\u00a0-\u017e\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]*'
 
-FADE = 1, .8, .55, .35, .2      # Strength of each frame of a burst
-APART = 10              # At most three bursts a second
+# From 1, light, to 5, extreme: how far the picture moves, how many parts of it,
+# how thick they are, the grain of a burst and the strength of each of its frames.
+LEVELS = {1: (1, 1, 1, (12, 6), (1, .8, .55, .35, .2)),
+          2: (2.5, 2, 1, (18, 10), (1, .9, .7, .5, .25)),
+          3: (4.5, 3, 2, (24, 14), (1, .95, .8, .6, .4, .2)),
+          4: (6.5, 4.5, 2, (30, 18), (1, 1, .9, .75, .55, .35, .2)),
+          5: (9, 6.5, 3, (38, 24), (1, 1, 1, .9, .75, .55, .35, .2))}
+LEVEL = 2
+APART = 10              # At most three bursts a second, whatever the level
 CLEAN = 1, 7            # Frames kept clean before and from a landing
 GRID = 27, 240          # Columns and rows that can slip on their own
 SPLIT = 3               # Colours, in pixels of a 1080 wide picture
 SLIP = 4, 16            # Lines
 JUMP = 24, 60           # Blocks
-GRAIN, GRAIN_BURST = 3, (12, 6)
+FURTHEST = 100          # One byte holds a move and its colour split
+GRAIN = 3
 
 ADVANCE = .4            # Width of any character, for a height of 1
 READ = 54, 78           # The opening text leaves with a burst between these
@@ -39,6 +47,11 @@ READ = 54, 78           # The opening text leaves with a burst between these
 
 def check(options):
     if type(options.get('glitch', False)) is not bool:
+        raise ValueError('Invalid short option.')
+    level = options.get('glitchLevel', LEVEL)
+    if type(level) is not int or level not in LEVELS:
+        raise ValueError(f'The glitch must be a whole number from 1 to {max(LEVELS)}.')
+    if type(options.get('title', True)) is not bool:
         raise ValueError('Invalid short option.')
     text(options.get('series', ''), NAME, 'The series name')
     episode = options.get('episode', 1)
@@ -87,8 +100,9 @@ def remember(options, count):
         pass  # A convenience only: never lose an export over it.
 
 
-def bursts(plan, landings, passages=()):
+def bursts(plan, landings, passages=(), level=1):
     """Where the picture glitches, as (frame, strength of each frame)."""
+    fade = LEVELS[level][4]
     total, at, wanted = plan['frames'], 0, [(0, 1)]
     for k, (_, _, size) in enumerate(plan['segments']):
         if k:
@@ -97,11 +111,11 @@ def bursts(plan, landings, passages=()):
     wanted += [(t, 1) for t in plan.get('drops', ())]
     wanted += [(t, .8) for start, frames in passages for t in (start, start+frames)]
     # The last frames answer the first ones when the video starts again.
-    ending = total-len(FADE)
-    found = [(ending, [round(.9*v, 3) for v in FADE[::-1]])] if ending >= APART else []
+    ending = total-len(fade)
+    found = [(ending, [round(.9*v, 3) for v in fade[::-1]])] if ending >= APART else []
     for at, power in sorted(set(wanted), key=lambda b: (-b[1], b[0])):
         if 0 <= at < total and all(abs(at-other) >= APART for other, _ in found):
-            found.append((at, [round(power*v, 3) for v in FADE]))
+            found.append((at, [round(power*v, 3) for v in fade]))
     clean = {n for t in landings for n in range(t-CLEAN[0], t+CLEAN[1])}
     result = []
     for at, powers in sorted(found):
@@ -122,12 +136,14 @@ def lines(value):
 def describe(options, choice, plan, number, landings, passages=()):
     """Everything that identifies one short. Empty without glitch and texts."""
     look = {}
-    found = bursts(plan, landings, passages)
+    level = options.get('glitchLevel', LEVEL)
+    found = bursts(plan, landings, passages, level)
     if options.get('glitch', False):
-        look.update(bursts=found, seed=plan.get('key', ''))
+        look.update(bursts=found, level=level, seed=plan.get('key', ''))
     series = text(options.get('series', ''), NAME, 'The series name')
-    if series:
-        look.update(series=series.upper(), episode=f"#{options.get('episode', 1)+number:03d}",
+    if series and options.get('title', True):
+        # One word, like the stamp of a surveillance camera.
+        look.update(title=f"{series.upper().replace(' ', '_')}_{options.get('episode', 1)+number:03d}",
                     colour=options.get('colour', COLOUR))
     hook = text(choice.get('hook', ''), HOOK, 'The opening text')
     if hook:
@@ -149,23 +165,24 @@ def slips(look, first, frames, scale):
     """
     powers, still = active(look, first, frames), bytes([128])*(3*GRID[0]*GRID[1])
     columns, rows = GRID
+    reach, amount, thick = LEVELS[look['level']][:3]
 
     def frame(n):
         power, rng = powers[n], random.Random(f"{look['seed']}:{first+n}")
         cells = [[0]*columns for _ in range(rows)]
 
         def shift(low, high):
-            return round(rng.choice((-1, 1))*rng.uniform(low, high)*scale)
-        for _ in range(round(1+4*power)):
-            top, size, move = rng.randrange(rows), rng.choice((1, 1, 2, 3, 6)), shift(SLIP[0]*power, SLIP[1]*power)
+            return round(rng.choice((-1, 1))*min(FURTHEST, reach*rng.uniform(low, high))*scale)
+        for _ in range(round((1+4*power)*amount)):
+            top, size, move = rng.randrange(rows), thick*rng.choice((1, 1, 2, 3, 6)), shift(SLIP[0]*power, SLIP[1]*power)
             for row in cells[top:top+size]:
                 row[:] = [move]*columns
-        for _ in range(round(2*power)):
+        for _ in range(round(2*power*amount)):
             top, left, move = rng.randrange(rows-5), rng.randrange(columns-3), shift(*JUMP)
             width = rng.choice((2, 3))
-            for row in cells[top:top+rng.choice((3, 4, 5))]:
+            for row in cells[top:top+thick*rng.choice((3, 4, 5))]:
                 row[left:left+width] = [move]*width
-        split = max(1, round(SPLIT*power*scale))
+        split = max(1, round(SPLIT*reach*power*scale))
         return bytes(v for row in cells for move in row for v in (128+move+split, 128+move, 128+move-split))
     return b''.join(frame(n) if n in powers else still for n in range(frames))
 
@@ -205,14 +222,12 @@ def finish(look, width, height, first, frames, slipping=None, matrix='bt709', pi
         seed = int(hashlib.sha256(f"{look['seed']}:{first}".encode()).hexdigest()[:6], 16)
         grain.append(f'noise=all_seed={seed}:c0s={max(1, round(GRAIN*soft))}:allf=t')
         if powers:
-            luma, colour = (round(v*soft) for v in GRAIN_BURST)
+            luma, colour = (round(v*soft) for v in LEVELS[look['level']][3])
             grain.append(f"noise=enable='{on}':all_seed={seed+1}:c0s={luma}:c1s={colour}:c2s={colour}:allf=t")
-    if 'series' in look:
-        size, left = round(62*scale), round(60*scale)
+    if 'title' in look:
+        size = round(62*scale)
         y = round(1462*scale) if height > width else round(height-100*scale)
-        texts.append(write(look['series'], size, left, y, '0xffffff@0.92', scale))
-        texts.append(write(look['episode'], size, round(left+ADVANCE*size*(len(look['series'])+1)), y,
-                           '0x'+look['colour'][1:], scale))
+        texts.append(write(look['title'], size, round(60*scale), y, '0x'+look['colour'][1:], scale))
     if 'hook' in look and first < look['until']:
         texts += opening(look, width, height, f":enable='lt(n,{look['until']-first})'")
     if slipping is None:
