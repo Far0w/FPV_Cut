@@ -150,6 +150,12 @@ class Music:
         self.curve = self.find_energy(kick, body, snare)
         self.sections = self.find_sections()
 
+    def weight(self, t, parts):
+        """How strong the track is at an accent, from 1 to 5: energy, then bass."""
+        energy = next((e for a, b, e in parts if a <= t+.05 < b), parts[-1][2] if parts else .42)
+        kick = any(push >= .5 and abs(at-t) <= .07 for (at, _), push in zip(self.hits, self.bass))
+        return min(5, level_of(energy)+kick)
+
     def find_moments(self):
         """The hits where the bass or the kick stands out, a few seconds apart."""
         found = []
@@ -250,6 +256,11 @@ class Music:
             if all(abs(at-other) > 8 for other in drops):
                 drops.append(at)
         return drops[:6]
+
+
+def level_of(energy):
+    """The nearest of the five levels, as the Music step names them."""
+    return 1+sum(energy >= (LEVELS[n-1]+LEVELS[n])/2 for n in range(2, 6))
 
 
 def corrected(sections, levels):

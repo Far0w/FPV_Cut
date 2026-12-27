@@ -265,16 +265,16 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #layoutTools{margin-top:12px}
 #outerPanel{margin-bottom:12px}
 /* Layout changes along one short */
-#switchingField,#oneSwitchingField,#glitchField{display:block;font-size:.85rem;color:var(--sub)}
-#switchingField[hidden],#glitchField[hidden]{display:none}
-#switchingField span,#oneSwitchingField span,#glitchField span{color:#fff}
-#switching,#oneSwitching,#glitchLevel{display:block;width:100%;margin:8px 0 0;padding:0;accent-color:var(--accent)}
+#switchingField,#oneSwitchingField,.effect>label{display:block;font-size:.85rem;color:var(--sub)}
+#switchingField[hidden],.effect>label[hidden]{display:none}
+#switchingField span,#oneSwitchingField span,.effect>label span{color:#fff}
+#switching,#oneSwitching,.effect input[type=range]{display:block;width:100%;margin:8px 0 0;padding:0;accent-color:var(--accent)}
 #layoutStrip{display:flex;gap:2px;height:22px;margin-top:12px}
 #layoutStrip button{flex:1 1 0;min-width:0;padding:0;border:0;background:rgba(255,255,255,.14)}
 #layoutStrip button.three{background:var(--cyan)}
 #layoutStrip button:disabled{opacity:1}
 #outerList summary{cursor:pointer;color:var(--cyan);font-size:.85rem}
-#renderPage .workspace{grid-template-columns:minmax(320px,1fr) minmax(0,1.6fr)}
+#renderPage .workspace,#effectsPage .workspace{grid-template-columns:minmax(320px,1fr) minmax(0,1.6fr)}
 #renderTabs{margin-bottom:14px}
 #renderTabs [aria-pressed=true],#renderList [aria-pressed=true]{background:var(--accent);color:#101112}
 #renderPage .stack>*{margin-top:0}
@@ -290,7 +290,7 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #shortScreen small{display:block;overflow-wrap:anywhere}
 #shortScreen small[hidden]{display:none}
 #shortScreen #previewTools{margin-bottom:8px}
-@media(max-width:1000px){#renderPage .workspace{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){#renderPage .workspace,#effectsPage .workspace{grid-template-columns:minmax(0,1fr)}}
 /* Step 3: energy of the track */
 #musicPage .workspace{grid-template-columns:minmax(0,1.88fr) minmax(330px,1fr)}
 #musicPage[hidden],#noTrack[hidden],#trackPanel[hidden],#trackMap[hidden],#partPanel[hidden],#trackWait[hidden]{display:none}
@@ -305,8 +305,8 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #trackClock{font-size:17px;color:#fff}
 #nowLevel{font-size:14px}
 .bassKey{color:var(--accent)}
-#partLevels button{border-color:var(--level,#686a69);font-size:12px;flex:1}
-#partLevels [aria-pressed=true]{background:var(--level);color:#0a0b0b;font-weight:bold}
+#partLevels button,.levels button{border-color:var(--level,#686a69);font-size:12px;flex:1}
+#partLevels [aria-pressed=true],.levels [aria-pressed=true]{background:var(--level);color:#0a0b0b;font-weight:bold}
 #beats small,#foundList small{display:block;font-weight:400}
 #musicPage small.rises{color:var(--coral)}
 #musicPage small.falls{color:var(--cyan)}
@@ -319,3 +319,26 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #foundList .entry button:not(.seekMarker){flex:none;margin-left:auto}
 #followField{display:block;font-size:.85rem;margin-top:10px}
 @media(max-width:850px){#musicPage .workspace{grid-template-columns:minmax(0,1fr)}#beats,#foundList{max-height:none}}
+/* Quality and energy of a moment */
+.energyTag{font-size:11px;padding:2px 6px;border-left:3px solid var(--level);background:#ffffff0d;white-space:nowrap}
+#clips .rates{flex-basis:100%;gap:10px}
+#clips .rates .stars{margin-left:0}
+#rateMoment{margin:12px 0;padding:10px 12px;background:#101112;border:1px solid #44494a}
+#rateMoment .bar+.bar{margin-top:8px}
+#rateMoment .eyebrow{width:62px}
+#rateMoment small{color:var(--sub);font-size:12px}
+#qualityStars .stars button{font-size:22px;border:0;background:none;padding:0 3px}
+.levels{flex:1;gap:6px}
+#rateMoment #energyInfo{flex-basis:100%}
+/* The last moment the music has reached */
+#foundList .entry,#beats .entry{border-left:3px solid transparent;padding-left:8px}
+#foundList .reached,#beats .reached{border-left-color:var(--accent);background:#f7c40822}
+#fast[aria-pressed=true]{background:var(--accent);color:#101112}
+#deleteFlight{font-size:12px;white-space:nowrap}
+/* Step 7 */
+#effectsPage[hidden],#effectsEmpty[hidden],#effectsWork[hidden]{display:none}
+.effect h2{margin:0}
+.effect h2 input{width:auto;vertical-align:middle;accent-color:var(--accent)}
+.effect small{color:var(--sub);font-size:12px}
+.effect #slowInfo{color:var(--cyan)}
+.effect #slowInfo:empty{display:none}

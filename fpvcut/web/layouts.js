@@ -170,12 +170,13 @@ function drawFiles(){
 }
 
 // The title: a series, a number and a colour for every short of the batch.
-const glitchNames=['','Light','Medium','Strong','Heavy','Extreme'];
+const strengths={slow:['','Short','Medium','Long'],zoom:['','Light','Medium','Strong'],glitch:['','Light','Medium','Strong','Heavy','Extreme']};
 const episodeName=i=>String(state.shortOptions.episode+batch.plans.slice(0,i).filter(keptShort).length).padStart(3,'0');
 function drawSeries(){
-  for(const id of ['glitchLevel','series','episode','colour'])el(id).value=state.shortOptions[id];
-  el('glitchName').textContent=glitchNames[state.shortOptions.glitchLevel];
-  el('glitchField').hidden=!state.shortOptions.glitch;
+  for(const id of ['slowLevel','zoomLevel','glitchLevel','series','episode','colour'])el(id).value=state.shortOptions[id];
+  for(const [id,names] of Object.entries(strengths)){
+    el(id+'Name').textContent=names[state.shortOptions[id+'Level']];el(id+'Field').hidden=!state.shortOptions[id]
+  }
   for(const id of ['series','episode','colour'])el(id).parentElement.hidden=!state.shortOptions.title
 }
 function lookChanged(){
@@ -189,8 +190,11 @@ function refreshLater(){
     if(batch){drawFiles();if(!previews.has(versionKey()))showVersion()}
   },250)
 }
-el('glitchLevel').oninput=()=>{el('glitchName').textContent=glitchNames[el('glitchLevel').value]};
-el('glitchLevel').onchange=()=>{state.shortOptions.glitchLevel=Number(el('glitchLevel').value);lookChanged()};
+for(const [id,names] of Object.entries(strengths)){
+  const slider=el(id+'Level');
+  slider.oninput=()=>{el(id+'Name').textContent=names[slider.value]};
+  slider.onchange=()=>{state.shortOptions[id+'Level']=Number(slider.value);lookChanged()}
+}
 el('series').onchange=()=>{
   if(!el('series').reportValidity())return;
   state.shortOptions.series=el('series').value.trim().replace(/\s+/g,' ');drawSeries();lookChanged()
@@ -270,6 +274,7 @@ async function loadComposition(){
   }
 }
 function drawComposition(){
+  if(!el('effectsPage').hidden)drawEffects();
   const list=el('outerShots'),sequence=el('shortSequence');list.replaceChildren();
   for(const row of sequence.querySelectorAll('.outer'))row.remove();
   if(composition?.layout!=='triptych')return;

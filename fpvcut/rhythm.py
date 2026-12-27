@@ -19,7 +19,7 @@ from itertools import accumulate
 from statistics import median
 
 from motion import STEP
-from music import PASSAGE, corrected
+from music import PASSAGE, corrected, level_of
 from moves import NORMAL, landing, sources, span
 from planner import FPS, PACES, subtract
 
@@ -35,6 +35,7 @@ FULL = .72              # Energy from which the chosen pace applies as it is
 SLOWER = 2.6            # Doublings of the shot length from there down to energy 0
 LONGEST = 4             # Times the chosen pace, however calm the music
 TURN = .15              # A step in energy worth marking with a cut or a trick
+UNLIKE = .8             # Cost of each level between the energy of a trick and of the music
 REST = 12               # Frames without a zoom before the video starts again
 CLOSING = 18            # Shortest shot that ends on the first picture
 SAME = .06              # Seconds, at most, between a hit and its place some bars later
@@ -402,7 +403,7 @@ def make(engine, number, structure, opening=None):
     fresh = sum(not engine.usage[i] for i in engine.shots)
     size = max(1, math.ceil(fresh/max(1, engine.count-number)))
     size = min(size, len(engine.shots), max(1, round(target/seconds/FPS)))
-    tricks = engine.select(size, structure, opening)
+    tricks = first = engine.select(size, structure, opening)
     leads = opening is not None or structure == 'impact'
     lead = min(LEAD, tricks[0].lead) if leads else 0
     if leads and lead < EDGE:
@@ -432,10 +433,15 @@ def make(engine, number, structure, opening=None):
                     ends = {t: 0 for t in beat.times if abs(t-start-target) <= engine.tolerance}
                 sequence = asked.cut(start, target, engine.tolerance, at if leads else None, tail, ends, room)
                 count = max(1, round(asked.shots(start, start+target)))
+                if sequence and beat.follow:
+                    # The same opening, then the tricks that suit this passage.
+                    cuts = [shot[0] for shot in sequence[0]]+[sequence[1]]
+                    wanted = [level_of(beat.average(a, b)) for a, b in zip(cuts, cuts[1:])]
+                    tricks = engine.select(size, structure, first[0], wanted)
                 plan = sequence and fill(engine, *sequence, tricks[:count], structure, leads, top, ends, min(top, limit))
                 if plan:
                     tricky = sum(i is not None for i in plan['order'])
-                    results.append((score+.3*tricky, -start, plan))
+                    results.append((score+.3*tricky-plan.pop('unlike'), -start, plan))
             if results:
                 return max(results, key=lambda row: row[:2])[2]
     return None
@@ -486,8 +492,9 @@ def fill(engine, shots, end, tricks, structure, leads, top, loop=None, limit=1):
             _, _, value, stars = shots[k]
             # Free shots leave the music accents to the synced tricks.
             score = (value+.4*stars)*(1 if trick.sync else -.5)
-            # The best tricks belong to the strongest parts of the music.
-            score += (trick.stars-4)*(energy[k]-.5)
+            # A calm trick belongs to a calm part, a wild one to a strong part.
+            if engine.beat.follow:
+                score -= UNLIKE*abs(trick.level-level_of(energy[k]))
             score += min(0, pre+post-24)/8-.6*(trick.name in near(k))
             # Spread the tricks over the whole short.
             score -= .5*sum(chosen[j] is not None for j in (k-1, k+1) if 0 <= j < count)
@@ -525,10 +532,11 @@ def fill(engine, shots, end, tricks, structure, leads, top, loop=None, limit=1):
             return None
     pairs = [dict(clip=trick.index, beat=shots[k][1]/FPS, rating=shots[k][3])
              for k, (_, _, trick) in enumerate(chosen) if trick and trick.sync]
+    unlike = [abs(c[2].level-level_of(energy[k])) for k, c in enumerate(chosen) if c[2]]
     heard = dict(energy=energy, falls=[t-cuts[0] for t in engine.beat.falls if cuts[0] <= t < end]) if engine.beat.follow else {}
     if loop:
         heard['loop'] = loop[end]
-    return dict(heard, start=cuts[0], frames=end-cuts[0], fps=FPS, mode='adaptive', pairs=pairs,
+    return dict(heard, unlike=UNLIKE*sum(unlike)/len(unlike) if engine.beat.follow else 0, start=cuts[0], frames=end-cuts[0], fps=FPS, mode='adaptive', pairs=pairs,
                 segments=[c[0] for c in chosen], moves=[c[1] for c in chosen],
                 order=[c[2].index if c[2] else None for c in chosen],
                 hits=[t-cuts[0] for t, value, _ in engine.beat.range(cuts[0]+1, end) if value >= .5],

@@ -108,19 +108,26 @@ Copy new tracks to the source folder and click **Refresh music** in **03 Music**
 
 ### Mark and review
 
-1. Select a flight and press **M** at the most important instant of the action. Mark as many moments as you like across your flights. Rate them from 1 to 5 stars.
-2. Click **Review / edit**. Change the star rating here or directly in the list. Closing the dialog discards pending changes. Pause on the first clean frame and click **Set In**, then at the end of the move click **Set Out**. You can also enter **Before** and **After** in seconds. Each defaults to 2 seconds. Set Before to 0 to start on the trick. Use **Set trick** to move the sync point within the window, or type a new trick time to shift the window. Check **Replay window** and click **Save moment**.
-3. In **03 Music**, choose your track. Press **M** on the drops or accents and rate them. Switch a moment to **Free shot** to keep it between synced moments without assigning it a drop.
-4. Select **06 Edit** to see the matches, unassigned moments and shot counts by file. **Shuffle tied moments** varies the starting order within a rating and mode. The planner may settle on the same cut if it fits better.
+1. Select a flight and press **M** at the most important instant of the action. Mark as many moments as you like across your flights. Press **X** to play at double speed. The list follows the time of the flight, and the place of a moment in it decides nothing.
+2. Click **Review / edit**. Change the quality, from 1 to 5 stars, here, directly in the list or in 05 Identify. Closing the dialog discards pending changes. Pause on the first clean frame and click **Set In**, then at the end of the move click **Set Out**. You can also enter **Before** and **After** in seconds. Each defaults to 2 seconds. Set Before to 0 to start on the trick. Use **Set trick** to move the sync point within the window, or type a new trick time to shift the window. Check **Replay window** and click **Save moment**.
+3. In **03 Music**, choose your track. Press **M** where a trick must land. Switch a moment to **Free shot** to keep it between synced moments without assigning it a drop.
+4. Select **06 Edit** to see the matches, unassigned moments and shot counts by file. **Shuffle tied moments** makes another choice between moments of equal quality and energy, in the full edit and in the shorts. The planner may settle on the same cut if it fits better.
 5. Click **Preview edit**, then **Render →** and **Export MP4**. The preview follows the export aspect ratio with a maximum long edge of 640 pixels. Both use the original footage. The MP4 uses H.264 at CRF 18 and 30 fps, with AAC music.
 
 On the timeline the white dot follows playback. Click the track to seek, or a pin to pause on its marker. Brighter pins have higher ratings. The faint band shows the preferred window. Lock the window for strict limits. Hover over the pin for times and the rating. In the review dialog, the track zooms to the action for precise seeking. Click **Show full flight** to zoom out. **Quick guide** in the header gives a short walkthrough.
 
+## Delete a flight
+
+Copy every video of your goggles into one folder, then sort in FPV Cut. In **02 Mark**, **Delete…** moves the flight on screen to the Recycle Bin after a confirmation. Its moments and exclusions leave the project, and the next flight opens. To undo, restore the file from the Recycle Bin and open the project again. Once the project is saved, its moments do not come back. On a drive without a Recycle Bin, Windows warns you that the file would be deleted for good. The last flight of a project cannot be deleted.
+
 ## Prepare playback copies
+
+When the player cannot read your videos, as with most HDZero recordings, copies are made on their own as soon as the project opens, together with the crash scan. The flight on screen goes first. While you wait, the time beside the player shows how far its copy is.
+
 
 Use **Create all playback copies** in **01 Setup**. The selected flight runs first, followed by the other videos. The progress bar shows how many files have been processed. You can start marking footage while copies are being made. A failed file is listed under **Files to retry** and the rest of the batch continues. **Stop after this file** pauses the queue. Start it again to process missing copies. Named projects reuse copies when you reopen them. You can remove the .fpv-cut cache contents with the server closed to reclaim disk space. Leave the folder itself in place so generated outputs stay out of the media list.
 
-Video copies use H.264 at 15 fps within 320 × 180 pixels. Large MJPEG recordings use reduced-resolution decoding where supported. Return to **01 Setup** to switch between **Use original** and **Use playback copy** for the selected file. A playback error also offers a single-file fix in the player. Click a tick below the player to jump to a marker. The arrow buttons beside the filename switch files.
+Video copies use H.264 at 30 fps within 960 × 540 pixels, about 0.9 GB for an hour of flight. FPV Cut stops making copies when less than 2 GB would remain on the disk. The small copies made before 0.22 still play, and a better one replaces them when you open the flight. Large MJPEG recordings use reduced-resolution decoding where supported. Return to **01 Setup** to switch between **Use original** and **Use playback copy** for the selected file. A playback error also offers a single-file fix in the player. Click a tick below the player to jump to a marker. The arrow buttons beside the filename switch files.
 
 ## 03 · Music
 
@@ -129,11 +136,11 @@ Choose the track here. FPV Cut listens to it once, on your computer, in about te
 - **The track** — The colour and the white curve show the energy, from **Calm** to **Peak**. The height only shows the loudness. Click to move the playhead. The strip below shows eight seconds around it, with every hit: yellow for the bass and the kick, white for the others. Click a hit to stop right on it.
 - **What energy means** — It counts how much the sound moves: kicks, bass, drums, busy melodies. The volume of the file does not matter, so two tracks can be compared. A drum and bass drop is **Peak** and a slow piece without drums is **Calm**, even at the same volume. Heavily distorted guitars move little and can read too low: correct them.
 - **Energy of a part** — FPV Cut splits the track where its energy changes. Click a part and choose another level if you hear it differently. **Measured** forgets your correction. **Split at the playhead** lets you treat half of a part differently, and **Join with the part before** undoes it.
-- **Music accents** — Press **M** where a trick must land, and rate it. Each accent says what the music does there: **rises to**, **falls to**, or the level it stays in. Accents are optional for shorts. The full edit needs at least one.
-- **Found in the track** — The moments where the energy rises or falls and where the bass comes back. Tick **Bass hits** to add the strongest kicks and bass notes. Shorts already use all of them. **+ Accent** gives one the priority of a moment you marked yourself.
+- **Music accents** — Press **M** where a trick must land. An accent has no rating: the energy and the kicks of the track say how much it counts. Each accent says what the music does there: **rises to**, **falls to**, or the level it stays in. Accents are optional for shorts. The full edit needs at least one.
+- **Found in the track** — The moments where the energy rises or falls and where the bass comes back. Tick **Bass hits** to add the strongest kicks and bass notes. Shorts already use all of them. **+ Accent** makes a trick land there. While the track plays, the last moment reached is highlighted, among these and among your accents.
 - **Cutting speed** — The [Pace](#rhythm) of the shorts, and whether it follows the energy. The text shows the shot lengths this gives in your track.
 
-Changing track removes the accents and corrections of the previous one, after asking. **Save** keeps them in the project. The full edit follows the stars of your accents, not the energy.
+Changing track removes the accents and corrections of the previous one, after asking. **Save** keeps them in the project. The full edit follows the energy at each accent.
 
 ## 04 · Crash review
 
@@ -143,27 +150,34 @@ Choose **04 Crashes** to loop suspected impacts from every flight. Confirm creat
 
 ## 05 · Identify tricks
 
+Two ratings tell FPV Cut what to do with a moment.
+
+- **Quality**, from 1 to 5 stars, says how good the clip is. It is the same value as in 02 Mark. From 3★ a moment can enter a short, and 4–5★ come first.
+- **Energy**, from **Calm** to **Peak**, says where it belongs. It uses the levels of 03 Music. A long, slow flight close to the ground is calm. A fast, complex trick is a peak. FPV Cut suggests a level from the movement on screen around the moment. Click another one to correct it, and **Suggested** to go back. A trick in the open sky moves few pixels and can read too low.
+
+Quality decides first. Among good clips, each goes where the music has the same energy. When none has it, a good clip of the nearest energy is better than a weak clip of the right one. Between equal clips the liveliest comes first, then a draw that does not depend on the order of your list.
+
 Choose **05 Identify** to loop non-crash moments in file and time order. Click a preset to toggle it, or type a custom name and press Enter. Combine tags as needed. Use Next or Previous to move between clips. The count shows how many moments have at least one tag. Save your project before closing. Both review pages are optional.
 
-## 06 · Edit and 07 · Render
+## 06 · Edit, 07 · Effects and 08 · Render
 
-**06 Edit** builds and previews the full edit and the shorts. **07 Render** holds everything about the files: the look of the shorts and every export. The preview of a short follows you from one step to the other.
+**06 Edit** builds and previews the full edit and the shorts. **07 Effects** sets the slow motion, the zoom and the glitch of the shorts. **08 Render** holds everything about the files: layouts, titles and every export. The preview of a short follows you from one step to the other.
 
 During MP4 export the bar tracks encoded frames across all shots. For batches it shows the current file and the total count. Speed and remaining time are estimates based on elapsed time. The bar holds at 99% while files are finalized. Reusing an existing batch can finish immediately.
 
 ### Output size
 
-The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **07 Render → Full edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
+The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **08 Render → Full edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
 
 ## Adaptive editing (default)
 
-Mark the tricks and rate the music. Under **06 Edit**, choose **Adaptive** in the Full edit panel to use the local motion scan. Any flights still waiting for their scan will be checked now. The first pass may take a while, especially on high-resolution recordings. FPV Cut keeps motion and signal analysis in the project’s `.fpv-cut/analysis/` folder across restarts. Keep this folder when moving projects. Missing, invalid or outdated entries are recalculated. Use **Mark footage → Crash review → Reanalyse flight** to force a new scan. It works with FFmpeg alone, without a new Python dependency. Playback copies are optional.
+Mark the tricks and the music. Under **06 Edit**, choose **Adaptive** in the Full edit panel to use the local motion scan. Any flights still waiting for their scan will be checked now. The first pass may take a while, especially on high-resolution recordings. FPV Cut keeps motion and signal analysis in the project’s `.fpv-cut/analysis/` folder across restarts. Keep this folder when moving projects. Missing, invalid or outdated entries are recalculated. Use **Mark footage → Crash review → Reanalyse flight** to force a new scan. It works with FFmpeg alone, without a new Python dependency. Playback copies are optional.
 
 - **Adaptive** treats Before and After as preferences. Open **Review / edit**, check **Lock In / Out** and save to keep a particular trick inside its window. A locked shot may be shortened. Automatic inserts also avoid the locked window and the three seconds on each side. Other parts of that flight can still be used. The original times in your marker file never move automatically.
 - **Analog static** is filtered automatically. On the 30 fps output timeline the scanner looks for near-neutral color and dense, irregular grain throughout the central image. It excludes likely signal loss plus 0.1 seconds on both sides. Amber stripes on the flight and review timelines show these ranges after the first scan. The duration shown under **Full edit** includes the safety margin across scanned flights. A marker in these ranges stays editable. The filter applies to auto cuts, synced shots, free shots and extensions, including locked moments. Locking a window prevents extension and does not override the filter.
 - A clean monochrome scene can still be selected. Snow mixed with a visible scene or heavily tinted interference may escape detection. A very dense monochrome texture may occasionally be rejected. Check **Play cut** to review selections. The originals remain untouched. **Classic** ignores signal and movement filtering in the long edit. Background crash suggestions remain available.
 - For motion, the planner samples the center of the original picture ten times per second. It filters runs of very little image change lasting roughly 0.8 seconds and uses a tighter 0.5-second threshold when picking inserts and trimming energetic shots. It ignores uniform brightness changes and most border overlays. Very slow flight may look static, and vibration, analog interference or moving objects can look like motion. A crash in motion can still appear. Check **Play cut** for the selected range.
-- Musical energy comes from your star ratings. Between two 1–2★ accents the planner prefers a longer moving shot. Between two 4–5★ accents it aims for extra cuts on gaps of at least 4.5 seconds, often using inserts around 1.8 seconds. Mixed ratings use an intermediate pace. Space, locks and the available motion take priority.
+- The energy of the track sets the pace, one level higher on a kick. Between two accents on calm parts the planner prefers a longer moving shot. Between two accents on High or Peak parts it aims for extra cuts on gaps of at least 4.5 seconds, often using inserts around 1.8 seconds. Other parts use an intermediate pace. Each trick goes to the accent whose energy suits it. Space, locks and the available motion take priority.
 - The search tests several partial sequences at once, tries alternate clips and accents, and can fit free shots into other slots when necessary. Moving footage can fill gaps outside marked windows, even on flights without any markers. Turn off **Use unmarked flights for auto cuts** to limit the search to flights with at least one marker. The planner avoids reusing frames and keeps every matched trick on its assigned accent. If footage runs out, it can use fewer matches and a shorter music range. **Shot sequence** and **Full edit** show these decisions. The search is bounded and does not guarantee a global optimum.
 - Blue **Auto cut** rows are extra shots. **Extended** identifies a shot going beyond the preferred window. Use **Play cut** to inspect the actual source range and **Review / edit** to change a marker. Shots skipped for low motion remain editable. If no moving synced moment remains, mark a moving passage or choose **Classic**.
 - **Save** remembers the editing mode and locks. Projects without a mode open in Adaptive. Select **Classic** to reproduce the previous workflow.
@@ -181,7 +195,7 @@ Start with **Try auto cuts demo → 06 Edit → Review auto cuts**. The syntheti
 
 ## Classic editing
 
-Higher ratings take priority when choosing moments and accents. Among equally ranked alternatives the planner tries different pairings, including replacement candidates. It favors short actions before close accents, longer actions before wider gaps, and fresh ranges of source footage. Each synced marker stays on its assigned accent. Free shots use some of the space between accents. Move a free shot with its arrows under **Shot sequence** to fill a specific gap, even if the footage comes from a different file. Before and After are hard limits for all shots, including free shots. For a trick at 12 seconds with 0.5 seconds before and 3 after, the planner can only use footage from 11.50 to 15.00 seconds. A cut can be shorter. The planned source range is shown next to each shot. Timing is resolved to the 30 fps output grid. The trick frame itself is always included, even with zero After. If there is a gap, extend a safe edge, add a free shot between the two moments or adjust an accent.
+Better moments and stronger parts of the track take priority. Among equally ranked alternatives the planner tries different pairings, including replacement candidates. It favors short actions before close accents, longer actions before wider gaps, and fresh ranges of source footage. Each synced marker stays on its assigned accent. Free shots use some of the space between accents. Move a free shot with its arrows under **Shot sequence** to fill a specific gap, even if the footage comes from a different file. Before and After are hard limits for all shots, including free shots. For a trick at 12 seconds with 0.5 seconds before and 3 after, the planner can only use footage from 11.50 to 15.00 seconds. A cut can be shorter. The planned source range is shown next to each shot. Timing is resolved to the 30 fps output grid. The trick frame itself is always included, even with zero After. If there is a gap, extend a safe edge, add a free shot between the two moments or adjust an accent.
 
 The planner compares a limited number of alternatives to keep marking responsive. **Repeated footage** measures the portion of the proposed edit that shows source frames already used elsewhere in that edit. Showing the same second three times counts two repeated seconds. Zero reuse is green, less than 20% is amber, and 20% or more is red. Different files count as different sources, even if they contain identical images. Add moments from other parts of a flight or from other flights to give the planner more choices. If the footage cannot span the selected accents, the editor explains the spacing problem.
 
@@ -224,9 +238,9 @@ A video that starts again without a visible cut is often watched twice. **Seamle
 
 ### Rhythm
 
-From **Relaxed** up, every cut falls on a hit of the track, and so does every trick. Hits of the bass and the kick count most. An accent you marked always wins over a hit nearby, and the stars still say which ones count most.
+From **Relaxed** up, every cut falls on a hit of the track, and so does every trick. Hits of the bass and the kick count most. An accent you marked always wins over a hit nearby.
 
-**Follow the energy of the music** starts on. The pace you choose then applies to the strongest parts, and calmer parts get longer shots: about 1.4 times longer at **Medium**, up to 4 times at **Calm**. Speed-ups and zooms soften too, calm parts prefer flowing footage and the best tricks go to the strongest parts. When the music falls, a cut marks it and longer shots follow. Turn it off to keep one pace from start to end. When your flights have no long enough passages, shots are shortened a little.
+**Follow the energy of the music** starts on. The pace you choose then applies to the strongest parts, and calmer parts get longer shots: about 1.4 times longer at **Medium**, up to 4 times at **Calm**. Speed-ups and zooms soften too, calm parts prefer flowing footage and each trick goes to a part of its own energy. When the music falls, a cut marks it and longer shots follow. Turn it off to keep one pace from start to end. When your flights have no long enough passages, shots are shortened a little.
 
 | Pace | Average shot on the strongest parts | Highest speed |
 | --- | ---: | ---: |
@@ -237,7 +251,7 @@ From **Relaxed** up, every cut falls on a hit of the track, and so does every tr
 | **Frantic** | 0.75 s | ×2.4 |
 
 - Shots alternate between long, medium and quick ones. The tricks prefer the long ones.
-- **Speed up between tricks** starts a shot fast, returns to normal speed on the trick and leaves faster. A calm approach is sped up more than a wild one. The sequence shows the average speed of a shot, such as ×1.3. Nothing is slowed down.
+- **Speed up between tricks** starts a shot fast, returns to normal speed on the trick and leaves faster. A calm approach is sped up more than a wild one. The sequence shows the average speed of a shot, such as ×1.3.
 - Tricks alone rarely fill a quick short. The other shots are **Auto cuts**, chosen for their movement and placed so that the liveliest instant is on the beat. They stay clear of suspected crashes, of what follows the last one, and of the start and end of a recording. Replace or exclude the ones you do not like.
 - The tempo shown above the sequence is a guide. A track at 90 can read as 180. The cuts follow the hits, not this number.
 - A track without clear hits, or too little moving footage, gives longer shots. A note says so.
@@ -252,9 +266,17 @@ The other shorts of the batch keep their sequence.
 - In **Focus and Triptych**, the sequence also lists the videos **▲ Top** and **▼ Bottom**, under the shot they appear with. During the preview, what is on screen is highlighted. **Replace**, **Exclude** and the other buttons work on each of them.
 - Click a time in the sequence to jump there in the preview.
 
+### Effects
+
+**07 Effects** applies to all your shorts. Cuts, tricks and music stay in place, so nothing is rebuilt. Pick a short and preview it there. The full edit has no effects.
+
+- **Slow motion** shows the landing of a trick at half speed, then returns to normal. The shot keeps its length and simply shows a little less of the flight. It applies to marked tricks of **High** or **Peak** energy, in flights recorded at 60 pictures per second, so every picture is a real one. **Length** goes from **Short** to **Long**. The page lists where the chosen short slows down. Shots that are too short, and the place where a loop joins, keep their speed. In a preview, a flight whose original is not ready yet uses its playback copy, which moves less smoothly than the export.
+- **Zoom on impact** enlarges the middle picture when the action lands, by 7, 12 or 19%, then lets go. Each cut gets a smaller one.
+- **Glitch** is described below.
+
 ### Vertical layouts
 
-In **07 Render**, tick one or more **Layouts** for every short, or the boxes of one short under **Your files**. Each ticked layout becomes its own file, such as `Night Flight_01_focus.mp4` and `Night Flight_01_triptych.mp4`. Use **View** to switch between versions. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
+In **08 Render**, tick one or more **Layouts** for every short, or the boxes of one short under **Your files**. Each ticked layout becomes its own file, such as `Night Flight_01_focus.mp4` and `Night Flight_01_triptych.mp4`. Use **View** to switch between versions. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
 
 | Layout | Picture | Width kept, 4:3 camera | Width kept, 16:9 camera |
 | --- | --- | ---: | ---: |
@@ -269,12 +291,12 @@ Every shot fills its band without stretching or bars, even when a short mixes fo
 | Slider | What happens |
 | --- | --- |
 | **Rare**, **Now and then** | A passage before some of the strongest tricks |
-| **Every trick** (default) | A passage before each trick or 4–5★ accent, when a cut or an accent gives it at least one second |
+| **Every trick** (default) | A passage before each trick, or an accent on a strong part, when a cut or an accent gives it at least one second |
 | **Often**, **Very often** | More changes in between, on your accents and on the hits of the track. At the **Calm** pace, on even parts of the time between two accents |
 
 The slider under **Look** applies to every short. The one under the preview changes a single short. The strip below it shows the Triptych passages in blue. Click it to jump there in the preview. For no change at all, tick **Focus** instead.
 
-**Zoom on impact** enlarges the middle picture by 12% when the action lands, then lets go in a third of a second. Each cut gets a smaller one. **More contrast** gives the middle picture deeper blacks and stronger colours. The outer bands stay as they are. Neither applies to the full edit.
+**More contrast** gives the middle picture deeper blacks and stronger colours. The outer bands stay as they are. Neither applies to the full edit.
 
 **Glitch** marks the first frame, the cuts, the changes of layout, the drops and the end with a burst of five to eight frames. Colours split by a few pixels, some lines slip and the grain rises, softer on calm music. Nothing glitches from one frame before a trick lands to a fifth of a second after it. Bursts are at least a third of a second apart and do not change the brightness. A trace of grain stays between them. The preview shows the same bursts as the export. **Glitch strength** goes from **Light** to **Extreme**: colours split further, more and thicker lines slip, grain and bursts grow. **Medium** is the default. Files are two to four times larger with it.
 

@@ -2,6 +2,7 @@
 import subprocess
 from bisect import bisect_right
 from collections import deque
+from functools import cached_property
 from itertools import accumulate
 from pathlib import Path
 
@@ -19,6 +20,11 @@ Y_SIZE = WIDTH * (HEIGHT + PAD)
 C_SIZE = Y_SIZE // 4
 FRAME_SIZE = Y_SIZE + 2*C_SIZE
 CHROMA = WIDTH * HEIGHT // 4
+# Average change on screen where the next energy level begins: Easy, Medium, High,
+# Peak. Set on real flights: a cinematic pass is Easy, a flip or a swoop Peak.
+LEVELS = 6.5, 9, 11, 13.5
+AROUND = 24             # Frames read on each side of a moment
+GRID = 15               # One level every half second
 NEUTRAL = bytes(int(abs(x-128) <= 10) for x in range(256))
 FULL = bytes(max(0,min(255,round((x-16)*255/219))) for x in range(256))
 # Sample 16 neighborhoods in each of 54 tiles. Use the same coordinates
@@ -138,12 +144,26 @@ class Motion:
         idx = bisect_right(ranges, (marker, self.end+1))-1
         return ranges[idx] if idx >= 0 and marker < ranges[idx][1] else None
 
+    @cached_property
+    def levels(self):
+        """Energy of the flying every half second, from 1 to 5 like the music."""
+        return [1+sum(self.strength(t-AROUND, t+AROUND) >= edge for edge in LEVELS)
+                for t in range(0, self.end+GRID, GRID)]
+
+    def level(self, frame):
+        return self.levels[min(len(self.levels)-1, (frame+GRID//2)//GRID)]
+
     def strength(self, a, b):
         i, j = max(0, a//STEP), min(len(self.energy)-1, b//STEP)
         return (self.energy[j]-self.energy[i])/(j-i) if j>i else 0
 
 
-def scan(ffmpeg, path, end, lowres=False, report=None):
+def scan(ffmpeg, path, end, lowres=False, report=None, copy=(), background=False):
+    """Measure the movement of a flight.
+
+    copy holds the FFmpeg options of a second output, the playback copy. Reading
+    a flight is nearly all of the work, so making both at once costs little more.
+    """
     # Decode once. The top part of each YUV frame retains fine grain at
     # every output tick. Select a smaller area-averaged view for movement
     # every third tick. Stacking the two views keeps them synchronized.
@@ -158,10 +178,10 @@ def scan(ffmpeg, path, end, lowres=False, report=None):
     if lowres:
         args += ['-lowres:v', '1']
     args += ['-i', str(path), '-map', '0:v:0', '-an', '-vf', vf, '-fps_mode', 'passthrough',
-             '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1']
+             '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1', *map(str, copy)]
     scores, flags = [], bytearray()
     history = deque(maxlen=4)
-    with processes.start(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+    with processes.start(args, background=background, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         while True:
             frame = proc.stdout.read(FRAME_SIZE)
             if len(frame) != FRAME_SIZE:
@@ -185,8 +205,10 @@ def scan(ffmpeg, path, end, lowres=False, report=None):
             history.append(sample)
         code = proc.wait()
     if code or not flags:
-        if lowres:
-            return scan(ffmpeg, path, end, report=report)
+        if copy:
+            Path(copy[-1]).unlink(missing_ok=True)
+        if lowres or copy:
+            return scan(ffmpeg, path, end, report=report, background=background)
         raise ValueError(f'Could not scan motion in {Path(path).name}. Check the file or use Classic.')
     return Motion(scores, end, flags)
 

@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 
+import effects
 import identity
 from framing import check_setting
 from music import check_energy
@@ -53,7 +54,8 @@ def validate(data, media):
         return type(x) in (float,int) and 0 <= x < 1e12 and math.isfinite(x)
     def marker(c):
         return (isinstance(c,dict) and number(c.get('t')) and
-                type(c.get('rating',3)) is int and 1 <= c.get('rating',3) <= 5)
+                type(c.get('rating',3)) is int and 1 <= c.get('rating',3) <= 5 and
+                (c.get('energy') is None or type(c['energy']) is int and 1 <= c['energy'] <= 5))
     for c in data['clips']:
         if not marker(c) or not isinstance(c.get('label',''),str) or not isinstance(c.get('sync',True),bool):
             raise ValueError('Invalid flight moment.')
@@ -85,6 +87,8 @@ def validate(data, media):
     if type(data.get('reviewTolerance',0)) not in (int,float) or not 0 <= data.get('reviewTolerance',0) <= 1:
         raise ValueError('Invalid review tolerance.')
     check_energy(data.get('energy', {}))
+    if type(data.get('draw',0)) is not int or not 0 <= data.get('draw',0) < 2**31:
+        raise ValueError('Invalid shuffle.')
     history = data.get('cutHistory', [])
     if not isinstance(history,list):
         raise ValueError('Invalid review history.')
@@ -102,7 +106,7 @@ def validate(data, media):
     for setting in formats.values():
         check_setting(setting)
     check_compositions(data.get('compositions', {}))
-    keys = ('framing','compositions','cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','crashReviews','shortOptions','energy')
+    keys = ('framing','compositions','cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','draw','crashReviews','shortOptions','energy')
     return {key:data[key] for key in keys if key in data}
 
 
@@ -119,8 +123,9 @@ def check_options(options):
         raise ValueError(f'Pace must be a whole number from 1 to {max(PACES)}.')
     chosen_layouts(options, {})
     switching(options, {})
-    if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse','speed','follow','loop','zoom','contrast')):
+    if any(type(options.get(k,False)) is not bool for k in ('includeCrashes','diversity','avoidReuse','speed','follow','loop','contrast')):
         raise ValueError('Invalid short option.')
+    effects.check(options)
     identity.check(options)
 
 
@@ -217,9 +222,10 @@ class Document:
             if tmp:
                 tmp.unlink(missing_ok=True)
 
-    def proxy(self, source, suffix):
+    def proxy(self, source, suffix, version=2):
+        """Where a playback copy goes. Version 1 had 320 x 180 pictures, before 0.22."""
         stat = source.stat()
-        key = json.dumps(['proxy-v1',str(source),stat.st_size,stat.st_mtime_ns]).encode()
+        key = json.dumps([f'proxy-v{version if suffix == ".mp4" else 1}',str(source),stat.st_size,stat.st_mtime_ns]).encode()
         return subfolder(self.directory, '.fpv-cut')/(hashlib.sha256(key).hexdigest()+suffix)
 
     def unused(self, folder, ends):

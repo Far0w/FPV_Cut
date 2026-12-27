@@ -30,26 +30,32 @@ import recent
 from places import ROOT
 import plan_store
 import transport
+import ties
+import trash
 from shorts import Shorts, variants
 from tags import vocabulary, remember_tags
 from motion import scan
+import effects
 import framing
 import identity
 import moves
 import vertical
 from rhythm import stretch
-from music import LEVELS, Music, check_energy, levels
+from music import LEVELS, Music, check_energy, corrected, levels
 from adaptive import Adaptive
 from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges, rejected_rows, replace_local
 from project_files import (Document, FootageError, FORMAT, LIMIT, check_options, project_media, read_document,
                            validate, subfolder)
 
-VERSION = '0.21.0'
+VERSION = '0.22.0'
 WEB = ROOT/'fpvcut'/'web'
 DEMOS = ROOT/'demos'
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
 SPARE = 2*1024**3        # Disk space left to everything else
+COPY_RATE = 350_000       # Bytes in a second of playback copy, on noisy footage
 BLEND = .08              # Seconds of music shared by both ends of a loop
+# Options that only change the rendering, never the planned sequence.
+LOOK = ('layout', 'layouts', 'switching', 'contrast', *effects.KEYS, *identity.KEYS)
 AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
 
 
@@ -70,8 +76,37 @@ def transport_stream(path):
     return False
 
 
+def accent_times(data):
+    """Projects made before 0.22 also gave stars to the accents. The track decides now."""
+    return [b['t'] if isinstance(b, dict) else b for b in data.get('beats', [])]
+
+
 class NoSpace(OSError):
     """The disk is full, or about to be."""
+
+
+class Turns:
+    """Let two copies run at once. The latest request goes first.
+
+    Someone who skips through the flights waits for the one on screen, not for
+    all those they have already left.
+    """
+    def __init__(self, limit=2):
+        self.free, self.waiting, self.change = limit, [], threading.Condition()
+
+    def __enter__(self):
+        ticket = object()
+        with self.change:
+            self.waiting.append(ticket)
+            self.change.wait_for(lambda: self.free and self.waiting[-1] is ticket)
+            self.waiting.pop()
+            self.free -= 1
+            self.change.notify_all()
+
+    def __exit__(self, *error):
+        with self.change:
+            self.free += 1
+            self.change.notify_all()
 
 
 class Project:
@@ -96,7 +131,7 @@ class Project:
             self.media.append({'name': name, 'kind': 'video' if ext in VIDEO else 'audio', 'size': path.stat().st_size})
         self.media.sort(key=lambda m: (Path(m['name']).name.casefold(), m['name'].casefold(), m['name']))
         self.reference = next((m['name'] for m in self.media if m['kind']=='video'), None)
-        self.proxy_lock = threading.Lock()
+        self.proxy_lock, self.turns = threading.Lock(), Turns()
         self.headers = {}
         self.used = {}
         self.scanning = {}
@@ -109,6 +144,7 @@ class Project:
         self.review_base = self.review_prefix = None
         self.review_warning = ''
         self.scan_locks = {m['name']:threading.Lock() for m in self.media if m['kind']=='video'}
+        self.copy_locks = {name:threading.Lock() for name in self.scan_locks}
         self.short_batch = None
         self.short_edits = {}
         self.plans = plan_store.empty()
@@ -134,12 +170,12 @@ class Project:
             if path.suffix.lower() not in AUDIO or not path.is_file():
                 continue
             name = path.relative_to(self.root).as_posix()
-            if name not in self.paths and self.root in path.resolve().parents:
+            if all(m['name'] != name for m in self.media) and self.root in path.resolve().parents:
                 self.paths[name] = path
                 self.media.append({'name':name,'kind':'audio'})
         return self.media
 
-    def run(self, args, *, cwd=None, expected=None, report=None):
+    def run(self, args, *, cwd=None, expected=None, report=None, background=False):
         command = [self.ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y']
         if expected or report:
             command.extend(['-progress', 'pipe:1', '-nostats'])
@@ -147,7 +183,7 @@ class Project:
         frames = None
         # Drain progress continuously, with stderr separate to avoid pipe deadlocks.
         with tempfile.TemporaryFile() as errors, processes.start(
-                command, stdout=subprocess.PIPE, stderr=errors, cwd=cwd) as proc:
+                command, background=background, stdout=subprocess.PIPE, stderr=errors, cwd=cwd) as proc:
             for line in proc.stdout:
                 if line.startswith(b'frame='):
                     frames = int(line.split(b'=')[1])
@@ -335,6 +371,13 @@ class Project:
                 self.tracks[name] = stamp, Music(*found) if found else None
             return self.tracks[name][1]
 
+    def weigh(self, data, follow=True):
+        """The accents, with the strength of the track at each one, from 1 to 5."""
+        times = accent_times(data)
+        heard = self.listen(data['music']) if times and follow else None
+        parts = corrected(heard.sections, data.get('energy',{}).get('levels',[])) if heard else ()
+        return [dict(t=t, rating=heard.weight(t, parts) if heard else 3) for t in times]
+
     def music_view(self, name):
         """What the Music step draws. Times in seconds."""
         if not any(m['name'] == name and m['kind'] == 'audio' for m in self.media):
@@ -405,63 +448,175 @@ class Project:
             raise ValueError('Open a folder with at least one video.')
         return self.video_info(self.reference)[:2]
 
-    def proxy_path(self, index):
+    def proxy_path(self, index, version=2):
         item = self.media[index]
         suffix = '.m4a' if item['kind']=='audio' else '.mp4'
         if self.document:
-            dest = self.document.proxy(self.paths[item['name']],suffix)
+            dest = self.document.proxy(self.paths[item['name']],suffix,version)
             if dest.is_symlink():
                 raise ValueError('Unexpected playback copy link.')
             return dest
         return self.cache/f'proxy-{index}{suffix}'
 
+    def playable(self, index):
+        """The best copy there is: the small ones made before 0.22 still help."""
+        dest = self.proxy_path(index)
+        return dest if dest.is_file() else self.proxy_path(index, 1)
+
     def copies(self):
-        return {i:f'proxy-{i}'+('.m4a' if m['kind']=='audio' else '.mp4')
-                for i,m in enumerate(self.media) if self.proxy_path(i).is_file()}
+        found = {}
+        for i,m in enumerate(self.media):
+            if m['name'] in self.paths and self.playable(i).is_file():
+                name = f'proxy-{i}'+('.m4a' if m['kind']=='audio' else '.mp4')
+                found[i] = name if self.proxy_path(i).is_file() else name+'?old'
+        return found
+
+    def adopt_copies(self, before):
+        """Move the copies made while the project had no folder into it."""
+        for i,path in before.items():
+            if path.is_file():
+                self.settle(path, self.proxy_path(i))
+
+    @staticmethod
+    def settle(stage, dest):
+        """Give a finished copy its name, even on another disk."""
+        if stage.parent != dest.parent:
+            near = dest.with_name(secrets.token_hex(12)+dest.suffix)
+            shutil.move(stage, near)
+            stage = near
+        os.replace(stage, dest)
+
+    def copy_options(self, name):
+        """Decoder options, then the options that make a playback copy.
+
+        540 lines are enough to judge a flight, and 30 pictures per second are
+        those of the edit. A key frame every second keeps seeking quick.
+        """
+        width, height, codec = self.video_info(name)
+        decoder = ['-lowres:v', '1'] if codec == 'mjpeg' and max(width, height) >= 1920 else []
+        vf = (f"fps={FPS}:round=up,"
+              "scale='max(2,2*trunc(min(960,min(iw,540*dar))/2))':"
+              "'max(2,2*trunc(min(540,min(iw/dar,960/dar))/2))':flags=fast_bilinear,setsar=1")
+        if name in self.ts_locks:
+            vf = 'setpts=PTS-STARTPTS,'+vf
+        return decoder, ['-map', '0:v:0', '-an', '-vf', vf, '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+                         '-preset', 'superfast', '-crf', '30', '-threads', '2', '-g', str(FPS)]
+
+    def check_room(self, name):
+        """Refuse a copy that would fill the disk."""
+        need = min(self.paths[name].stat().st_size, COPY_RATE*self.duration(name))
+        free = shutil.disk_usage(self.proxy_path(self.index(name)).parent).free
+        if free < need+SPARE:
+            raise NoSpace(f'Not enough disk space for a playback copy. Free about {math.ceil((need+SPARE-free)/1024**3)} GB, then try again.')
+
+    def index(self, name):
+        return next(i for i,m in enumerate(self.media) if m['name'] == name)
+
+    def has_copy(self, name):
+        return self.proxy_path(self.index(name)).is_file()
+
+    def store_copy(self, name, stage):
+        """Keep a finished copy, in place of the small one of an older version."""
+        with self.proxy_lock:
+            index = self.index(name)
+            if name not in self.paths or not stage.is_file() or not stage.stat().st_size:
+                raise ValueError(f'No playback frames for {name}.')
+            self.settle(stage, self.proxy_path(index))
+            if self.document:
+                try:
+                    self.proxy_path(index, 1).unlink(missing_ok=True)
+                except OSError:
+                    pass  # Still in the player. Small enough to stay.
 
     def playback_copy(self, index):
         if type(index) is not int or not 0 <= index < len(self.media):
             raise ValueError('Unknown media file.')
         item = self.media[index]
         name = item['name']
-        audio = item['kind'] == 'audio'
-        dest = self.proxy_path(index)
-        url = f'proxy-{index}{dest.suffix}'
-        with self.proxy_lock:
-            if dest.exists():
-                return url
-            stage = dest.with_name(secrets.token_hex(12) + dest.suffix)
-            source = self.readable(name)
-            decoder = []
-            if audio:
-                options = ['-vn', '-c:a', 'aac']
-            else:
-                width, height, codec = self.video_info(name)
-                if codec == 'mjpeg' and max(width, height) >= 640:
-                    decoder = ['-lowres:v', '2']
-                # Reduce temporal resolution before scaling and encoding. The
-                # input time base stays intact for placing markers on originals.
-                vf = ("fps=15:round=up,"
-                      "scale='max(2,2*trunc(min(320,min(iw,180*dar))/2))':"
-                      "'max(2,2*trunc(min(180,min(iw/dar,320/dar))/2))':flags=fast_bilinear,setsar=1")
-                if name in self.ts_locks:
-                    vf = 'setpts=PTS-STARTPTS,'+vf
-                options = ['-filter_threads', '1', '-map', '0:v:0', '-an', '-vf', vf, '-c:v', 'libx264',
-                           '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', '-crf', '31', '-threads', '2', '-g', '15']
-            try:
-                args = ['-i', source, *options, stage]
+        if name not in self.paths:
+            raise ValueError(f'{name} is no longer in the folder.')
+        url = f'proxy-{index}{self.proxy_path(index).suffix}'
+        if item['kind'] == 'audio':
+            with self.proxy_lock:
+                dest = self.proxy_path(index)
+                if not dest.is_file():
+                    self.make_copy(name, ['-vn', '-c:a', 'aac'], dest)
+            return url
+        with self.turns:
+            if not self.has_copy(name):
+                self.check_room(name)
                 try:
-                    self.run([*decoder, *args])
-                except ValueError:
-                    if not decoder:
-                        raise
-                    self.run(args)
-                if not stage.stat().st_size:
-                    raise ValueError(f'No playback frames for {name}.')
-                os.replace(stage, dest)
-            finally:
-                stage.unlink(missing_ok=True)
+                    # A flight that was never analysed gets both at once.
+                    self.scan_motion(name, copy=True)
+                except (OSError, ValueError):
+                    pass  # The copy may still work, and the scan reports its own error.
+            with self.copy_locks[name]:
+                if not self.has_copy(name):
+                    decoder, options = self.copy_options(name)
+                    try:
+                        self.make_copy(name, options, None, decoder)
+                    except ValueError:
+                        if not decoder:
+                            raise
+                        self.make_copy(name, options, None)
         return url
+
+    def make_copy(self, name, options, dest, decoder=(), background=False):
+        """Encode a playback copy. Without dest, it is the copy of a video."""
+        stage = self.cache/(secrets.token_hex(12)+(dest.suffix if dest else '.mp4'))
+        frames = max(1, self.duration(name)*FPS) if not dest else 1
+        try:
+            self.run([*decoder, '-i', self.readable(name), *options, stage], background=background,
+                     report=None if dest else lambda done: self.scanning.update({name:min(1, done/frames)}))
+            if dest:
+                self.settle(stage, dest)
+            else:
+                self.store_copy(name, stage)
+        finally:
+            self.scanning.pop(name, None)
+            stage.unlink(missing_ok=True)
+
+    def remove(self, name):
+        """Send a flight to the Recycle Bin and forget it."""
+        if name not in self.scan_locks or name not in self.paths:
+            raise ValueError('Choose a video from this folder.')
+        if self.demo or self.root == DEMOS or DEMOS in self.root.parents:
+            raise ValueError('The demo footage stays in place.')
+        if sum(m['kind'] == 'video' and m['name'] in self.paths for m in self.media) < 2:
+            raise ValueError('This is the only flight of the project. It stays in place.')
+        index, path = self.index(name), self.paths[name]
+        made = [self.proxy_path(index), self.proxy_path(index, 1)] + [d for d,(_, n) in self.copied.items() if n == name]
+        if self.document:
+            made.append(analysis_cache.location(self.document, name))
+        for attempt in range(6):
+            # A scan that was stopped may start again once, without its copy.
+            processes.release(path)
+            try:
+                trash.recycle(path)
+                break
+            except OSError:
+                if attempt == 5 or not path.exists():
+                    raise
+                time.sleep(.3)
+        # The numbers of the other files must not change under the page.
+        del self.paths[name]
+        if self.document:
+            trash.record(subfolder(self.document.directory,'.fpv-cut'), name)
+        with self.disk:
+            self.copied = {d:v for d,v in self.copied.items() if v[1] != name}
+        for file in made:
+            try:
+                file.unlink(missing_ok=True)
+            except OSError:
+                pass  # Still in the player. Only a copy.
+        self.motion.pop(name, None)
+        self.reference = next(m['name'] for m in self.media if m['kind']=='video' and m['name'] in self.paths)
+        self.plan_key = self.review_base = self.review_prefix = self.short_batch = None
+        return dict(name=name)
+
+    def flights(self):
+        """Every flight that is still there."""
+        return [name for name in self.scan_locks if name in self.paths]
 
     def frame(self, name, t, extensions):
         if name not in self.paths or self.paths[name].suffix.lower() not in extensions:
@@ -477,7 +632,8 @@ class Project:
         stat = self.paths[name].stat()
         return f'{stat.st_size}-{stat.st_mtime_ns}'
 
-    def scan_motion(self, name, force=False):
+    def scan_motion(self, name, force=False, copy=False, background=False):
+        """The movement of a flight. With copy, also make its playback copy on the way."""
         if name not in self.scan_locks:
             raise ValueError('Choose a video from this folder.')
         path = self.paths[name]
@@ -494,14 +650,29 @@ class Project:
             if track is None:
                 w, _, codec = self.video_info(name)
                 end = math.floor(self.duration(name) * FPS)
+                stage = self.cache/(secrets.token_hex(12)+'.mp4')
+                # Motion JPEG is read at another size for each purpose.
+                both = copy and codec != 'mjpeg' and not self.has_copy(name)
+                try:
+                    if both and background:
+                        self.check_room(name)
+                except OSError:
+                    both = False
                 try:
                     track = scan(self.ffmpeg, self.readable(name), end, w>=640 and codec=='mjpeg',
-                                 lambda frames: self.scanning.update({name:min(1, frames/max(1, end))}))
+                                 lambda frames: self.scanning.update({name:min(1, frames/max(1, end))}),
+                                 [*self.copy_options(name)[1], stage] if both else (), background)
+                    if both:
+                        try:
+                            self.store_copy(name, stage)
+                        except (OSError, ValueError):
+                            pass  # Tried again on its own.
                 except ValueError as err:
                     self.unreadable[name] = stamp, str(err)
                     raise
                 finally:
                     self.scanning.pop(name, None)
+                    stage.unlink(missing_ok=True)
                 status = 'Saved to disk' if analysis_cache.store(self.document,name,stamp,track) else 'In memory'
             self.scan_status[name] = status
             self.motion[name] = stamp, track
@@ -511,6 +682,20 @@ class Project:
                 self.plans = plan_store.empty()
             return track
 
+    def scan_flight(self, name, copy):
+        """What the page asks for on its own: never in the way of anything else."""
+        track = self.scan_motion(name, copy=copy, background=True)
+        # The analysis may come from the disk, without a copy beside it.
+        if copy and not self.playable(self.index(name)).is_file():
+            try:
+                with self.copy_locks[name]:
+                    if not self.has_copy(name):
+                        self.check_room(name)
+                        self.make_copy(name, self.copy_options(name)[1], None, background=True)
+            except (OSError, ValueError):
+                pass  # Opening the flight tries again and tells why.
+        return track
+
     def store_scans(self):
         for name in list(self.motion):
             with self.scan_locks[name]:
@@ -519,13 +704,14 @@ class Project:
                     self.scan_status[name] = 'Saved to disk'
 
     def plan(self, data):
-        clips = data['clips']
-        beats = [dict(t=b) if isinstance(b, (int, float)) else b for b in data['beats']]
+        clips, draw = data['clips'], data.get('draw',0)
+        beats = [dict(t=t) for t in accent_times(data)]
+        check_energy(data.get('energy',{}))
         mode = data.get('mode','adaptive')
         if mode not in ('adaptive','classic'):
             raise ValueError('Unknown editing mode.')
         marked = {c['name'] for c in clips}
-        names = sorted(self.scan_locks if mode=='adaptive' and data.get('allFlights',True) else marked)
+        names = sorted(self.flights() if mode=='adaptive' and data.get('allFlights',True) else marked)
         stamps = []
         for name in names+[data['music']]:
             if name not in self.paths:
@@ -535,7 +721,7 @@ class Project:
         # 0.13 API clients can still submit a direct list of blocked ranges.
         legacy = data.get('reviewExclusions', []) if mode=='adaptive' else []
         fixed = data.get('reviewPairs') if legacy else None
-        base = json.dumps([mode,clips,beats,data['music'],stamps,legacy,fixed,data.get('excludeCrashes',False)],sort_keys=True)
+        base = json.dumps([mode,clips,beats,data['music'],stamps,legacy,fixed,data.get('excludeCrashes',False),draw,data.get('energy',{}).get('levels',[])],sort_keys=True)
         key = json.dumps([base,rows])
         if key == self.plan_key:
             return self.last_plan
@@ -551,6 +737,7 @@ class Project:
         anchors = [self.frame(data['music'], b['t'], AUDIO)[0] for b in beats]
         if len(set(anchors)) != len(anchors):
             raise ValueError('Two music accents fall on the same frame.')
+        beats = self.weigh(data)
         music_end = math.floor(self.duration(data['music']) * FPS)
         initial = list(legacy)
         if data.get('excludeCrashes'):
@@ -571,7 +758,7 @@ class Project:
             self.step('Matching tricks with the music')
             def prepare():
                 filtered = {n:filtered_track(t,blocked.get(n)) for n,t in tracks.items()}
-                engine = Adaptive(clips,beats,points,anchors,music_end,filtered)
+                engine = Adaptive(clips,beats,points,anchors,music_end,filtered,draw)
                 for i,(frame,_) in enumerate(points):
                     if any(a<=frame<b for a,b in blocked.get(clips[i]['name'],())):
                         engine.excluded[i] = 'Excluded range or crash'
@@ -637,7 +824,7 @@ class Project:
                 plan_store.put(self.plans,'long',stored_key,rows=rows,built=built,first=first,plan=plan)
                 plan_store.store(self.document,self.plans)
         else:
-            plan = Placement(clips, beats, points, anchors, music_end).optimize()
+            plan = Placement(clips, beats, points, anchors, music_end, draw).optimize()
             if not plan['error']:
                 try:
                     verify_ranges(plan['segments'], exclusions(initial+rows,self.paths))
@@ -683,17 +870,16 @@ class Project:
 
     def plan_shorts(self, data):
         clips = data['clips']
-        beats = [b if isinstance(b,dict) else {'t':b} for b in data['beats']]
+        beats, draw = accent_times(data), data.get('draw',0)
         check_options(data.get('shortOptions',{}))
-        # These only change the rendering, never the planned sequence.
         options = {k:v for k,v in data.get('shortOptions',{}).items()
-                   if k not in ('layout','layouts','switching','zoom','contrast',*identity.KEYS)}
+                   if k not in LOOK}
         paced = PACES[options.get('pace',1)]
         if not clips or not beats and not paced:
             raise ValueError('Mark flight moments and music accents first.')
         marked = {c['name'] for c in clips}
         # Quick cuts need more footage than the marked flights may hold.
-        names = sorted(self.scan_locks if paced and data.get('allFlights',True) else marked)
+        names = sorted(self.flights() if paced and data.get('allFlights',True) else marked)
         music = data['music']
         stamps = []
         for name in names+[music,self.reference]:
@@ -703,8 +889,8 @@ class Project:
             stamps.append((name,stat.st_size,stat.st_mtime_ns))
         blocked = exclusions(rejected_rows(data),self.paths)
         check_energy(data.get('energy',{}))
-        energy = data.get('energy',{}).get('levels',[]) if paced else []
-        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked,energy)
+        energy = data.get('energy',{}).get('levels',[])
+        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked,energy,draw)
         if data.get('batchId') and data['batchId'] != digest:
             raise ValueError('The footage or settings changed. Build the shorts again.')
         engine = None
@@ -713,7 +899,7 @@ class Project:
             if not engine:
                 self.open_sources({*marked,music})
                 points = [self.frame(c['name'],c['t'],VIDEO) for c in clips]
-                anchors = [self.frame(music,b['t'],AUDIO)[0] for b in beats]
+                anchors = [self.frame(music,t,AUDIO)[0] for t in beats]
                 end = math.floor(self.duration(music)*FPS)
                 tracks = {}
                 for i,name in enumerate(names):
@@ -725,7 +911,7 @@ class Project:
                             raise
                 heard = self.listen(music) if paced else None
                 self.step('Building the shorts')
-                engine = Shorts(clips,points,beats,anchors,end,tracks,options,blocked,heard,energy)
+                engine = Shorts(clips,points,self.weigh(data,options.get('follow',True)),anchors,end,tracks,options,blocked,heard,energy,draw)
             return engine
         batch = self.short_batch
         if not batch or batch['id']!=digest:
@@ -804,25 +990,32 @@ class Project:
             raise ValueError('Tick this layout first.')
         choice = data.get('compositions', {}).get(plan['key'], {})
         options = data.get('shortOptions', {})
-        effects = {k:options.get(k, True) for k in ('zoom', 'contrast')}
+        style = dict(contrast=options.get('contrast', True))
+        if options.get('zoom', True):
+            style['zoom'] = effects.ZOOMS[options.get('zoomLevel', effects.LEVEL)]
         # Where the action lands: FPV Cut's own passages know it, marks tell the rest.
         cuts = [sum(n for _,_,n in plan['segments'][:k]) for k in range(len(plan['segments']))]
         speeds = plan.get('moves') or [None]*len(cuts)
         marks = {i:self.frame(data['clips'][i]['name'], data['clips'][i]['t'], VIDEO)[0] for i in plan['order'] if i is not None}
-        landings = [cut+(move[0] if move else marks[i]-start) for cut,move,i,(_,start,_) in
-                    zip(cuts, speeds, plan['order'], plan['segments']) if move or i is not None]
+        places = [move[0] if move else marks[i]-start if i is not None else None
+                  for move,i,(_,start,_) in zip(speeds, plan['order'], plan['segments'])]
+        landings = [cut+at for cut,at in zip(cuts, places) if at is not None]
+        if options.get('slow', False):
+            energies = [None if i is None else ties.level(data['clips'][i], self.scan_motion(data['clips'][i]['name']))
+                        for i in plan['order']]
+            rates = [self.video_shape(name)[1] for name,_,_ in plan['segments']]
+            style['slow'] = effects.slow(plan, places, energies, rates, options.get('slowLevel', effects.LEVEL))
 
         def look(passages=()):
             return identity.describe(options, choice, plan, number, landings, passages)
         if layout == 'original':
             width, height = self.output_size()
-            return dict(effects=effects, layout=layout, width=width, height=height, outer=[], passages=[], pictures={}, look=look())
+            return dict(effects=style, layout=layout, width=width, height=height, outer=[], passages=[], pictures={}, look=look())
         names = {name for name,_,_ in plan['segments']}
         outer, passages = [], []
         if layout == 'triptych':
             clips = data['clips']
-            beats = [b if isinstance(b, dict) else dict(t=b) for b in data.get('beats', [])]
-            beats = [(round(b['t']*FPS)-plan['start'], b.get('rating', 3)) for b in beats]
+            beats = [(round(b['t']*FPS)-plan['start'], max(3, b['rating'])) for b in self.weigh(data, options.get('follow', True))]
             passages = vertical.switches(plan, marks, beats, [c.get('rating', 3) for c in clips],
                                          vertical.switching(data.get('shortOptions', {}), choice))
             picks = choice.get('picks', {})
@@ -832,7 +1025,7 @@ class Project:
             for clip in clips:
                 if clip.get('rating', 3) >= 3 and not any(t.casefold()=='crash' for t in clip.get('tags', [])):
                     marked.setdefault(clip['name'], []).append(round(clip['t']*FPS))
-            sources = sorted(set(marked) | {p['name'] for p in picks.values() if p and p['name'] in self.scan_locks})
+            sources = sorted(set(marked) | {p['name'] for p in picks.values() if p and p['name'] in self.paths})
             tracks = {name:self.scan_motion(name) for name in sorted(marked)}
             blocked = exclusions(rejected_rows(data), self.paths)
             # Outer shots stay quiet even in a short that includes crashes.
@@ -850,7 +1043,7 @@ class Project:
         formats, names = data.get('framing', {}), sorted(names)
         with ThreadPoolExecutor(3) as pool:
             pictures = dict(zip(names, pool.map(lambda name: self.picture(name, formats.get(name)), names)))
-        return dict(effects=effects, layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, passages=passages,
+        return dict(effects=style, layout=layout, width=vertical.WIDTH, height=vertical.HEIGHT, outer=outer, passages=passages,
                     pictures=pictures, look=look(passages))
 
     def compose_short(self, data):
@@ -860,7 +1053,9 @@ class Project:
             raise ValueError('Choose a short first.')
         composition = self.compose(data, batch['plans'][index], data.get('layout'), self.episode(data, batch['plans'], index))
         self.prepare_sources(composition['pictures'])
-        return composition
+        # Where the slowed tricks land, for the Effects step.
+        segments, slow = batch['plans'][index]['segments'], composition['effects'].get('slow', ())
+        return dict(composition, slowed=[sum(n for _,_,n in segments[:k])+s[0] for k,s in enumerate(slow) if s])
 
     def prepare_sources(self, names):
         """Index transport streams while the user looks at the short."""
@@ -884,10 +1079,10 @@ class Project:
         copies = {}
         for i,m in enumerate(self.media):
             if m['name'] in names:
-                path = self.proxy_path(i)
+                path = self.playable(i)
                 if path.is_file():
                     copies[m['name']] = path
-        key = hashlib.sha256(json.dumps([batch['id'],plan['segments'],plan['start'],sorted(copies),composition]).encode()).hexdigest()
+        key = hashlib.sha256(json.dumps([batch['id'],plan['segments'],plan['start'],sorted(copies),composition,[self.indexed(name) for name in sorted(names)] if 'slow' in composition['effects'] else None]).encode()).hexdigest()
         dest = self.cache/f'short-preview-{key}.mp4'
         if not dest.exists():
             self.render_plan(data, True, plan, dest, copies, composition)
@@ -1005,10 +1200,19 @@ class Project:
             # In this case only, decode linearly from the first frame.
             return self.readable(name), 0, [], False
 
-    def main_chain(self, name, offset, frames, begin, size, move, copies):
+    def indexed(self, name):
+        """Can a cut read the original right now?"""
+        if name not in self.ts_locks:
+            return True
+        with self.disk:
+            return any(source == name and dest.is_file() for dest,(_, source) in self.copied.items())
+
+    def main_chain(self, name, offset, frames, begin, size, move, copies, slow=None):
         """Read part of a shot at its own speed. Input arguments, then filters."""
-        chosen, first, last = moves.picker(size, move, begin, frames)
+        chosen, first, last = moves.picker(size, move, begin, frames, slow)
         first += 2*offset
+        if slow and self.indexed(name):
+            copies = None   # A playback copy has too few pictures for slow motion.
         source, seek, start_at, playback = self.cut_input(name, first//2, copies)
         skip = first-seek*FPS*2
         vf = '' if start_at else 'setpts=PTS-STARTPTS,'
@@ -1058,13 +1262,14 @@ class Project:
             return vf, composition['pictures'][name], self.video_shape(name)[2]
         name, offset, frames, inside, k, begin = shots[i]
         move, total = plan.get('moves', {k: None})[k], plan['segments'][k][2]
-        if move and max(move[1:]) > 1:
-            source, vf = self.main_chain(name, offset-begin, frames, begin, total, move, copies)
+        effects = composition['effects']
+        slow = effects['slow'][k] if 'slow' in effects else None
+        if slow or move and max(move[1:]) > 1:
+            source, vf = self.main_chain(name, offset-begin, frames, begin, total, move, copies, slow)
             inputs.extend(source)
             main = vf, composition['pictures'][name], self.video_shape(name)[2]
         else:
             main = chain(name, offset, frames)
-        effects = composition['effects']
         outer = []
         for band in ('top', 'bottom') if inside else ():
             shot = next((s for s in composition['outer'] if s['band'] == band and
@@ -1079,7 +1284,7 @@ class Project:
             dress = ';'+identity.finish(look, *size, cursor, frames, count if slipping else None)
         return [*inputs, '-filter_complex', vertical.graph('triptych' if inside else 'focus', *size, main, outer or [None, None],
                                                          'bilinear' if preview else 'lanczos',
-                                                         moves.zoom(move, begin, not k, moves.strength(plan, k)) if effects['zoom'] else '',
+                                                         moves.zoom(move, begin, not k, moves.strength(plan, k)*effects['zoom'], slow) if 'zoom' in effects else '',
                                                          effects['contrast'], 'look' if look else 'out')+dress,
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
@@ -1140,11 +1345,12 @@ class Project:
                     skip = offset - seek * FPS
                     vf = (f'fps={FPS}:start_time=0:round=up,trim=start_frame={skip}:end_frame={skip+frames},'
                           'setpts=PTS-STARTPTS')
-                    faster = move and max(move[1:]) > 1
+                    slow = composition['effects']['slow'][i] if composition and 'slow' in composition['effects'] else None
+                    faster = slow or move and max(move[1:]) > 1
                     if faster:
-                        (*start_at, _, source), vf = self.main_chain(name, offset, frames, 0, frames, move, copies)
-                    if composition and composition['effects']['zoom']:
-                        punch = moves.zoom(move, 0, not i, moves.strength(plan, i))
+                        (*start_at, _, source), vf = self.main_chain(name, offset, frames, 0, frames, move, copies, slow)
+                    if composition and 'zoom' in composition['effects']:
+                        punch = moves.zoom(move, 0, not i, moves.strength(plan, i)*composition['effects']['zoom'], slow)
                         vf += ','+punch if punch else ''
                     vf += (f',{scale},format={pixel_format},setsar=1,'
                            f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2')
@@ -1306,7 +1512,7 @@ class Handler(BaseHTTPRequestHandler):
                                   beats=[dict(t=t, rating=r) for t,r in [(2,5),(8,5),(14,2),(20,2)]])
                 elif project.demo:
                     sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
-                return self.json(dict(media=project.media, opened=True, desktop=desktop, sample=sample, copies=project.copies(),
+                return self.json(dict(media=[dict(m,removed=m['name'] not in project.paths) for m in project.media], opened=True, desktop=desktop, sample=sample, copies=project.copies(),
                                       warning=project.review_warning,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, moved=project.moved, importName=project.import_name,
                                       parent=str(project.parent or ''),
                                       document=project.document.info() if project.document else None))
@@ -1331,7 +1537,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.stream(project.cache/ep)
             proxy = re.fullmatch(r'proxy-(\d+)\.(mp4|m4a)',ep)
             if proxy:
-                return self.stream(project.proxy_path(int(proxy[1])))
+                return self.stream(project.playable(int(proxy[1])))
             if ep in ('preview.mp4', 'fpv-edit.mp4'):
                 return self.stream(project.cache/ep)
             self.send_error(404)
@@ -1362,12 +1568,13 @@ class Handler(BaseHTTPRequestHandler):
                     with self.server.lock:
                         track = project.scan_motion(name,force=True)
                 else:
-                    track = project.scan_motion(name)
+                    track = project.scan_flight(name,data.get('copy') is True)
                 fingerprint = hashlib.sha256(json.dumps([name,project.motion[name][0]]).encode()).hexdigest()[:20]
                 return self.json({'cache':project.scan_status[name],'removed':track.removed/FPS,
                                   'crashes':[dict(hit,id=f"{fingerprint}-{hit['t']}") for hit in track.crashes],
                                   'blackouts':[(a/FPS,b/FPS) for a,b in track.static],
-                                  'moving':[(a/FPS,b/FPS) for a,b in track.spans]})
+                                  'moving':[(a/FPS,b/FPS) for a,b in track.spans],
+                                  'levels':track.levels,'copy':project.copies().get(project.index(name))})
             if ep == 'music' and project:
                 return self.json(project.music_view(data['name']))
             if ep == 'framing' and project:
@@ -1407,8 +1614,10 @@ class Handler(BaseHTTPRequestHandler):
                     if project.document or not project.parent:
                         raise ValueError('Choose a project location first.')
                     with project.proxy_lock:
+                        before = {i:project.proxy_path(i) for i,m in enumerate(project.media) if m['name'] in project.paths}
                         project.document = Document.create(project.parent,data['name'],project,data['state'],VERSION)
                         project.demo = False
+                        project.adopt_copies(before)
                     project.store_scans()
                     recent.remember(project.document.path)
                     return self.json({'document':project.document.info(),'copies':project.copies()})
@@ -1427,6 +1636,8 @@ class Handler(BaseHTTPRequestHandler):
                     folder = project.document.directory/data['folder']
                     show(folder if folder.is_dir() else project.document.directory)
                     return self.json({'ok':True})
+                if ep == 'remove-flight':
+                    return self.json(project.remove(data['name']))
                 if ep == 'refresh-music':
                     return self.json(project.refresh_music())
                 if ep == 'duration':
@@ -1560,6 +1771,8 @@ def register(server, folder, *, demo=False, loaded=None, create=None, moved=Fals
     project.demo, project.moved = demo, moved
     if loaded:
         path,data,digest = loaded
+        if data.get('format')==FORMAT:
+            data = trash.without(data,path.parent/'.fpv-cut',project.media)
         project.saved = validate(data,project.media)
         sources = data.get('reviewSources',{})
         actions = project.saved.get('cutHistory',[])

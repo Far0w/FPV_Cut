@@ -104,7 +104,10 @@ def distribute(total, minimum, maximum):
 
 
 class Placement:
-    def __init__(self, clips, beats, points, anchors, music_end):
+    def __init__(self, clips, beats, points, anchors, music_end, draw=0, tracks=None):
+        import ties     # It needs this module first.
+        self.ranks = ties.ranks(clips, tracks, draw)
+        self.levels = [ties.level(c, (tracks or {}).get(c['name'])) for c in clips]
         self.clips, self.beats = clips, beats
         self.points, self.anchors, self.music_end = points, anchors, music_end
         self.windows = [window(c, point) for c, point in zip(clips, points)]
@@ -258,11 +261,13 @@ class Placement:
 
     def optimize(self):
         candidates = sorted((i for i,c in enumerate(self.clips) if c.get('sync',True)),
-                            key=lambda i:-rating(self.clips[i]))
+                            key=lambda i:(-rating(self.clips[i]),self.ranks[i]))
         accents = sorted(range(len(self.beats)),key=lambda i:(-rating(self.beats[i]),self.anchors[i]))
         count = min(len(candidates),len(accents))
         if not count:
             raise ValueError('Mark at least one synced moment and one music accent.')
+        # The best moments, the liveliest of them on the strongest accents.
+        candidates[:count] = sorted(candidates[:count],key=lambda i:-self.levels[i])
         best = self.layout(candidates,accents)
 
         # Try swaps and substitutions at the selection boundary. Ratings always
@@ -272,7 +277,8 @@ class Placement:
                 for i in range(count):
                     j = i + distance
                     if j < len(candidates):
-                        tied = rating(self.clips[candidates[i]]) == rating(self.clips[candidates[j]])
+                        same = self.levels.__getitem__ if j < count else lambda k:rating(self.clips[k])
+                        tied = same(candidates[i]) == same(candidates[j])
                         equal_beats = j < count and rating(self.beats[accents[i]]) == rating(self.beats[accents[j]])
                         if tied or equal_beats:
                             yield candidates,i,j

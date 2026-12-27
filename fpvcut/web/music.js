@@ -95,10 +95,10 @@ const musicStep=(()=>{
     track.currentTime=Math.max(0,Math.min(t,(track.duration||t)-.01));
     picked=t;draw()
   }
-  function mark(t=track.currentTime,stars=3){
+  function mark(t=track.currentTime){
     if(!state.music||busy)return;
     if(state.beats.some(b=>Math.round(b.t*30)===Math.round(t*30))){tell('There is already an accent here.');return}
-    state.beats.push({t,rating:stars});state.beats.sort((a,b)=>a.t-b.t);changed()
+    state.beats.push({t});state.beats.sort((a,b)=>a.t-b.t);changed()
   }
   // Corrections change the shorts, never the marked accents or the long edit.
   function corrected(message){resetBatch();remember();draw();buttons();tell(message)}
@@ -172,7 +172,7 @@ const musicStep=(()=>{
   function drawAccents(pen,x,h,from,to){
     for(const beat of state.beats){
       if(beat.t<from||beat.t>to)continue;
-      const at=x(beat.t),size=4+beat.rating;
+      const at=x(beat.t),size=7;
       pen.fillStyle='#83d6ed';pen.strokeStyle='#0a0b0b';pen.lineWidth=2;
       pen.beginPath();pen.moveTo(at-size,0);pen.lineTo(at+size,0);pen.lineTo(at,size*1.7);pen.closePath();
       pen.stroke();pen.fill()
@@ -194,7 +194,19 @@ const musicStep=(()=>{
     drawAccents(pen,x,h,from,to);
     pen.fillStyle='#fff';pen.fillRect(w/2-1,0,2,h)
   }
+  // Highlight the last row the music has reached, and keep it in sight.
+  function follow(rows){
+    let last=null;
+    for(const row of rows.children)if(+row.dataset.t<=track.currentTime+.02)last=row;
+    const before=rows.querySelector('.reached');
+    if(before===last)return;
+    before?.classList.remove('reached');before?.removeAttribute('aria-current');
+    if(!last)return;
+    last.classList.add('reached');last.setAttribute('aria-current','true');
+    if(!track.paused)rows.scrollTop=last.offsetTop-rows.offsetTop-rows.clientHeight/3
+  }
   function playhead(){
+    follow(el('foundList'));follow(el('beats'));
     el('trackClock').textContent=time(track.currentTime)+(Number.isFinite(track.duration)?' / '+time(track.duration):'');
     drawOverview();drawCloseup();
     const heard=view();if(!heard)return;
@@ -253,7 +265,7 @@ const musicStep=(()=>{
         const change=turn(all,beat.t),here=partAt(all,beat.t);
         label.append(make('small',change?(change.up?'rises':'falls'):'',change?(change.up?'↑ Rises to ':'↓ Falls to ')+NAMES[change.level]:NAMES[here.level]))
       }
-      row.append(rating(beat,'Accent at '+time(beat.t)));rows.append(row)
+      row.dataset.t=beat.t;rows.append(row)
     });
     el('nb').textContent=state.beats.length;el('emptyBeats').hidden=state.beats.length>0;
     const found=el('foundList');found.replaceChildren();
@@ -267,7 +279,7 @@ const musicStep=(()=>{
       const row=make('div','entry'),label=make('span','marker-title');
       label.append(jump(t,time(t)),make('small',change?(change.up?'rises':'falls'):'',
         change?(change.up?'↑ Rises to ':'↓ Falls to ')+NAMES[change.level]:bass?'Strong bass hit':'The bass comes back'));
-      row.append(label,action('+ Accent',()=>mark(t,change?.up||!change&&!bass?4:3)));found.append(row)
+      row.append(label,action('+ Accent',()=>mark(t)));row.dataset.t=t;found.append(row)
     }
     el('foundCount').textContent=found.childElementCount
   }
@@ -307,5 +319,5 @@ const musicStep=(()=>{
   el('retryTrack').onclick=()=>{failed.delete(state.music);listen()};
   function toggle(){if(track.paused)track.play().catch(()=>{});else track.pause()}
   el('playTrack').onclick=toggle;
-  return {draw,leave,visible,mark,toggle,paceText,nameAt}
+  return {draw,leave,visible,mark,toggle,paceText,nameAt,names:NAMES,colors:COLORS}
 })();
