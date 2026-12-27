@@ -5,7 +5,7 @@ take the landings that count most. Moving passages fill the other shots, placed
 so that their liveliest instant falls on the beat. Times are in frames.
 
 The energy of the music sets the length of the shots around it: the pace chosen
-by the user on the strongest parts, up to three or four times longer on calm ones.
+by the user on the strongest parts, up to four times longer on calm ones.
 """
 import math
 from bisect import bisect_left, bisect_right
@@ -27,13 +27,14 @@ LEAVE = 1.5             # Speed reached at the next cut
 GROUNDED = 3            # Below this change on screen, the drone hardly flies
 ENDING = 8*FPS          # Landing, disarming and handling
 FULL = .72              # Energy from which the chosen pace applies as it is
-SLOWER = 1.9            # Doublings of the shot length from there down to energy 0
+SLOWER = 2.6            # Doublings of the shot length from there down to energy 0
+LONGEST = 4             # Times the chosen pace, however calm the music
 TURN = .15              # A step in energy worth marking with a cut or a trick
 
 
 def stretch(energy):
     """How much longer than the chosen pace a shot is at this energy."""
-    return max(.85, 2**(SLOWER*(1-energy/FULL)))
+    return max(.9, min(LONGEST, 2**(SLOWER*(1-energy/FULL))))
 
 
 def thin(points, gap):

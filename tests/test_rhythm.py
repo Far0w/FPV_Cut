@@ -197,7 +197,11 @@ class Cutting(unittest.TestCase):
         self.assertGreater(calm, 1.8*peak)
         # The same track, corrected by hand or asked not to follow.
         self.assertGreater(average(energy=[[0, 200, 1]])[0], 1.8*peak)
-        self.assertAlmostEqual(average(heard=FakeMusic(200, sections=[(0, 200, .2)]), follow=False)[0], peak, delta=.15)
+        steady = average(follow=False)[0]
+        self.assertAlmostEqual(average(heard=FakeMusic(200, sections=[(0, 200, .2)]), follow=False)[0], steady, delta=.15)
+        # One to two seconds on an energetic track, about four on a calm one.
+        self.assertTrue(1 <= peak < 2 and 1 <= steady < 2)
+        self.assertGreater(calm, 3)
         self.assertLess(moves.strength(plan, 0), .6)
 
     def test_a_fall_makes_shots_longer_inside_one_short(self):

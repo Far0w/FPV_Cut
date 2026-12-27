@@ -292,7 +292,7 @@ const musicStep=(()=>{
     drawLists();playhead();showPace()
   }
   const paceText=()=>{
-    const pace=+el('pace').value,heard=view(),seconds=heard?.paces[pace]||{2:2.4,3:1.5,4:.95,5:.65}[pace];
+    const pace=+el('pace').value,heard=view(),seconds=heard?.paces[pace]||{2:2.6,3:2,4:1.4,5:.75}[pace];
     if(!seconds)return PACES[pace]+' · about 4 s per shot, on your accents only';
     if(!state.shortOptions.follow)return PACES[pace]+' · about '+seconds.toFixed(1)+' s per shot';
     if(!heard)return PACES[pace]+' · '+seconds.toFixed(1)+' s per shot on the strongest parts, longer on calm ones';

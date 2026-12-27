@@ -202,15 +202,15 @@ The planner keeps the requested count when a feasible sequence exists. Check **R
 
 From **Relaxed** up, every cut falls on a hit of the track, and so does every trick. Hits of the bass and the kick count most. An accent you marked always wins over a hit nearby, and the stars still say which ones count most.
 
-**Follow the energy of the music** starts on. The pace you choose then applies to the strongest parts, and calmer parts get longer shots: about 1.7 times longer at **Medium**, 3 times at **Calm**. Speed-ups and zooms soften too, calm parts prefer flowing footage and the best tricks go to the strongest parts. When the music falls, a cut marks it and longer shots follow. Turn it off to keep one pace from start to end, as in 0.17. When your flights have no long enough passages, shots are shortened a little.
+**Follow the energy of the music** starts on. The pace you choose then applies to the strongest parts, and calmer parts get longer shots: about 1.4 times longer at **Medium**, up to 4 times at **Calm**. Speed-ups and zooms soften too, calm parts prefer flowing footage and the best tricks go to the strongest parts. When the music falls, a cut marks it and longer shots follow. Turn it off to keep one pace from start to end. When your flights have no long enough passages, shots are shortened a little.
 
 | Pace | Average shot on the strongest parts | Highest speed |
 | --- | ---: | ---: |
 | **Calm** | 4 s | normal. Only your accents count, as in 0.16 |
-| **Relaxed** | 2.4 s | ×1.4 |
-| **Lively** | 1.5 s | ×1.8 |
-| **Punchy** (default) | 1 s | ×2.15 |
-| **Frantic** | 0.6 s | ×2.4 |
+| **Relaxed** | 2.6 s | ×1.4 |
+| **Lively** | 2 s | ×1.8 |
+| **Punchy** (default) | 1.4 s | ×2.15 |
+| **Frantic** | 0.75 s | ×2.4 |
 
 - Shots alternate between long, medium and quick ones. The tricks prefer the long ones.
 - **Speed up between tricks** starts a shot fast, returns to normal speed on the trick and leaves faster. A calm approach is sped up more than a wild one. The sequence shows the average speed of a shot, such as ×1.3. Nothing is slowed down.
