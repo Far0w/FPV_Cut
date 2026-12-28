@@ -37,6 +37,7 @@ from shorts import Shorts, variants
 from tags import vocabulary, remember_tags
 from motion import scan
 import effects
+import filedates
 import framing
 import identity
 import moves
@@ -48,7 +49,7 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (Document, FootageError, FORMAT, LIMIT, VIDEO, check_options, project_media, read_document,
                            transport_stream, validate, subfolder)
 
-VERSION = '0.23.0'
+VERSION = '0.24.0'
 WEB = ROOT/'fpvcut'/'web'
 DEMOS = ROOT/'demos'
 SPARE = 2*1024**3        # Disk space left to everything else
@@ -105,8 +106,12 @@ class Turns:
 
 
 class Project:
-    def __init__(self, root, cache):
+    def __init__(self, root, cache, sorting=False):
         self.root = root
+        self.sorting = sorting  # One session, opened from the library to mark it.
+        self.known = None       # What the library holds about it.
+        self.start = None       # Moments that a new edit takes from the library.
+        library.safely(library.wake)
         self.cache = Path(cache)
         self.progress = {}
         self.paths = {}
@@ -114,12 +119,16 @@ class Project:
         self.document = self.saved = self.parent = None
         self.import_name = ''
         self.demo = False
+        self.shared = sorting   # Uses the playback copies of the library.
         self.moved = False      # Another footage folder than in the saved file.
         for path in project_media(root):
             ext = path.suffix.lower()
             if ext not in VIDEO | AUDIO or not path.is_file() or root not in path.resolve().parents:
                 continue
             if ext=='.ts' and not transport_stream(path):
+                continue
+            # Folders inside a session are sessions of their own.
+            if sorting and (path.parent != root or ext in AUDIO):
                 continue
             name = path.relative_to(root).as_posix()
             self.paths[name] = path
@@ -443,11 +452,12 @@ class Project:
         """
         item = self.media[index]
         suffix = '.m4a' if item['kind']=='audio' else '.mp4'
-        if self.document:
+        if self.document or self.shared:
             if version == 3 and item['kind']=='video':
                 flight = library.safely(library.identify, self.paths[item['name']])
                 if flight:
                     return library.copy_place(flight)
+        if self.document:
             version = min(version, 2)
             dest = self.document.proxy(self.paths[item['name']],suffix,version)
             if dest.is_symlink():
@@ -489,7 +499,7 @@ class Project:
     def adopt_copies(self, before):
         """Move the copies made while the project had no folder into it."""
         for i,path in before.items():
-            if path.is_file():
+            if path.is_file() and path != self.proxy_path(i):
                 self.settle(path, self.proxy_path(i))
 
     @staticmethod
@@ -649,8 +659,7 @@ class Project:
         return min(end - 1, round(t * FPS)), end
 
     def source_id(self, name):
-        stat = self.paths[name].stat()
-        return f'{stat.st_size}-{stat.st_mtime_ns}'
+        return '{}-{}'.format(*filedates.stamp(self.paths[name]))
 
     def scan_motion(self, name, force=False, copy=False, background=False):
         """The movement of a flight. With copy, also make its playback copy on the way."""
@@ -658,14 +667,13 @@ class Project:
             raise ValueError('Choose a video from this folder.')
         path = self.paths[name]
         with self.scan_locks[name]:
-            stat = path.stat()
-            stamp = stat.st_size, stat.st_mtime_ns
+            stamp = filedates.stamp(path)
             if not force and name in self.motion and self.motion[name][0] == stamp:
                 return self.motion[name][1]
             # A damaged file can take minutes to fail. Try again on demand only.
             if not force and self.unreadable.get(name, (None,))[0] == stamp:
                 raise ValueError(self.unreadable[name][1])
-            track = None if force else analysis_cache.load(self.document, name, stamp)
+            track = None if force else self.load_scan(name, stamp)
             status = 'Loaded from disk'
             if track is None:
                 w, _, codec = self.video_info(name)
@@ -693,7 +701,7 @@ class Project:
                 finally:
                     self.scanning.pop(name, None)
                     stage.unlink(missing_ok=True)
-                status = 'Saved to disk' if analysis_cache.store(self.document,name,stamp,track) else 'In memory'
+                status = 'Saved to disk' if self.store_scan(name,stamp,track) else 'In memory'
             self.scan_status[name] = status
             self.motion[name] = stamp, track
             self.unreadable.pop(name, None)
@@ -701,6 +709,28 @@ class Project:
             if force:
                 self.plans = plan_store.empty()
             return track
+
+    def flight_id(self, name):
+        """This flight in the library. None for the demos."""
+        if self.demo or DEMOS in self.paths[name].parents:
+            return None
+        return library.safely(library.identify, self.paths[name])
+
+    def load_scan(self, name, stamp):
+        """An analysis made before, in this project or in any other one."""
+        flight, track = self.flight_id(name), analysis_cache.load(self.document, name, stamp)
+        if flight and track and not library.analysis_place(flight).is_file():
+            library.safely(library.store_analysis, flight, track)
+        elif flight and not track:
+            track = library.safely(library.load_analysis, flight)
+            if track:
+                analysis_cache.store(self.document, name, stamp, track)
+        return track
+
+    def store_scan(self, name, stamp, track):
+        flight = self.flight_id(name)
+        shared = flight and library.safely(library.store_analysis, flight, track)
+        return analysis_cache.store(self.document, name, stamp, track) or shared
 
     def scan_flight(self, name, copy):
         """What the page asks for on its own: never in the way of anything else."""
@@ -720,7 +750,22 @@ class Project:
         """Tell the library about this project, as opened or saved."""
         if self.document and self.document.path.suffix.lower() == '.fpv':
             paths = {name:self.paths[name] for name in self.flights()}
-            library.safely(library.learn, self.document.path, data, self.root, paths)
+            library.safely(library.learn, self.document.path, dict(data, plans=self.plans), self.root, paths)
+
+    def library_state(self):
+        """The moments and decisions of the library about these flights."""
+        return library.session_state({name:self.paths[name] for name in self.flights()})
+
+    def keep_sorted(self, data):
+        """Save a session that is being sorted, straight into the library."""
+        if not self.sorting:
+            raise ValueError('Open this session from the library.')
+        state = validate(data, self.media)
+        marks = [c.get('mark') for c in state['clips']]
+        if not all(marks) or len(set(marks)) != len(marks):
+            raise ValueError('Invalid moments.')
+        library.keep_session({name:self.paths[name] for name in self.flights()}, self.known, state)
+        self.known = self.saved = state
 
     def store_scans(self):
         for name in list(self.motion):
@@ -911,8 +956,7 @@ class Project:
         for name in names+[music,self.reference]:
             if name not in self.paths:
                 raise ValueError('File missing from the selected folder.')
-            stat = self.paths[name].stat()
-            stamps.append((name,stat.st_size,stat.st_mtime_ns))
+            stamps.append((name,*filedates.stamp(self.paths[name])))
         blocked = exclusions(rejected_rows(data),self.paths)
         check_energy(data.get('energy',{}))
         energy = data.get('energy',{}).get('levels',[])
@@ -1533,7 +1577,7 @@ class Handler(BaseHTTPRequestHandler):
                 sample = None
                 desktop = bool(self.server.desktop)
                 if not project:
-                    return self.json(dict(media=[],opened=False,copies={},recent=recent.projects(),desktop=desktop,
+                    return self.json(dict(media=[],opened=False,copies={},recent=recent.projects(),desktop=desktop,tags=vocabulary(),
                                           library=library.safely(library.home)))
                 if project.demo == 'review':
                     sample = dict(mode='adaptive', music='timing.m4a',
@@ -1543,7 +1587,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif project.demo:
                     sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
                 return self.json(dict(media=[dict(m,removed=m['name'] not in project.paths) for m in project.media], opened=True, home=f'/{self.server.token}/', desktop=desktop, sample=sample, copies=project.copies(),
-                                      warning=project.review_warning,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, moved=project.moved, importName=project.import_name,
+                                      warning=project.review_warning,sorting=project.sorting and session_title(project.root),start=project.start,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, moved=project.moved, importName=project.import_name,
                                       parent=str(project.parent or ''),
                                       document=project.document.info() if project.document else None))
             if ep == 'catalogue':
@@ -1621,7 +1665,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(project.music_view(data['name']))
             if ep == 'framing' and project:
                 return self.json(project.picture_check(data))
-            if ep.startswith('library-') and not project:
+            if ep.startswith('library-') and ep != 'library-sort' and not project:
                 return self.json(library_action(ep, data))
             with self.server.lock:
                 if ep == 'review-demo':
@@ -1635,6 +1679,13 @@ class Handler(BaseHTTPRequestHandler):
                     if not folder:
                         return self.json({'url': None})
                     return self.json({'url':register(self.server,folder)})
+                if ep == 'library-sort' and not project:
+                    return self.json({'url':open_session(self.server,data)})
+                if ep == 'sort-save' and project:
+                    project.keep_sorted(data)
+                    return self.json({'ok':True})
+                if ep == 'library-moments' and project:
+                    return self.json({'clips':given(project.library_state())['clips']})
                 if ep == 'load-project':
                     if data.get('recent'):
                         # Only a project from the lists, never any path.
@@ -1660,6 +1711,7 @@ class Handler(BaseHTTPRequestHandler):
                     with project.proxy_lock:
                         before = {i:project.proxy_path(i) for i,m in enumerate(project.media) if m['name'] in project.paths}
                         project.document = Document.create(project.parent,data['name'],project,data['state'],VERSION)
+                        library.safely(library.claim,[c['mark'] for c in data['state']['clips'] if c.get('mark')])
                         project.demo = False
                         project.adopt_copies(before)
                     project.store_scans()
@@ -1729,6 +1781,26 @@ def known_session(path):
     return Path(path)
 
 
+def session_title(folder):
+    return next((s['name'] for s in library.view()['sessions'] if s['path'] == str(folder)), folder.name)
+
+
+def open_session(server, data):
+    """Mark a session without a project or music. Everything goes to the library."""
+    url = register(server, known_session(data['session']), sorting=True)
+    project = server.projects[url.strip('/')]
+    name = data.get('name')
+    if name in project.paths:
+        project.saved = dict(project.saved, selected=name)
+    return url
+
+
+def given(state):
+    """Moments that leave the library for an edit."""
+    library.claim(c['mark'] for c in state['clips'])
+    return state
+
+
 def library_action(name, data):
     """What the buttons of the library do. None when the choice was cancelled."""
     result = None
@@ -1748,6 +1820,15 @@ def library_action(name, data):
     elif name == 'library-remove':
         library.remove_folder(data['folder'])
         result = dict(removed=data['folder'])
+    elif name == 'library-change':
+        # Answers with the whole library: a place or a date can change every filter.
+        failed = []
+        if data.get('moments'):
+            library.change_moments(data['moments'], data['change'])
+            remember_tags(data['change'].get('add', []))
+        else:
+            failed = library.change_flights(data['flights'], data['change'])
+        return dict(library.view(), failed=failed, names=vocabulary())
     elif name == 'library-refresh':
         result = dict(ok=True)
     else:
@@ -1865,14 +1946,22 @@ def picker(kind):
         tk.destroy()
 
 
-def register(server, folder, *, demo=False, loaded=None, create=None, moved=False):
+def register(server, folder, *, demo=False, loaded=None, create=None, moved=False, sorting=False):
     token = secrets.token_urlsafe(24)
     if not folder.is_dir():
         raise FootageError('Source folder not found.')
-    project = Project(folder,tempfile.mkdtemp(dir=server.cache))
+    project = Project(folder,tempfile.mkdtemp(dir=server.cache),sorting)
     if not project.reference:
         raise FootageError('No supported videos here. Choose a folder with your footage and music.')
     project.demo, project.moved = demo, moved
+    if sorting:
+        project.known = project.saved = project.library_state()
+    elif not (demo or loaded or create or DEMOS in (folder,*folder.parents)):
+        # A new edit starts with what is already sorted, and with the copies already made.
+        project.shared = library.safely(library.holds,folder) or False
+        state = library.safely(project.library_state)
+        if state and (state['clips'] or state['reviews'] or state['framing'] or state['cutHistory']):
+            project.start = state
     if loaded:
         path,data,digest = loaded
         if data.get('format')==FORMAT:

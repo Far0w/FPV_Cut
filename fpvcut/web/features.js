@@ -84,7 +84,7 @@ function suggestedEnergy(clip){
 const energyOf=clip=>clip.energy||suggestedEnergy(clip);
 function energyTag(clip){
   const level=energyOf(clip),tag=make('span','energyTag',level?musicStep.names[level]:'…');
-  tag.title=level?'Energy · '+(clip.energy?'set by you':'suggested from the movement')+'. Change it in 05 Identify.':'Energy · waiting for the analysis of this flight';
+  tag.title=level?'Energy · '+(clip.energy?'set by you':'suggested from the movement')+'. Change it in Identify.':'Energy · waiting for the analysis of this flight';
   tag.style.setProperty('--level',level?musicStep.colors[level]:'#777');return tag
 }
 // This player may not decode the videos of HDZero. Then every flight needs a copy.
@@ -144,7 +144,7 @@ function drawCrashes(){
   const pending=pendingHits(),done=scanned.size+scanErrors.size;
   const progress=(done<videos.length?'Scanning for crashes · ':'Crash scan complete · ')+done+' / '+videos.length+
     (scanErrors.size?' · '+scanErrors.size+' failed':'');
-  el('setupScan').textContent=progress+' · '+[...cacheStatus.values()].filter(v=>v==='Loaded from disk').length+' cached'+' · '+pending.length+' to review in 04 Crashes';
+  el('setupScan').textContent=progress+' · '+[...cacheStatus.values()].filter(v=>v==='Loaded from disk').length+' cached'+' · '+pending.length+' to review in ◎ Moments, Crashes';
   if(queueMode)drawQueuePage();
   const flight=current();
   const list=el('crashList');list.replaceChildren();
@@ -207,14 +207,14 @@ function shortButtons(){
   el('buildShorts').disabled=busy||!canPlan;
   const count=pendingHits().length;
   el('shortInput').textContent=(!eligible.length?'Mark a synced 3–5★ moment outside a crash.':
-    !canPlan?'Choose your music in 03 Music'+(paced?'.':' and mark at least one accent.'):
+    !canPlan?'Choose your music in 02 Music'+(paced?'.':' and mark at least one accent.'):
     eligible.length+' synced candidate(s) · '+(state.shortOptions.structure==='impact'?eligible.filter(isHook).length+' tagged Hook · ':'')+state.beats.length+' music accent(s)'+(state.beats.length?'':'. The music alone sets the cuts.'))+
     (videos.length>scanned.size+scanErrors.size?' · Crash scan in progress.':'')+
     (count?' · '+count+' possible crash(es) pending review. Unconfirmed suggestions do not exclude footage.':'')+
     (formatError?' · '+formatError:'')
 }
 function leaveShorts(){musicStep.leave();shortVideo.pause();shortPanel.hidden=el('effectsPage').hidden=el('renderPage').hidden=true}
-// One player serves steps 6, 7 and 8, so a preview follows from one to the other.
+// One player serves steps 3, 4 and 5, so a preview follows from one to the other.
 const placeScreen=slot=>{const screen=el('shortScreen');if(screen.parentElement!==el(slot)){shortVideo.pause();el(slot).append(screen)}};
 function fillSettings(){
   el('shortCount').value=state.shortOptions.count;
@@ -230,11 +230,11 @@ function showShorts(){
   fillSettings();
   drawLayouts();showShortFormat();
   if(batch&&!composition)loadComposition();
-  tell('');shortButtons();window.scrollTo(0,0)
+  tell('');buttons();window.scrollTo(0,0)
 }
 el('toShorts').onclick=el('renderBuild').onclick=el('effectsBuild').onclick=showShorts;
 
-// Step 7: effects on the tricks. They never move a cut, so no short is rebuilt.
+// Step 4: effects on the tricks. They never move a cut, so no short is rebuilt.
 const LOOKS=['slow','zoom','glitch','contrast','title'];
 function showEffects(){
   if(busy)return;
@@ -253,12 +253,12 @@ function drawEffects(){
   list.value=String(chosen);
   const slowed=composition?.slowed;
   el('slowInfo').textContent=!state.shortOptions.slow||!slowed?'':slowed.length?'In '+shortName(chosen)+' · at '+slowed.map(t=>time(t/30)).join(', '):
-    'No trick of '+shortName(chosen)+' fits. Raise the energy of a trick in 05 Identify to slow it.'
+    'No trick of '+shortName(chosen)+' fits. Raise the energy of a trick in Identify to slow it.'
 }
 el('goEffects').onclick=el('shortsToEffects').onclick=showEffects;
 el('effectShort').onchange=()=>selectShort(Number(el('effectShort').value));
 
-// Step 8: the look of the shorts, and every export.
+// Step 5: the look of the shorts, and every export.
 function showRender(kind){
   if(busy)return;
   renderKind=kind;leaveQueue();leaveShorts();
@@ -277,7 +277,7 @@ function drawRender(){
   el('renderFull').hidden=!full;el('renderEmpty').hidden=full||!!batch;el('renderShorts').hidden=full||!batch;
   el('renderFullTab').setAttribute('aria-pressed',String(full));el('renderShortsTab').setAttribute('aria-pressed',String(!full));
   el('renderFullInfo').textContent=cutPlan?.error||(cutPlan?.frames?cutPlan.segments.length+' shots · '+time(cutPlan.frames/cutPlan.fps):
-    'Mark a moment in 02 Mark and an accent in 03 Music first.');
+    'Mark a moment in ◎ Moments and an accent in 02 Music first.');
   el('renderFullInfo').classList.toggle('error',!!cutPlan?.error)
 }
 el('goRender').onclick=()=>{
@@ -443,7 +443,7 @@ async function excludeShot(name,start,size){
   state.cutHistory.push({exclude:true,item:{name,start,end:start+size,kind:'Auto cut',reason:'Shorts'}});
   autoReview.restore();changed();
   await buildBatch(index);
-  if(batch)tell('Passage excluded everywhere. Restore it in 02 Mark, Excluded footage.')
+  if(batch)tell('Passage excluded everywhere. Restore it in ◎ Moments, Excluded footage.')
 }
 el('buildShorts').onclick=()=>buildBatch(0);
 function buildBatch(index){
@@ -618,16 +618,16 @@ function drawQueuePage(){
   const total=crash?[...hits.values()].flat().length:rows.length;
   const pending=crash?rows.length:rows.filter(c=>!c.tags?.length).length;
   const scanning=scanned.size+scanErrors.size<videos.length;
-  el('queueTitle').textContent=crash?'04 / Crash review':'05 / Identify tricks';
+  el('queueTitle').textContent=crash?'Crash review':'Identify tricks';
   const next=el('continueReview');
-  next.textContent=crash?'Identify tricks →':'Edit →';next.disabled=busy;
-  next.onclick=()=>el(crash?'goTags':'goEdit').click();
+  next.textContent=crash?'Identify tricks →':sorting()?'Back to the library →':'Edit →';next.disabled=busy;
+  next.onclick=()=>el(crash?'goTags':sorting()?'goHome':'goEdit').click();
   el('queueCount').textContent=crash?pending+' pending · '+total+' detected':(total-pending)+' / '+total+' tagged';
   el('queueProgress').value=total?(total-pending)/total:0;
   el('queueHelp').textContent=crash?
     (scanning?'Scanning flights… ':pending?'Confirm an impact or ignore a false alarm. ':'No pending suggestions. ')+
     (scanErrors.size?scanErrors.size+' failed scans. Retry in Mark. ':'')+'Manual crashes are already confirmed.':
-    (total?'Rate the quality, check the energy and tag the trick. Good clips come first, each where the music has the same energy.':'Mark a moment in 02 Mark to start tagging.');
+    (total?'Rate the quality, check the energy and tag the trick. '+(sorting()?'':'Good clips come first, each where the music has the same energy.'):'Mark a moment in Mark to start tagging.');
   const list=el('queueList'),tools=el('queueTools');
   list.replaceChildren();tools.replaceChildren();
   if(!rows.includes(focusItem))focusMoment(rows.find(c=>!c.tags?.length)||rows[0]||null);

@@ -9,6 +9,7 @@ import shutil
 import tempfile
 
 import effects
+import filedates
 import identity
 from framing import check_setting
 from music import check_energy
@@ -75,7 +76,7 @@ def validate(data, media):
                 type(c.get('rating',3)) is int and 1 <= c.get('rating',3) <= 5 and
                 (c.get('energy') is None or type(c['energy']) is int and 1 <= c['energy'] <= 5))
     for c in data['clips']:
-        if not marker(c) or not isinstance(c.get('label',''),str) or not isinstance(c.get('sync',True),bool):
+        if not marker(c) or not isinstance(c.get('label',''),str) or not isinstance(c.get('sync',True),bool) or not isinstance(c.get('mark',''),str):
             raise ValueError('Invalid flight moment.')
         if 'tags' in c:
             c['tags'] = clean_tags(c['tags'])
@@ -242,8 +243,7 @@ class Document:
 
     def proxy(self, source, suffix, version=2):
         """Where a playback copy goes. Version 1 had 320 x 180 pictures, before 0.22."""
-        stat = source.stat()
-        key = json.dumps([f'proxy-v{version if suffix == ".mp4" else 1}',str(source),stat.st_size,stat.st_mtime_ns]).encode()
+        key = json.dumps([f'proxy-v{version if suffix == ".mp4" else 1}',str(source),*filedates.stamp(source)]).encode()
         return subfolder(self.directory, '.fpv-cut')/(hashlib.sha256(key).hexdigest()+suffix)
 
     def unused(self, folder, ends):

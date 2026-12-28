@@ -95,7 +95,8 @@ class Persistence(unittest.TestCase):
         track=self.p.scan_motion(name)
         path=analysis_cache.location(self.doc,name)
         self.assertTrue(path.is_file())
-        with patch('app.scan',return_value=track) as scan:
+        # The copy of the project alone. The library has its own.
+        with patch('app.scan',return_value=track) as scan, patch('library.load_analysis',return_value=None):
             p=self.reopen()
             self.assertEqual(p.scan_motion(name).spans,track.spans)
             scan.assert_not_called()
