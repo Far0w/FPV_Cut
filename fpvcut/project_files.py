@@ -19,6 +19,24 @@ from vertical import check_compositions, chosen_layouts, switching
 FORMAT = 'fpv-cut/1'
 LIMIT = 16_000_000
 STATUSES = ('todo', 'review', 'done')
+VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
+
+
+def transport_stream(path):
+    # The .ts extension also belongs to TypeScript. Look for MPEG packet
+    # boundaries before indexing a directory that may contain source code.
+    try:
+        with path.open('rb') as f:
+            data = f.read(16384)
+    except OSError:
+        return False
+    for stride in (188,192,204):
+        i = data.find(b'\x47')
+        while 0 <= i < len(data)-3*stride:
+            if data[i+stride]==data[i+2*stride]==data[i+3*stride]==0x47:
+                return True
+            i = data.find(b'\x47',i+1)
+    return False
 
 
 def project_name(value):

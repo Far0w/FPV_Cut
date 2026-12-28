@@ -1,5 +1,16 @@
 # FPV Cut release history
 
+## 0.23.0
+
+- Start from a home screen. It leads to your edits and to the new library, and shows your latest edits with a picture. **Home** in the editor brings you back, and offers to save first.
+- Find all your flights and marked moments in the **Library**, whatever the edit they come from. Filter them by session, trick, 4 stars and more, or never used in an export. Click a moment to play it or to open its edit.
+- Keep your videos where they are. Add a folder once: each folder of flights becomes a session, named after its project, and new flights appear by themselves. Nothing is copied, moved or changed.
+- Bring in the moments of earlier edits with **Read my projects…**. FPV Cut reads the .fpv files of a folder without changing them. Recent projects come in by themselves.
+- See a moment once, even when several edits have it. The version saved last counts. The other edits do not change.
+- Find moved or renamed footage again. **Find missing flights…** recognises each flight by its content, not by its name, and never links another video. Projects then open with the new place, review decisions included.
+- Share playback copies between edits. A flight has one copy instead of one per project. Copies made by 0.22 move to the library when you open their project.
+- Keep a backup of the library in Documents, in the folder FPV Cut Backup. FPV Cut uses it when the library is missing or damaged, for example on a new computer.
+
 ## 0.22.0
 
 - Give each moment a quality and an energy in 05 Identify. The stars you already gave become the quality. The energy uses the levels of the music, from Calm to Peak. FPV Cut suggests it from the movement on screen, and you correct it.
