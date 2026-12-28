@@ -22,11 +22,23 @@ def location(doc, name):
     return folder / (hashlib.sha256(name.encode()).hexdigest() + '.json.gz')
 
 
+def beside(directory, name):
+    """Where a project keeps the analysis of a flight, without creating anything."""
+    return Path(directory)/'.fpv-cut'/'analysis'/(hashlib.sha256(name.encode()).hexdigest()+'.json.gz')
+
+
 def load(doc, name, stamp):
     if not doc:
         return None
     try:
-        path = location(doc, name)
+        return read(location(doc, name), [name, *stamp])
+    except (OSError, ValueError):
+        return None
+
+
+def read(path, owner):
+    """An analysis, when it is sound and about this recording."""
+    try:
         if path.is_symlink() or not path.is_file():
             return None
         with gzip.open(path, 'rb') as f:
@@ -34,7 +46,7 @@ def load(doc, name, stamp):
         if len(raw) > MAX_BYTES:
             return None
         key, end, scores, flags = json.loads(raw)
-        if key != [SCHEMA, FPS, STEP, name, *stamp] or type(end) is not int or end < 1:
+        if key != [SCHEMA, FPS, STEP, *owner] or type(end) is not int or end < 1:
             return None
         if not isinstance(flags, str) or not flags or set(flags)-set('01'):
             return None
@@ -99,13 +111,21 @@ def store_music(doc, name, stamp, levels):
 
 
 def store(doc, name, stamp, track):
-    if not doc or not getattr(track, 'samples', None):
+    if not doc:
+        return False
+    try:
+        return write(location(doc, name), [name, *stamp], track)
+    except (OSError, ValueError):
+        return False
+
+
+def write(path, owner, track):
+    if not getattr(track, 'samples', None):
         return False
     tmp = None
     try:
-        path = location(doc, name)
         scores, end, flags = track.samples
-        data = [[SCHEMA, FPS, STEP, name, *stamp], end, scores,
+        data = [[SCHEMA, FPS, STEP, *owner], end, scores,
                 ''.join('1' if v else '0' for v in flags)]
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
             tmp = Path(out.name)

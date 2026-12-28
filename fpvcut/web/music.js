@@ -1,5 +1,5 @@
 'use strict';
-// Step 3: listen to the track, mark accents and correct its energy. The server
+// Step 2: listen to the track, mark accents and correct its energy. The server
 // measures. This page only draws the result and stores what the user changes.
 const musicStep=(()=>{
   const page=el('musicPage'),track=el('track'),list=el('trackList');

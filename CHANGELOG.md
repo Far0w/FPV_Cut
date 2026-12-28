@@ -1,5 +1,17 @@
 # FPV Cut release history
 
+## 0.24.0
+
+- Mark, check crashes and identify tricks in the **Library**, one session at a time, without a project or music. **Mark and sort this session** opens it, and every change is saved by itself.
+- Start an edit with everything you sorted: moments, excluded footage, picture formats, crash decisions and review status. What an edit changes stays in it, and a correction in the library never changes an edit that already exists.
+- Work with five steps in an edit: Setup, Music, Edit, Effects and Render. **◎ Moments** corrects or marks a moment for that edit, and **From the library** adds the moments sorted since.
+- Select many moments or videos, with Shift for a range and Ctrl+A for all of them. Set a place, correct a date, or change the quality, energy and tricks of the whole selection.
+- Give each video a place, and another one to a moment when needed. A date correction changes the date of the file in Windows and keeps its time of day. Projects, review decisions and finished edits still recognise the file, and its first date can come back.
+- Filter by quality, energy, date, place and trick.
+- Click a clip for its sheet: player, name, quality, energy, tricks, place, and the projects it appears in. Arrows go from one clip to the next, 1 to 5 set the quality.
+- Count projects instead of exports. **Never used** now means that no project shows the moment in its edit.
+- Analyse a flight once for all your edits. The energy suggested from the movement shows in the library.
+
 ## 0.23.0
 
 - Start from a home screen. It leads to your edits and to the new library, and shows your latest edits with a picture. **Home** in the editor brings you back, and offers to save first.

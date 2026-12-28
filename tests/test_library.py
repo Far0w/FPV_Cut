@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -208,7 +209,172 @@ class Library(unittest.TestCase):
         project = self.edit('A', self.day, [clip('hdz_0016.mp4', 3), clip('hdz_0016.mp4', 30)])
         plan = dict(segments=[('hdz_0016.mp4', 60, 60)])
         library.exported(project.document.path, [plan], project.paths)
-        self.assertEqual([m['used'] for m in library.view()['moments']], [['A'], []])
+        shown = lambda: [([p['name'] for p in m['projects']], [e['name'] for e in m['edits']]) for m in library.view()['moments']]
+        self.assertEqual(shown(), [(['A'], []), ([], ['A'])])
+        # A project counts once its edit shows the moment, exported or not. Picked is not enough.
+        other = self.edit('B', self.day, [clip('hdz_0016.mp4', 3), clip('hdz_0016.mp4', 30.2)])
+        self.assertEqual(shown(), [(['A'], ['B']), ([], ['A', 'B'])])
+        other.plans = dict(long=[], shorts=[dict(key='k', batch=dict(plans=[dict(segments=[('hdz_0016.mp4', 890, 60)])]))])
+        other.record(other.saved)
+        self.assertEqual(shown(), [(['A'], ['B']), (['B'], ['A'])])
+        # Another version of the edit, without it.
+        other.plans = dict(long=[], shorts=[])
+        other.record(other.saved)
+        self.assertEqual(shown()[1], ([], ['A', 'B']))
+
+    def sort(self, folder=None):
+        library.add_folder(self.dvr)
+        library.scan(self.dvr)
+        url = app.open_session(self.server, dict(session=str(folder or self.day)))
+        return self.server.projects[url.strip('/')]
+
+    def marks(self):
+        return {m['mark']: m for m in library.view()['moments']}
+
+    def test_sorting_without_a_project(self):
+        name = 'hdz_0016.mp4'
+        page = self.sort()
+        self.assertEqual((page.document, page.saved['clips'], [m['kind'] for m in page.media]), (None, [], ['video']))
+        stamp = library.filedates.stamp(self.day/name)
+        crash = library.crash_prefix(name, *stamp)+'-48.9'
+        cut = dict(exclude=True, item=dict(name=name, start=0, end=60, kind='Manual', reason='OSD'))
+        state = dict(page.saved, clips=[clip(name, 3, mark='one'), clip(name, 16, mark='two', energy=5)],
+                     reviews={name: 'done'}, framing={name: dict(camera='4:3')}, crashReviews={crash: 'ignored'}, cutHistory=[cut])
+        page.keep_sorted(state)
+        found = self.marks()
+        self.assertEqual({k: (m['t'], m['energy'], m['suggested']) for k, m in found.items()}, {'one': (3, None, True), 'two': (16, 5, False)})
+        self.assertEqual(library.view()['sessions'][0]['done'], 1)
+        # A new edit starts from there, decisions included.
+        edit = self.server.projects[app.register(self.server, self.day).strip('/')]
+        start = edit.start
+        self.assertEqual([c['mark'] for c in start['clips']], ['one', 'two'])
+        self.assertEqual((start['reviews'], start['crashReviews'], start['cutHistory']), ({name: 'done'}, {crash: 'ignored'}, [cut]))
+        edit.document = Document.create(self.root, 'A', edit, start, app.VERSION)
+        edit.record(start)
+        # What the edit changes stays in it, even a new time, and so does what it deletes.
+        edit.record(dict(start, clips=[dict(start['clips'][0], t=9, rating=1)]))
+        found = self.marks()
+        self.assertEqual({k: (m['t'], m['rating'], len(m['edits'])) for k, m in found.items()}, {'one': (3, 4, 1), 'two': (16, 4, 0)})
+        # And a correction here never reaches the edit.
+        raw = edit.document.path.read_bytes()
+        page.keep_sorted(dict(state, clips=[clip(name, 5, mark='one', rating=5)]))
+        found = self.marks()
+        self.assertEqual({k: (m['t'], m['rating']) for k, m in found.items()}, {'one': (5, 5)})
+        self.assertEqual(edit.document.path.read_bytes(), raw)
+        for bad in ([clip(name, 3)], [clip(name, 3, mark='a'), clip(name, 9, mark='a')], [clip(name, -1, mark='a')]):
+            with self.assertRaises(ValueError):
+                page.keep_sorted(dict(state, clips=bad))
+        with self.assertRaises(ValueError):
+            edit.keep_sorted(state)
+
+    def test_moments_of_edits_can_be_sorted(self):
+        name = 'hdz_0016.mp4'
+        first = self.edit('A', self.day, [clip(name, 3), clip(name, 16), clip(name, 30)])
+        page = self.sort()
+        clips = page.saved['clips']
+        self.assertEqual([c['t'] for c in clips], [3, 16, 30])
+        # Moved, untouched and deleted.
+        page.keep_sorted(dict(page.saved, clips=[dict(clips[0], t=4.5), clips[1]]))
+        first.record(dict(first.saved, clips=[clip(name, 3, rating=1), clip(name, 16, rating=2), clip(name, 30, rating=3)]))
+        self.assertEqual([(m['t'], m['rating'], len(m['edits'])) for m in library.view()['moments']], [(4.5, 4, 1), (16, 2, 1)])
+
+    def test_change_many_moments(self):
+        name = 'hdz_0016.mp4'
+        self.edit('A', self.day, [clip(name, t) for t in (3, 16, 30)])
+        marks = list(self.marks())
+        flight = library.view()['flights'][0]['id']
+        self.assertEqual(library.change_flights([flight], dict(place='  Le  parc ')), [])
+        library.change_moments(marks[:2], dict(place='Forêt', rating=5, energy=1, add=['Dive', 'gap'], remove=['Roll']))
+        seen = self.marks()
+        self.assertEqual([(m['place'], m['rating'], m['energy'], m['tags']) for m in seen.values()],
+                         [('Forêt', 5, 1, ['Gap', 'Dive'])]*2+[('Le parc', 4, None, ['Gap'])])
+        # Back to the place of the video, which it follows again.
+        library.change_moments(marks[:1], dict(place='Le parc', energy=None, label=' Fast '))
+        library.change_flights([flight], dict(place='Quai'))
+        seen = self.marks()
+        self.assertEqual([seen[m]['place'] for m in marks], ['Quai', 'Forêt', 'Quai'])
+        self.assertEqual((seen[marks[0]]['label'], seen[marks[0]]['energy']), ('Fast', None))
+        library.change_moments(marks[1:], dict(hide=True))
+        self.assertEqual(list(self.marks()), marks[:1])
+        for ids, change in ((marks[1:], dict(rating=3)), (marks[:1], dict(rating=6)), (marks[:1], dict(energy=True)),
+                            (marks[:1], dict(place='x'*61)), (['x'], dict(rating=3)), ([], dict(rating=3))):
+            with self.assertRaises(ValueError):
+                library.change_moments(ids, change)
+        with self.assertRaises(ValueError):
+            library.change_flights(['x'], dict(place='x'))
+
+    def test_a_corrected_date_changes_nothing_else(self):
+        name = 'hdz_0016.mp4'
+        path = self.day/name
+        project = self.edit('A', self.day, [clip(name, 3)], cutHistory=[dict(item=dict(name=name, start=2, end=4), exclude=True)])
+        crash = library.crash_prefix(name, *library.filedates.stamp(path))+'-1.5'
+        state = dict(project.saved, crashReviews={crash: 'ignored'})
+        project.document.save(project, state, app.VERSION)
+        stamp, first = project.source_id(name), path.stat()
+        flight = library.identify(path)
+        with patch('library.fingerprint', side_effect=AssertionError('Read again')):
+            self.assertEqual(library.change_flights([flight], dict(day='2026-08-14')), [])
+            library.scan(self.day)
+        now = datetime.fromtimestamp(path.stat().st_mtime)
+        self.assertEqual((now.date().isoformat(), now.time()),
+                         ('2026-08-14', datetime.fromtimestamp(first.st_mtime).time()))
+        seen = library.view()['flights'][0]
+        self.assertTrue(seen['corrected'])
+        self.assertEqual(datetime.fromtimestamp(seen['date']).date().isoformat(), '2026-08-14')
+        # Twice, then in a program that starts again.
+        library.change_flights([flight], dict(day='2026-08-15'))
+        library.filedates.corrected.clear()
+        library.ready.clear()
+        opened = self.open(project)
+        self.assertEqual((opened.source_id(name), opened.review_warning), (stamp, ''))
+        self.assertEqual(len(opened.saved['cutHistory']), 1)
+        self.assertEqual(library.flight_notes(opened.saved, name, *library.filedates.stamp(path))['crashes'], {'-1.5': 'ignored'})
+        library.change_flights([flight], dict(day=None))
+        self.assertEqual(path.stat().st_mtime_ns, first.st_mtime_ns)
+        self.assertFalse(library.view()['flights'][0]['corrected'])
+        for bad in ('1970-01-01', 'today', 5):
+            with self.assertRaises(ValueError):
+                library.change_flights([flight], dict(day=bad))
+        path.unlink()
+        self.assertEqual(library.change_flights([flight], dict(day='2026-08-14')), [name])
+
+    def test_a_library_of_an_earlier_version(self):
+        project = self.edit('A', self.day, [clip('hdz_0016.mp4', 3)])
+        project.plans = dict(long=[dict(key='k', plan=dict(segments=[('hdz_0016.mp4', 60, 60)]))], shorts=[])
+        project.document.save(project, project.saved, app.VERSION)
+        with library.database() as db:
+            for table in ('cuts', 'marks', 'dates'):
+                db.execute(f'DROP TABLE {table}')
+            for name in library.COLUMNS:
+                db.execute(f'ALTER TABLE flights DROP COLUMN {name}')
+        library.ready.clear()
+        library.update(app.find_ffmpeg())
+        seen = library.view()
+        self.assertEqual([p['name'] for p in seen['moments'][0]['projects']], ['A'])
+        self.assertAlmostEqual(seen['flights'][0]['date'], (self.day/'hdz_0016.mp4').stat().st_mtime, places=3)
+
+    def test_analyses_are_shared(self):
+        name = 'hdz_0016.mp4'
+        project = self.edit('A', self.day, [clip(name, 3)])
+        track = project.scan_motion(name)
+        library.known.clear()
+        shutil.rmtree(library.FOLDER/'analysis')
+        with library.database() as db:
+            db.execute('UPDATE flights SET levels=NULL')
+        library.borrow_analyses()
+        self.assertEqual(library.view()['moments'][0]['energy'], track.level(90))
+        with patch('app.scan', side_effect=AssertionError('Analysed again')):
+            self.assertEqual(self.sort().scan_motion(name).spans, track.spans)
+
+    def test_a_flight_moves_to_another_session(self):
+        library.add_folder(self.dvr)
+        self.session('other', b'other')
+        library.scan(self.dvr)
+        flight = library.identify(self.day/'hdz_0016.mp4')
+        library.change_flights([flight], dict(place='Quai'))
+        (self.day/'hdz_0016.mp4').rename(self.dvr/'other'/'moved.mp4')
+        library.update(app.find_ffmpeg())
+        self.assertEqual({f['name']: f['place'] for f in library.view()['flights']}, {'hdz_0016.mp4': '', 'moved.mp4': 'Quai'})
 
     def test_copies_are_shared(self):
         project = self.edit('A', self.day, [])
