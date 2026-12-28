@@ -371,7 +371,7 @@ img.blank{visibility:hidden}
 #library [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#111}
 #library .lost,#playDialog .lost{color:var(--coral)}
 #library [aria-pressed=true] .lost{color:inherit}
-body #sessionList button[aria-pressed=false]:enabled:hover,body #filters button[aria-pressed=false]:enabled:hover,body .cardOpen:enabled:hover{background:#25292b!important;color:#fff!important}
+body #sessionList button[aria-pressed=false]:enabled:hover,body #filters button[aria-pressed=false]:enabled:hover,body button.cardOpen:enabled:hover{background:#25292b!important;color:#fff!important}
 #library .found{color:var(--mint)}
 #shelf{flex:1;min-width:0;padding:18px 22px;display:grid;gap:13px}
 #shelf h2{font-size:1.4rem;text-transform:none;letter-spacing:-.03em}
