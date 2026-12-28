@@ -84,6 +84,7 @@ const musicStep=(()=>{
       tell('')
     }).catch(err=>tell(err.message,true))
   };
+  const choose=name=>{draw();list.value=name;list.onchange()};
   list.onchange=()=>{
     const own=state.beats.length||state.energy.levels.length||state.energy.splits.length;
     if(own&&!confirm('Replace the music track, its accents and its energy corrections?')){list.value=state.music;return}
@@ -319,5 +320,5 @@ const musicStep=(()=>{
   el('retryTrack').onclick=()=>{failed.delete(state.music);listen()};
   function toggle(){if(track.paused)track.play().catch(()=>{});else track.pause()}
   el('playTrack').onclick=toggle;
-  return {draw,leave,visible,mark,toggle,paceText,nameAt,names:NAMES,colors:COLORS}
+  return {draw,choose,leave,visible,mark,toggle,paceText,nameAt,names:NAMES,colors:COLORS}
 })();

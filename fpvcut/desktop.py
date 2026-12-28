@@ -93,7 +93,11 @@ class Desktop:
             initial = ''
         if initial and not Path(initial).is_dir():
             initial = ''
-        if kind == 'load':
+        if kind == 'music':
+            found = self.window.create_file_dialog(
+                FileDialog.OPEN, directory=initial,
+                file_types=('Music ('+';'.join('*'+end for end in sorted(app.AUDIO))+')', 'All files (*.*)'))
+        elif kind == 'load':
             found = self.window.create_file_dialog(
                 FileDialog.OPEN, directory=initial,
                 file_types=('FPV Cut projects (*.fpv;*.json)', 'All files (*.*)'))

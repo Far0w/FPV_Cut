@@ -35,6 +35,7 @@ class Shot:
     rank: int = 0           # Among equals. Never the place in the list
     level: int = 3          # Energy, from 1 to 5
     locked: bool = False
+    filler: bool = False    # Never before a key moment
 
 
 def containing(ranges, frame):
@@ -43,7 +44,7 @@ def containing(ranges, frame):
 
 
 class Shorts:
-    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None, energy=(), draw=0):
+    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None, energy=(), draw=0, quiet=()):
         check_options(options)
         self.count = options.get('count', 3)
         self.target = options.get('duration', 40)*FPS
@@ -79,6 +80,7 @@ class Shorts:
         self.excluded = Counter()
         self.blocked = blocked or {}
         self.masks = {}
+        self.quiet = quiet      # Flights that only give their marked moments
         self.locked = defaultdict(list)
         self.passages, self.spent = [], defaultdict(list)
         self.prepare(clips, points, options.get('includeCrashes',False))
@@ -113,7 +115,7 @@ class Shorts:
                 if 'crash' in tags and not include:
                     masks.append((a,b))
                     self.excluded['crash'] += 1
-                elif rating(c) < 3:
+                elif rating(c) < 3 and c.get('role') != 'filler':
                     self.excluded['below 3★'] += 1
                     masks.append((mark,mark+1))
                 elif mark not in choices or (rating(c),-self.ranks[i])>(choices[mark][0],-self.ranks[choices[mark][1]]):
@@ -147,9 +149,9 @@ class Shorts:
                 extra = 0 if c.get('locked') else 2*FPS
                 lead = min(m-left,before+extra) if a<m else 0
                 tail = min(right-m,after+extra) if b>m+1 else 1
-                self.shots[i] = Shot(i,name,m,stars,tags,c.get('sync',True),hook,before,after,lead,tail,self.ranks[i],ties.level(c,track),bool(c.get('locked')))
+                self.shots[i] = Shot(i,name,m,stars,tags,c.get('sync',True),hook,before,after,lead,tail,self.ranks[i],ties.level(c,track),bool(c.get('locked')),c.get('role')=='filler')
                 usable = True
-            if usable:
+            if usable and name not in self.quiet:
                 for a,b in subtract(track.fast,guard + masks):
                     if b-a >= FPS:
                         self.pool[name].append((a,b))
@@ -164,7 +166,7 @@ class Shorts:
         selected, tags, flights = [], Counter(), Counter()
         # Every short to come needs a strong trick of its own to open or to end on.
         strongest = sorted((s for s in remaining if s.sync and not self.usage[s.index] and s is not opening),
-                           key=lambda s: (structure=='impact' and not s.hook, -s.stars, s.rank))
+                           key=lambda s: (s.filler, structure=='impact' and not s.hook, -s.stars, s.rank))
         while remaining and len(selected)<size:
             require_sync = not selected
             kept = {s.index for s in [s for s in strongest if s not in selected][:self.left]} if selected else ()
@@ -179,8 +181,8 @@ class Shorts:
                 # of an earlier one.
                 later = structure=='impact' and s.hook and not self.opened[s.index] or s.index in kept
                 return (require_sync and not s.sync, opens and self.opened[s.index],
-                        self.avoid_reuse and used>0, not s.hook if opens else later,
-                        s.stars==3, used if self.avoid_reuse else 0,
+                        self.avoid_reuse and used>0, (s.filler, not s.hook) if opens else (later, s.filler),
+                        s.stars<=3, used if self.avoid_reuse else 0,
                         opens and self.loop and not self.loops(s,True)[0],
                         round(penalty-s.stars+UNLIKE*min((abs(s.level-level) for level in wanted),default=0),3),
                         flights[s.name], used, s.rank)

@@ -359,8 +359,6 @@ footer{margin:0 18px 0 96px;color:var(--sub);font-size:12px}
 #recentList span{min-width:0}
 #recentList strong,#recentList small{display:block;overflow-wrap:anywhere}
 #recentList small{font-size:.8rem}
-#samples{margin-top:26px}
-#samples button{padding:5px 9px;font-size:.8rem}
 img.blank{visibility:hidden}
 #backHome{margin-right:auto}
 #library{display:flex;align-items:flex-start}
@@ -399,7 +397,11 @@ body #sessionList button[aria-pressed=false]:enabled:hover,body #filters button[
 .filter{display:inline-flex;align-items:center;gap:6px;font-size:.84rem;color:var(--sub)}
 .filter select,.filter input{padding:5px 7px;font-size:.84rem;max-width:190px}
 .filter.on :is(select,input){border-color:var(--accent);color:var(--accent)}
-#bulk{position:sticky;bottom:0;z-index:3;display:grid;gap:9px;padding:12px 14px;background:#17191a;border:1px solid var(--accent);box-shadow:0 -10px 24px #000a}
+#trays{position:sticky;bottom:0;z-index:3;display:grid;gap:0}
+#basket{padding:10px 14px;background:#101819;border:1px solid var(--cyan);box-shadow:0 -10px 24px #000a}
+#basket button{font-size:.84rem;padding:6px 10px}
+#basketTitle{color:var(--cyan);overflow-wrap:anywhere}
+#bulk{display:grid;gap:9px;padding:12px 14px;background:#17191a;border:1px solid var(--accent);box-shadow:0 -10px 24px #000a}
 #bulk form{display:flex}
 #bulk :is(input,select,button){font-size:.84rem;padding:6px 9px}
 #bulk form input{width:150px;border-right:0}
@@ -433,4 +435,30 @@ body:not(.sorting) #rail :is(#editMark,#goCrashes,#goTags){padding:9px 0}
 #fromLibrary{font-size:12px;padding:5px 9px}
 #ownInfo{display:block;margin:-8px 0 10px}
 #ownInfo[hidden]{display:none}
+#cards[hidden],#pages[hidden]{display:none}
+#pages,#ownExportList{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:13px}
+#ownExports{margin-top:18px}
+#ownExportList{margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(150px,190px))}
+.film img{aspect-ratio:4/5;object-fit:contain;background:#0b0c0c}
+.noPicture{display:block;aspect-ratio:16/9;background:repeating-linear-gradient(90deg,#242a2e 0 1px,#1b1d1e 1px 8.33%)}
+.cardTools{padding:0 10px 10px;gap:6px;background:#16191b}
+#pages .card{background:#16191b}
+#pages .cardOpen{height:auto}
+.cardTools button{font-size:.78rem;padding:4px 8px}
+.cardMarks{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cardText .energyTag{color:#e8eaeb;text-transform:none;letter-spacing:0}
+.energyStrip{grid-column:1/-1;display:flex;align-items:flex-end;gap:1px;height:20px;margin:4px 0;background:#ffffff0a}
+.energyStrip i{flex:1}
+.role{position:absolute;top:8px;right:8px;padding:2px 8px;font-size:.76rem;font-weight:700;background:#2b3032;color:#fff;pointer-events:none}
+.role.key,.keyRole[aria-pressed=true]{background:var(--accent)!important;color:#111!important}
+.role.filler,.fillerRole[aria-pressed=true]{background:var(--cyan)!important;color:#111!important}
+.keyRole{border-color:var(--accent)}
+.fillerRole{border-color:var(--cyan)}
+#sheetPlace{flex-wrap:nowrap}
+#sheetPlace input{margin:0}
+#exportDialog{width:min(980px,94vw)}
+#exportDialog video{width:100%;max-height:74vh;margin:12px 0 8px;background:#000}
+#exportDialog h2{text-transform:none;overflow-wrap:anywhere;min-width:0}
+#sourcePath{white-space:pre-line}
+#unusedList{display:grid;gap:4px;max-height:200px;overflow:auto;margin-top:8px}
 @media(max-width:760px){#library{display:block}#sessions{width:auto;min-height:0;border-right:0}}

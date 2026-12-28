@@ -1,5 +1,20 @@
 # FPV Cut release history
 
+## 0.25.0
+
+- Make one edit from several sessions: a day, a place, a month or the best of the year. Filter the library, then press **K** for a key moment or **F** for filler on a clip, or take everything the filters show. The result is a long edit and a batch of shorts, as before.
+- Key moments go first, and the best rated ones win when there are too many. Between equal clips, the one in the fewest projects comes first, then a draw that gives the same result each time. Filler completes, before the passages FPV Cut finds by itself. What is left out is listed.
+- Look for passages in more flights: press **F** on a flight of the library. By default, only the flights of your moments are searched.
+- Add or remove moments at any time with **+ From the library**, and turn a key moment into filler, or back, inside the edit.
+- Give a clip several places, such as Forest and Copenhagen, and filter by one or by several together. The place set in 0.24 becomes the first one.
+- See the energy next to the quality on every moment, and along each flight. Flights that were never opened are measured in the background.
+- Sort the library: newest, best quality, strongest or calmest energy, least used, trick, and more.
+- Find all your edits on one page, with their picture, date, number of moments and exports. **Duplicate** copies one.
+- Watch your exports again in the edit they come from, or all together in the library.
+- Add a music track from any folder with **Add a track…**. The music beside your sessions comes with their moments.
+- Projects of earlier versions still open. Their moments are key moments.
+- The samples are gone from the home screen.
+
 ## 0.24.0
 
 - Mark, check crashes and identify tricks in the **Library**, one session at a time, without a project or music. **Mark and sort this session** opens it, and every change is saved by itself.

@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 from planner import FPS, PACES, Placement, time_limits, reused_frames, window
 import analysis_cache
+import exports
 import library
 import processes
 import recent
@@ -46,10 +47,10 @@ from rhythm import stretch
 from music import LEVELS, Music, check_energy, corrected, levels
 from adaptive import Adaptive
 from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges, rejected_rows, replace_local
-from project_files import (Document, FootageError, FORMAT, LIMIT, VIDEO, check_options, project_media, read_document,
+from project_files import (AUDIO, Document, FootageError, FORMAT, LIMIT, VIDEO, check_options, project_media, read_document,
                            transport_stream, validate, subfolder)
 
-VERSION = '0.24.0'
+VERSION = '0.25.0'
 WEB = ROOT/'fpvcut'/'web'
 DEMOS = ROOT/'demos'
 SPARE = 2*1024**3        # Disk space left to everything else
@@ -57,7 +58,6 @@ COPY_RATE = 350_000       # Bytes in a second of playback copy, on noisy footage
 BLEND = .08              # Seconds of music shared by both ends of a loop
 # Options that only change the rendering, never the planned sequence.
 LOOK = ('layout', 'layouts', 'switching', 'contrast', *effects.KEYS, *identity.KEYS)
-AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
 
 
 def accent_times(data):
@@ -106,8 +106,13 @@ class Turns:
 
 
 class Project:
-    def __init__(self, root, cache, sorting=False):
+    def __init__(self, root, cache, sorting=False, data=None):
         self.root = root
+        # An edit can take flights and tracks from any folder. picked says that it
+        # has no footage folder at all: only what was chosen in the library.
+        self.picked = bool(data) and data.get('picked') is True
+        self.links = {}
+        self.incoming = None    # Moments sent from the library, for the page to add.
         self.sorting = sorting  # One session, opened from the library to mark it.
         self.known = None       # What the library holds about it.
         self.start = None       # Moments that a new edit takes from the library.
@@ -118,7 +123,6 @@ class Project:
         self.media = []
         self.document = self.saved = self.parent = None
         self.import_name = ''
-        self.demo = False
         self.shared = sorting   # Uses the playback copies of the library.
         self.moved = False      # Another footage folder than in the saved file.
         for path in project_media(root):
@@ -127,12 +131,21 @@ class Project:
                 continue
             if ext=='.ts' and not transport_stream(path):
                 continue
+            if self.picked and ext in VIDEO:
+                continue
             # Folders inside a session are sessions of their own.
             if sorting and (path.parent != root or ext in AUDIO):
                 continue
             name = path.relative_to(root).as_posix()
             self.paths[name] = path
-            self.media.append({'name': name, 'kind': 'video' if ext in VIDEO else 'audio', 'size': path.stat().st_size})
+            self.media.append(self.entry(name, path))
+        found, self.lost = library.find_sources(data) if data else ({}, [])
+        self.lost = {name:data['sources'][name] for name in self.lost}
+        for name, path in found.items():
+            if name not in self.paths:
+                self.paths[name] = path
+                self.links[name] = dict(data['sources'][name], path=str(path))
+                self.media.append(self.entry(name, path))
         self.media.sort(key=lambda m: (Path(m['name']).name.casefold(), m['name'].casefold(), m['name']))
         self.reference = next((m['name'] for m in self.media if m['kind']=='video'), None)
         self.proxy_lock, self.turns = threading.Lock(), Turns()
@@ -161,7 +174,82 @@ class Project:
         self.ffmpeg = find_ffmpeg()
         self.plan_key = self.last_plan = None
 
+    @staticmethod
+    def entry(name, path):
+        return {'name': name, 'kind': 'video' if path.suffix.lower() in VIDEO else 'audio', 'size': path.stat().st_size}
+
+    def sources(self):
+        """What this edit takes from other folders, also what is missing today."""
+        return {**self.lost, **self.links}
+
+    def link(self, path, flight=None, passages=False):
+        """Use a file of another folder, where it is. Returns its name in this edit.
+
+        passages: FPV Cut may also look for unmarked passages in this flight.
+        """
+        path = Path(path).resolve()
+        name = next((n for n, p in self.paths.items() if p.resolve() == path or
+                     flight and n in self.scan_locks and self.flight_id(n) == flight), None)
+        if not name:
+            folder = library.session_name(path.parent, path.parent)
+            name, number = f'{folder}/{path.name}', 2
+            while any(m['name'] == name for m in self.media) or name in self.lost:
+                name, number = f'{folder} ({number})/{path.name}', number+1
+            entry = self.entry(name, path)
+            self.links[name] = dict(path=str(path), **(dict(flight=flight) if flight else {}))
+            self.paths[name] = path
+            if entry['kind'] == 'video':
+                self.scan_locks[name], self.copy_locks[name], self.border_locks[name] = (threading.Lock() for _ in range(3))
+                if path.suffix.lower() == '.ts':
+                    self.ts_locks[name] = threading.Lock()
+                self.reference = self.reference or name
+            # At the end: the page and running copies know files by their place here.
+            self.media.append(entry)
+        if passages and name in self.links:
+            self.links[name]['passages'] = True
+        return name
+
+    def receive(self, key, filler, flights):
+        """Take moments and whole flights from the library."""
+        given = library.give([*key, *(m for m in filler if m not in key)])
+        flights = list(dict.fromkeys(flights))
+        needed = list(dict.fromkeys([flight for flight, _ in given.values()]+flights))
+        files = {flight:library.where(flight) for flight in needed}
+        away = sum(path is None for path in files.values())
+        if away:
+            raise ValueError(f'{away} of the flights you chose {"is" if away == 1 else "are"} missing. Find the folder in the library first.')
+        names = {flight:self.link(path, flight, flight in flights) for flight, path in files.items()}
+        for path in files.values():
+            for track in library.tracks_beside(path):
+                self.link(track)
+        state = library.session_state({name:self.paths[name] for name in names.values()})
+        state['clips'] = [dict(clip, name=names[flight], sync=True, role='key' if mark in key else 'filler')
+                          for mark, (flight, clip) in given.items()]
+        if self.incoming:
+            sent = {c['mark'] for c in state['clips']}
+            state['clips'] = [c for c in self.incoming['clips'] if c['mark'] not in sent]+state['clips']
+            for part in ('framing', 'crashReviews', 'reviews'):
+                state[part] = {**self.incoming[part], **state[part]}
+            state['cutHistory'] = self.incoming['cutHistory']+[h for h in state['cutHistory'] if h not in self.incoming['cutHistory']]
+        self.incoming = state
+        self.plan_key = self.review_base = self.review_prefix = self.short_batch = None
+
+    def scope(self, data):
+        """Flights to load, and those where no unmarked passage may be taken.
+
+        A flight chosen only for a filler moment gives that moment, nothing else.
+        """
+        marked = {c['name'] for c in data['clips']}
+        free = {c['name'] for c in data['clips'] if c.get('role') != 'filler'}
+        if data.get('allFlights', True):
+            free |= {n for n in self.flights() if n not in self.links or self.links[n].get('passages')}
+        return sorted(free | marked), marked-free
+
     def refresh_music(self):
+        for path in {p.parent:p for n, p in self.paths.items() if n in self.links and n in self.scan_locks}.values():
+            if path.parent.is_dir():
+                for track in library.tracks_beside(path):
+                    self.link(track)
         # Keep existing media indexes stable for players and active copies.
         for path in project_media(self.root):
             if path.suffix.lower() not in AUDIO or not path.is_file():
@@ -169,7 +257,7 @@ class Project:
             name = path.relative_to(self.root).as_posix()
             if all(m['name'] != name for m in self.media) and self.root in path.resolve().parents:
                 self.paths[name] = path
-                self.media.append({'name':name,'kind':'audio'})
+                self.media.append(self.entry(name, path))
         return self.media
 
     def run(self, args, *, cwd=None, expected=None, report=None, background=False):
@@ -608,7 +696,7 @@ class Project:
         """Send a flight to the Recycle Bin and forget it."""
         if name not in self.scan_locks or name not in self.paths:
             raise ValueError('Choose a video from this folder.')
-        if self.demo or self.root == DEMOS or DEMOS in self.root.parents:
+        if self.root == DEMOS or DEMOS in self.root.parents:
             raise ValueError('The demo footage stays in place.')
         if sum(m['kind'] == 'video' and m['name'] in self.paths for m in self.media) < 2:
             raise ValueError('This is the only flight of the project. It stays in place.')
@@ -628,6 +716,7 @@ class Project:
                 time.sleep(.3)
         # The numbers of the other files must not change under the page.
         del self.paths[name]
+        self.links.pop(name, None)
         if self.document:
             trash.record(subfolder(self.document.directory,'.fpv-cut'), name)
         library.safely(library.forget, path)
@@ -712,7 +801,7 @@ class Project:
 
     def flight_id(self, name):
         """This flight in the library. None for the demos."""
-        if self.demo or DEMOS in self.paths[name].parents:
+        if DEMOS in self.paths[name].parents:
             return None
         return library.safely(library.identify, self.paths[name])
 
@@ -750,7 +839,8 @@ class Project:
         """Tell the library about this project, as opened or saved."""
         if self.document and self.document.path.suffix.lower() == '.fpv':
             paths = {name:self.paths[name] for name in self.flights()}
-            library.safely(library.learn, self.document.path, dict(data, plans=self.plans), self.root, paths)
+            library.safely(library.learn, self.document.path,
+                           dict(data, plans=self.plans, sources=self.sources(), picked=self.picked), self.root, paths)
 
     def library_state(self):
         """The moments and decisions of the library about these flights."""
@@ -782,7 +872,7 @@ class Project:
         if mode not in ('adaptive','classic'):
             raise ValueError('Unknown editing mode.')
         marked = {c['name'] for c in clips}
-        names = sorted(self.flights() if mode=='adaptive' and data.get('allFlights',True) else marked)
+        names, quiet = self.scope(data) if mode=='adaptive' else (sorted(marked), set())
         stamps = []
         for name in names+[data['music']]:
             if name not in self.paths:
@@ -792,7 +882,7 @@ class Project:
         # 0.13 API clients can still submit a direct list of blocked ranges.
         legacy = data.get('reviewExclusions', []) if mode=='adaptive' else []
         fixed = data.get('reviewPairs') if legacy else None
-        base = json.dumps([mode,clips,beats,data['music'],stamps,legacy,fixed,data.get('excludeCrashes',False),draw,data.get('energy',{}).get('levels',[])],sort_keys=True)
+        base = json.dumps([mode,clips,beats,data['music'],stamps,legacy,fixed,data.get('excludeCrashes',False),draw,data.get('energy',{}).get('levels',[]),*([sorted(quiet)] if quiet else [])],sort_keys=True)
         key = json.dumps([base,rows])
         if key == self.plan_key:
             return self.last_plan
@@ -829,7 +919,7 @@ class Project:
             self.step('Matching tricks with the music')
             def prepare():
                 filtered = {n:filtered_track(t,blocked.get(n)) for n,t in tracks.items()}
-                engine = Adaptive(clips,beats,points,anchors,music_end,filtered,draw)
+                engine = Adaptive(clips,beats,points,anchors,music_end,filtered,draw,quiet)
                 for i,(frame,_) in enumerate(points):
                     if any(a<=frame<b for a,b in blocked.get(clips[i]['name'],())):
                         engine.excluded[i] = 'Excluded range or crash'
@@ -882,7 +972,7 @@ class Project:
                 else:
                     plan = replacement
             self.review_prefix = base, rows, engine, plan, built
-            plan = dict(plan, rebuilt=fallback, skipped=skipped, flightCount=len(tracks))
+            plan = dict(plan, rebuilt=fallback, skipped=skipped, flightCount=len(set(tracks)-quiet))
             if not plan['error']:
                 verify_ranges(plan['segments'], blocked)
                 if reused_frames(plan['segments']):
@@ -950,7 +1040,7 @@ class Project:
             raise ValueError('Mark flight moments and music accents first.')
         marked = {c['name'] for c in clips}
         # Quick cuts need more footage than the marked flights may hold.
-        names = sorted(self.flights() if paced and data.get('allFlights',True) else marked)
+        names, quiet = self.scope(data if paced else dict(data, allFlights=False))
         music = data['music']
         stamps = []
         for name in names+[music,self.reference]:
@@ -960,7 +1050,7 @@ class Project:
         blocked = exclusions(rejected_rows(data),self.paths)
         check_energy(data.get('energy',{}))
         energy = data.get('energy',{}).get('levels',[])
-        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked,energy,draw)
+        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked,energy,draw,*([sorted(quiet)] if quiet else []))
         if data.get('batchId') and data['batchId'] != digest:
             raise ValueError('The footage or settings changed. Build the shorts again.')
         engine = None
@@ -981,7 +1071,7 @@ class Project:
                             raise
                 heard = self.listen(music) if paced else None
                 self.step('Building the shorts')
-                engine = Shorts(clips,points,self.weigh(data,options.get('follow',True)),anchors,end,tracks,options,blocked,heard,energy,draw)
+                engine = Shorts(clips,points,self.weigh(data,options.get('follow',True)),anchors,end,tracks,options,blocked,heard,energy,draw,quiet)
             return engine
         batch = self.short_batch
         if not batch or batch['id']!=digest:
@@ -1185,8 +1275,7 @@ class Project:
                                   stamp=hashlib.sha256(stamp.encode()).hexdigest()))
         saved = self.save_shorts(data, films) if self.document else None
         file = None if saved else self.zip_shorts(data, films)
-        if not self.demo:
-            identity.remember(data.get('shortOptions', {}), len(chosen))
+        identity.remember(data.get('shortOptions', {}), len(chosen))
         if self.document:
             library.safely(library.exported, self.document.path, [film['plan'] for film in films], self.paths)
         return dict(file=file, count=len(films), **(saved or {}))
@@ -1567,27 +1656,19 @@ class Handler(BaseHTTPRequestHandler):
             if ep in ('telemetry.css', 'signal.webp'):
                 kind = 'image/webp' if ep == 'signal.webp' else 'text/css; charset=utf-8'
                 return self.blob((WEB/ep).read_bytes(), kind)
-            if ep in ('features.js', 'review.js', 'layouts.js', 'music.js', 'library.js'):
+            if ep in ('features.js', 'review.js', 'layouts.js', 'music.js', 'library.js', 'exports.js'):
                 return self.blob((WEB/ep).read_bytes(), 'text/javascript; charset=utf-8')
             if ep == 'export-progress' and project:
                 return self.json(project.progress)
             if ep == 'plan-progress' and project:
                 return self.json(dict(project.planning, scanning=project.scanning))
             if ep == 'workspace':
-                sample = None
                 desktop = bool(self.server.desktop)
                 if not project:
                     return self.json(dict(media=[],opened=False,copies={},recent=recent.projects(),desktop=desktop,tags=vocabulary(),
                                           library=library.safely(library.home)))
-                if project.demo == 'review':
-                    sample = dict(mode='adaptive', music='timing.m4a',
-                                  clips=[dict(name='motion.mp4', t=t, rating=5, label='Move '+str(i))
-                                         for i,t in enumerate((3,16,29,42), 1)],
-                                  beats=[dict(t=t, rating=r) for t,r in [(2,5),(8,5),(14,2),(20,2)]])
-                elif project.demo:
-                    sample = json.loads((project.root/'markers-single-flight.json').read_text(encoding='utf-8'))
-                return self.json(dict(media=[dict(m,removed=m['name'] not in project.paths) for m in project.media], opened=True, home=f'/{self.server.token}/', desktop=desktop, sample=sample, copies=project.copies(),
-                                      warning=project.review_warning,sorting=project.sorting and session_title(project.root),start=project.start,tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, moved=project.moved, importName=project.import_name,
+                return self.json(dict(media=[dict(m,removed=m['name'] not in project.paths) for m in project.media], opened=True, home=f'/{self.server.token}/', desktop=desktop, copies=project.copies(),
+                                      warning=project.review_warning,sorting=project.sorting and session_title(project.root),start=project.start,incoming=project.incoming,picked=project.picked and sorted({n.rpartition('/')[0] for n in project.links if n in project.scan_locks}),tags=vocabulary(),style=identity.remembered(),source=str(project.root), saved=project.saved, moved=project.moved, importName=project.import_name,
                                       parent=str(project.parent or ''),
                                       document=project.document.info() if project.document else None))
             if ep == 'catalogue':
@@ -1595,7 +1676,17 @@ class Handler(BaseHTTPRequestHandler):
             if ep == 'library' and not project:
                 return self.json(library.view())
             if ep == 'library/status' and not project:
-                return self.json(library.status)
+                return self.json(dict(library.status, energy=library.energy['left']))
+            if ep == 'library/edits' and not project:
+                return self.json(library.edits())
+            if ep == 'exports' and project:
+                return self.json(exports.collect([project.document.path]) if project.document else [])
+            if re.fullmatch('exports/(file|picture)/[0-9a-f]{32}', ep):
+                _, kind, key = ep.split('/')
+                if kind == 'file':
+                    return self.stream(exports.path(key))
+                with self.server.drawing:
+                    return self.stream(exports.picture(find_ffmpeg(), key, library.FOLDER/'posters'))
             if ep.startswith('library/picture/') and not project:
                 with self.server.drawing:
                     return self.stream(library.picture(find_ffmpeg(), ep.split('/')[2]))
@@ -1665,15 +1756,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(project.music_view(data['name']))
             if ep == 'framing' and project:
                 return self.json(project.picture_check(data))
-            if ep.startswith('library-') and ep != 'library-sort' and not project:
+            if ep.startswith('library-') and ep not in ('library-sort', 'library-send', 'library-duplicate') and not project:
                 return self.json(library_action(ep, data))
             with self.server.lock:
-                if ep == 'review-demo':
-                    root = DEMOS/'shorts-demo'
-                    return self.json({'url': register(self.server, root, demo='review')})
-                if ep in ('example','shorts-demo'):
-                    root = DEMOS/ep
-                    return self.json({'url': register(self.server, root, demo=True)})
                 if ep == 'folder':
                     folder = known_session(data['session']) if data.get('session') else pick('source')
                     if not folder:
@@ -1684,8 +1769,27 @@ class Handler(BaseHTTPRequestHandler):
                 if ep == 'sort-save' and project:
                     project.keep_sorted(data)
                     return self.json({'ok':True})
-                if ep == 'library-moments' and project:
-                    return self.json({'clips':given(project.library_state())['clips']})
+                if ep == 'library-send' and not project:
+                    return self.json({'url':send(self.server,data)})
+                if ep == 'library-duplicate' and not project:
+                    if data['file'] not in (library.safely(library.project_files) or ()):
+                        raise ValueError('Unknown project.')
+                    file = Document.duplicate(Path(data['file']))
+                    library.safely(library.read_project,file)
+                    return self.json({'name':file.stem})
+                if ep == 'show-export':
+                    show(exports.path(data['id']).parent)
+                    return self.json({'ok':True})
+                if ep == 'received' and project:
+                    project.incoming = None
+                    return self.json({'ok':True})
+                if ep == 'add-track' and project:
+                    track = pick('music',project.document.directory if project.document else None)
+                    if track:
+                        if track.suffix.lower() not in AUDIO:
+                            raise ValueError('Choose a music file: MP3, M4A, WAV, FLAC, OGG, AAC or AIFF.')
+                        return self.json({'name':project.link(track),'media':project.media})
+                    return self.json({'name':None})
                 if ep == 'load-project':
                     if data.get('recent'):
                         # Only a project from the lists, never any path.
@@ -1712,7 +1816,6 @@ class Handler(BaseHTTPRequestHandler):
                         before = {i:project.proxy_path(i) for i,m in enumerate(project.media) if m['name'] in project.paths}
                         project.document = Document.create(project.parent,data['name'],project,data['state'],VERSION)
                         library.safely(library.claim,[c['mark'] for c in data['state']['clips'] if c.get('mark')])
-                        project.demo = False
                         project.adopt_copies(before)
                     project.store_scans()
                     project.record(data['state'])
@@ -1795,10 +1898,31 @@ def open_session(server, data):
     return url
 
 
-def given(state):
-    """Moments that leave the library for an edit."""
-    library.claim(c['mark'] for c in state['clips'])
-    return state
+def send(server, data):
+    """Moments chosen in the library go to an open edit, or to a new one."""
+    key, filler, flights = (data.get(k, []) for k in ('key', 'filler', 'flights'))
+    if not all(isinstance(rows, list) and all(isinstance(v, str) for v in rows) for rows in (key, filler, flights)):
+        raise ValueError('Invalid choice.')
+    if not (key or filler or flights):
+        raise ValueError('Choose at least one moment.')
+    if data.get('edit'):
+        url = data['edit']
+        project = server.projects.get(url.strip('/'))
+        if not project or project.sorting:
+            raise ValueError('This edit is no longer open.')
+        project.receive(key, filler, flights)
+        return url
+    # Until it has a name and a place, this edit lives in an empty folder.
+    project = Project(Path(tempfile.mkdtemp(dir=server.cache)).resolve(), tempfile.mkdtemp(dir=server.cache), data=dict(picked=True))
+    project.shared = True
+    project.receive(key, filler, flights)
+    project.start, project.incoming = project.incoming, None
+    last = next(iter(recent.projects()), None)
+    if last:
+        project.parent = Path(last['folder']).parent
+    token = secrets.token_urlsafe(24)
+    server.projects[token] = project
+    return f'/{token}/'
 
 
 def library_action(name, data):
@@ -1857,24 +1981,49 @@ def open_document(server, path, previous=None):
         root = pick('source',previous)
         return register(server,root,loaded=(path,data,digest)) if root else None
     saved = data.get('sourceFolder')
+    if data.get('picked') is True:
+        saved = str(Path(path).parent)      # Wherever the project is now.
     if not isinstance(saved,str) or not Path(saved).is_absolute():
         raise ValueError('Invalid source folder.')
     try:
         url = register(server,Path(saved).resolve(),loaded=(path,data,digest))
     except FootageError as exc:
-        url = open_moved(server,path,data,digest)
+        picked = data.get('picked') is True
+        url = None if picked else open_moved(server,path,data,digest)
         if url:
             recent.remember(path)
             return url
-        root = pick('moved',f'{exc}\n\nThis project was saved with the folder:\n{saved}'
+        root = pick('moved',f'{exc}\n\n'+('This edit takes its moments from several folders.' if picked else
+                            f'This project was saved with the folder:\n{saved}')+
                             '\n\nChoose where its footage and music are now.')
         if not root:
             return None
         library.safely(library.scan,root)
+        if data.get('sources'):
+            # The missing flight may be one of those that come from elsewhere.
+            find_tracks(data,root)
+            if not library.safely(library.holds,root):
+                library.safely(library.add_folder,root)
+            try:
+                url = register(server,Path(saved).resolve(),loaded=(path,data,digest),moved=True)
+                recent.remember(path)
+                return url
+            except FootageError:
+                if picked:
+                    raise
         url = (open_moved(server,path,data,digest,root) or
                register(server,root,loaded=(path,data,digest),moved=True))
     recent.remember(path)
     return url
+
+
+def find_tracks(data, root):
+    """A track has no fingerprint: take the file of the same name in this folder."""
+    here = {p.name:p for p in project_media(root) if p.suffix.lower() in AUDIO}
+    for source in library.sources_of(data).values():
+        old = Path(source['path'])
+        if not source.get('flight') and not old.is_file() and old.name in here:
+            source['path'] = str(here[old.name])
 
 
 def open_moved(server, path, data, digest, root=None):
@@ -1890,7 +2039,7 @@ def open_moved(server, path, data, digest, root=None):
 
 def change_source(server, project, state):
     """Use another footage folder, keeping the edit as it is on screen."""
-    if not project.document:
+    if not project.document or project.picked:
         raise ValueError('Create a project first.')
     root = pick('source',project.root)
     if not root or root==project.root:
@@ -1901,7 +2050,7 @@ def change_source(server, project, state):
             sources[name] = project.source_id(name)
         except OSError:
             pass    # The old folder may be gone.
-    data = dict(state,format=FORMAT,reviewSources=sources,plans=project.plans)
+    data = dict(state,format=FORMAT,reviewSources=sources,plans=project.plans,sources=project.sources())
     return register(server,root,loaded=(project.document.path,data,project.document.digest),moved=True)
 
 
@@ -1927,6 +2076,9 @@ def picker(kind):
     try:
         tk.attributes('-topmost',True)
         initial = json.load(sys.stdin)
+        if kind=='music':
+            return filedialog.askopenfilename(parent=tk,title='Choose a track',
+                                              filetypes=[('Music',' '.join('*'+e for e in sorted(AUDIO)))])
         if kind=='moved':
             if not messagebox.askokcancel('Open project',initial,parent=tk):
                 return ''
@@ -1946,22 +2098,24 @@ def picker(kind):
         tk.destroy()
 
 
-def register(server, folder, *, demo=False, loaded=None, create=None, moved=False, sorting=False):
+def register(server, folder, *, loaded=None, create=None, moved=False, sorting=False):
     token = secrets.token_urlsafe(24)
     if not folder.is_dir():
         raise FootageError('Source folder not found.')
-    project = Project(folder,tempfile.mkdtemp(dir=server.cache),sorting)
+    data = loaded[1] if loaded and loaded[1].get('format')==FORMAT else None
+    project = Project(folder,tempfile.mkdtemp(dir=server.cache),sorting,data)
     if not project.reference:
         raise FootageError('No supported videos here. Choose a folder with your footage and music.')
-    project.demo, project.moved = demo, moved
+    project.moved = moved
     if sorting:
         project.known = project.saved = project.library_state()
-    elif not (demo or loaded or create or DEMOS in (folder,*folder.parents)):
+    elif not (loaded or create or DEMOS in (folder,*folder.parents)):
         # A new edit starts with what is already sorted, and with the copies already made.
         project.shared = library.safely(library.holds,folder) or False
         state = library.safely(project.library_state)
         if state and (state['clips'] or state['reviews'] or state['framing'] or state['cutHistory']):
-            project.start = state
+            uses = {m['mark']:len(m['projects']) for m in library.view()['moments']}
+            project.start = dict(state,clips=[dict(c,uses=uses.get(c['mark'],0)) for c in state['clips']])
     if loaded:
         path,data,digest = loaded
         if data.get('format')==FORMAT:
@@ -2038,7 +2192,7 @@ def main():
     parser.add_argument('folder', nargs='?')
     parser.add_argument('--no-browser', action='store_true')
     parser.add_argument('--sans-navigateur', dest='no_browser', action='store_true', help=argparse.SUPPRESS)
-    parser.add_argument('--pick',choices=('source','work','load','moved','library','projects','locate'),help=argparse.SUPPRESS)
+    parser.add_argument('--pick',choices=('source','work','load','moved','library','projects','locate','music'),help=argparse.SUPPRESS)
     parser.add_argument('--work-dir',help='Parent directory for a new project')
     parser.add_argument('--name',help='New project name')
     parser.add_argument('--open-fpv',action='store_true',help=argparse.SUPPRESS)

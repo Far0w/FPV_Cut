@@ -23,8 +23,9 @@ def level(clip, track=None):
 def ranks(clips, tracks=None, draw=0):
     """Rank of each moment among those of equal quality and energy.
 
-    The liveliest first, then a draw. A new draw, asked with the shuffle button,
-    decides alone. The draw depends on the footage, not on the order of the list.
+    The one seen in the fewest projects when it came into this edit, then the
+    liveliest, then a draw. A new draw, asked with the shuffle button, replaces
+    the liveliest. The draw depends on the footage, not on the order of the list.
     """
     def key(i):
         clip = clips[i]
@@ -32,7 +33,7 @@ def ranks(clips, tracks=None, draw=0):
         at = frame(clip)
         lively = 0 if draw or not track else -round(track.strength(at-AROUND, at+AROUND), 1)
         seed = hashlib.sha256(f"{draw}:{clip['name']}:{at}".encode()).hexdigest()
-        return lively, seed, clip.get('label', ''), i
+        return clip.get('uses', 0), lively, seed, clip.get('label', ''), i
     found = [0]*len(clips)
     for rank, i in enumerate(sorted(range(len(clips)), key=key)):
         found[i] = rank
