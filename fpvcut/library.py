@@ -485,9 +485,43 @@ def follow(file, data, prefer=None):
 
 # What the pages show
 
+# Folders that only say what they hold. Their session takes the name of the folder above.
+PLAIN = {'video', 'videos', 'vidéo', 'vidéos', 'footage', 'clips', 'rushes', 'raw', 'dvr', 'dcim', 'source', 'sources'}
+
+
 def session_name(path, folder):
     parent = Path(folder)
-    return ' / '.join((parent.name or str(parent), *path.relative_to(parent).parts))
+    parts = [parent.name or str(parent), *path.relative_to(parent).parts]
+    while len(parts) > 1 and parts[-1].casefold() in PLAIN:
+        parts.pop()
+    while len(parts) == 1 and parts[0].casefold() in PLAIN and parent.parent.name:
+        parent = parent.parent
+        parts = [parent.name]
+    return ' / '.join(parts)
+
+
+def name_sessions(sessions, shown, projects, uses, marks):
+    """Name each session after its project. Without one, its folder names it."""
+    where, count = {}, {}
+    for use in uses:
+        flight = shown.get(use['flight'])
+        where.setdefault(use['project'], set()).add(flight and flight['session'])
+    for row in marks:
+        count[row['project']] = count.get(row['project'], 0)+1
+    found = {}
+    for file, places in where.items():
+        # A project over several folders cannot name one of them.
+        if len(places) == 1 and None not in places and file in projects:
+            found.setdefault(*places, []).append(file)
+    for folder, files in found.items():
+        above = [part.casefold() for part in Path(folder).parts]
+        # Between several edits: the one named like the folder, then the one with the most moments.
+        best = min(files, key=lambda f: (projects[f]['name'].casefold() not in above, -count.get(f, 0), f))
+        sessions[folder]['name'] = projects[best]['name']
+    names = [s['name'].casefold() for s in sessions.values()]
+    for session in sessions.values():
+        if names.count(session['name'].casefold()) > 1:
+            session['name'] += ' · '+'/'.join(Path(session['path']).parts[-2:])
 
 
 def view():
@@ -499,6 +533,7 @@ def view():
             files.setdefault(r['flight'], []).append(r['path'])
         projects = {r['file']:dict(r) for r in db.execute('SELECT * FROM projects')}
         marks = db.execute('SELECT * FROM moments').fetchall()
+        uses = db.execute('SELECT project,flight FROM uses').fetchall()
         films = {}
         for r in db.execute('SELECT * FROM exports'):
             films.setdefault(r['flight'], []).append((r['start'], r['stop'], r['project']))
@@ -521,6 +556,7 @@ def view():
                                                    flights=0, moments=0, missing=0))
         session['flights'] += 1
         session['missing'] += not here
+    name_sessions(sessions, shown, projects, uses, marks)
     groups = {}
     for row in marks:
         if row['flight'] in shown and row['project'] in projects:

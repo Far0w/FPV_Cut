@@ -4,7 +4,7 @@
 
 - Start from a home screen. It leads to your edits and to the new library, and shows your latest edits with a picture. **Home** in the editor brings you back, and offers to save first.
 - Find all your flights and marked moments in the **Library**, whatever the edit they come from. Filter them by session, trick, 4 stars and more, or never used in an export. Click a moment to play it or to open its edit.
-- Keep your videos where they are. Add a folder once: each folder of flights becomes a session, and new flights appear by themselves. Nothing is copied, moved or changed.
+- Keep your videos where they are. Add a folder once: each folder of flights becomes a session, named after its project, and new flights appear by themselves. Nothing is copied, moved or changed.
 - Bring in the moments of earlier edits with **Read my projects…**. FPV Cut reads the .fpv files of a folder without changing them. Recent projects come in by themselves.
 - See a moment once, even when several edits have it. The version saved last counts. The other edits do not change.
 - Find moved or renamed footage again. **Find missing flights…** recognises each flight by its content, not by its name, and never links another video. Projects then open with the new place, review decisions included.

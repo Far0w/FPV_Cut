@@ -59,9 +59,9 @@ class Library(unittest.TestCase):
         first = self.edit('A', self.day, [clip('hdz_0016.mp4', 3), clip('hdz_0016.mp4', 16)])
         self.edit('B', other, [clip('hdz_0016.mp4', 3)])
         seen = library.view()
-        self.assertEqual([(s['name'], s['flights'], s['moments']) for s in seen['sessions']], [('18_12', 1, 1), ('25_12', 1, 2)])
+        self.assertEqual([(s['name'], s['flights'], s['moments']) for s in seen['sessions']], [('A', 1, 2), ('B', 1, 1)])
         library.add_folder(self.dvr)
-        self.assertEqual([s['name'] for s in library.view()['sessions']], ['FPV / 18_12', 'FPV / 25_12'])
+        self.assertEqual([s['name'] for s in library.view()['sessions']], ['A', 'B'])
         # The same trick in a later edit counts once, with its latest version.
         third = self.edit('C', self.day, [clip('hdz_0016.mp4', 3.2, rating=5)])
         with library.database() as db:
@@ -73,6 +73,30 @@ class Library(unittest.TestCase):
         for project, left in ((third, 2), (first, 0)):
             project.record(dict(project.saved, clips=[]))
             self.assertEqual(sum(m['flight'] == found[0]['flight'] for m in library.view()['moments']), left)
+
+    def test_a_session_has_the_name_of_its_project(self):
+        names = lambda: [s['name'] for s in library.view()['sessions']]
+        videos = self.session('27_12/videos', b'whoop')
+        library.add_folder(videos)
+        library.scan(videos)
+        # Without a project, a folder called "videos" says nothing: the one above does.
+        self.assertEqual(names(), ['27_12'])
+        self.edit('Whoop park', videos, [clip('hdz_0016.mp4', 3)])
+        self.assertEqual(names(), ['Whoop park'])
+        # Several edits: the one with the most moments, unless one is named like the folder.
+        self.edit('Best', videos, [clip('hdz_0016.mp4', t) for t in (3, 9, 16)])
+        self.assertEqual(names(), ['Best'])
+        self.edit('27_12', videos, [])
+        self.assertEqual(names(), ['27_12'])
+        # An edit over several sessions names none of them.
+        library.add_folder(self.dvr)
+        self.edit('Year', self.dvr, [clip('25_12/hdz_0016.mp4', 3)], music='25_12/timing.m4a')
+        self.assertEqual(names(), ['27_12', 'FPV / 25_12'])
+        # Two sessions never look the same.
+        self.edit('Other', self.day, [])
+        with library.database() as db:
+            db.execute('UPDATE projects SET name=? WHERE name=?', ('27_12', 'Other'))
+        self.assertEqual(names(), ['27_12 · 27_12/videos', '27_12 · FPV/25_12'])
 
     def test_a_folder_shows_its_sessions_and_new_flights(self):
         library.add_folder(self.dvr)
