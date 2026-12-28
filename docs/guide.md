@@ -4,10 +4,10 @@
 
 ## Windows application
 
-Run `FPV-Cut-Setup-0-21-0.exe`. It installs FPV Cut for your Windows account, without administrator rights, with everything it needs. The installer is not signed yet, so Windows may show “Windows protected your PC” for a downloaded copy. Choose **More info → Run anyway** only if the file comes from this project.
+Run `FPV-Cut-Setup-0-23-0.exe`. It installs FPV Cut for your Windows account, without administrator rights, with everything it needs. The installer is not signed yet, so Windows may show “Windows protected your PC” for a downloaded copy. Choose **More info → Run anyway** only if the file comes from this project.
 
 - Start FPV Cut from the Start menu or the desktop, or double-click a .fpv project.
-- **Recent projects** on the start screen opens your last six projects in one click.
+- **Continue an edit** on the home screen opens your last six projects in one click.
 - Closing the window asks first when changes are not saved or an export is running. Ctrl+S saves.
 - To update, run the new installer. It replaces the previous version and leaves your projects, tricks and title style alone. Close FPV Cut first.
 - To remove it, use **Installed apps** in Windows Settings. Your projects stay.
@@ -34,9 +34,21 @@ Open the folder containing your MPEG transport streams. Both `.ts` and `.TS` are
 - If the browser cannot decode the indexed video, FPV Cut automatically requests a small H.264 playback copy. You can also prepare these in **01 Setup**. Playback copies are silent. Your full edit and shorts use the original-quality footage and your chosen music.
 - The project file keeps the actual DVR filenames. A missing, damaged or unreadable stream may need to be recovered from your card. Plain TypeScript source files are ignored.
 
+## Home and library
+
+FPV Cut opens on the home screen. **Edit** starts or opens a project, **Library** shows everything you have filmed and marked. In the editor, **Home** brings you back and offers to save first.
+
+- **Fill it** — **Add a folder…** takes a folder of flights, or the folder that holds them all. Each folder with videos becomes a session. **Read my projects…** looks for .fpv files in a folder and brings in their moments. Your last projects come in by themselves, and so does every project you open or save.
+- **Nothing is copied** — The library only remembers where your videos are. It never moves or changes them. It looks at your folders again each time you come home, so new flights appear by themselves.
+- **Browse** — Choose a session, then a trick, **★ 4 and more** or **Never used**, which hides the moments that are already in an exported video. Exports made before 0.23 count as far as the project still remembers them. Crashes are hidden until you tick **Show crashes**. Click a moment to play it and to open the edits that have it. **Flights** lists the videos, marked or not.
+- **One moment, several edits** — The same trick marked in two edits appears once, as you saved it last. Correcting it in one edit never changes another one. Deleting it in 02 Mark removes it from the library too, unless another edit has it.
+- **Missing footage** — When a folder has moved, its session says how many flights are missing. **Find missing flights…** looks in the folder you choose and recognises each flight by its size and pieces of its content, even under another name. A file with the right name and another content is never linked. Flights that are not found keep their moments and pictures.
+- **New computer** — Copy your videos, your projects and the folder `FPV Cut Backup` from Documents to Documents there. FPV Cut picks up that library when it starts for the first time. Then use **Find missing flights…**.
+- **Remove from library** — Only stops showing a folder. Videos and projects stay.
+
 ## 01 · Project setup
 
-1. Choose **New Project** and select the source folder containing your flights and music. Subfolders are included. You can add music later.
+1. Choose **New edit…** on the home screen and select the source folder containing your flights and music. Subfolders are included. You can add music later.
 2. Enter a project name. Use **Choose folder…** to select a parent location. **Create project** makes a new folder named after your project. Choose a different name if that folder already exists.
 3. Choose **Create all playback copies** for video formats the browser struggles to play, or **Skip · Mark footage** to work with originals. Click **01 Setup** to revisit this choice.
 
@@ -47,11 +59,11 @@ For a project named *Night Flight*, the new folder will contain the following fi
 | `Night Flight.fpv` | Saved project, including the path to your originals |
 | `Exports/Night Flight.mp4` | Full render |
 | `Shorts/Night Flight_01.mp4` | First social short. The layout is added when it has several versions |
-| `.fpv-cut/` | Playback copies, reusable analysis data and finished edits |
+| `.fpv-cut/` | Reusable analysis data and finished edits |
 
 **Save** updates the project file. An amber dot by the name means you have unsaved changes. Save before closing FPV Cut. Preview and export use the current edit but do not save changes to the project file. Repeated exports get numbered names such as `Night Flight (2).mp4`. Originals stay where they are. Preserve their names and subfolders. The .fpv file contains a local source path, so check it before sharing.
 
-**Load Project** opens a .fpv project or an earlier .json project. It uses the footage folder saved in the project. If that folder is gone or lacks a file the project uses, FPV Cut asks where the footage is now. **Change folder…** in **01 Setup** picks another one at any time and keeps your edit, as long as the same file names are inside. Save to remember the new location. Keep the .fpv file inside its project folder. On the first save of a named JSON project, FPV Cut creates a sibling .fpv file and leaves the original intact. If that .fpv already exists, open it directly. If you load an older markers JSON, pick its source folder and create a named project. The old file stays intact. A legacy duration is split evenly around the marker. Older moments without a duration get 2 seconds on each side.
+**Load Project** opens a .fpv project or an earlier .json project. It uses the footage folder saved in the project. If that folder is gone or lacks a file the project uses, FPV Cut looks in the library for the new place, and asks where the footage is only when it cannot tell. **Change folder…** in **01 Setup** picks another one at any time and keeps your edit, as long as the same file names are inside. Save to remember the new location. Keep the .fpv file inside its project folder. On the first save of a named JSON project, FPV Cut creates a sibling .fpv file and leaves the original intact. If that .fpv already exists, open it directly. If you load an older markers JSON, pick its source folder and create a named project. The old file stays intact. A legacy duration is split evenly around the marker. Older moments without a duration get 2 seconds on each side.
 
 The .fpv file stores readable JSON. It references the media and saves your markers, Auto cut and extension decisions, exclusions and review settings. Session-only decisions from 0.13 cannot be recovered from an older JSON file. When a reviewed recording is missing or its size or modification time changes, check the warning and review it again.
 
@@ -125,7 +137,7 @@ Copy every video of your goggles into one folder, then sort in FPV Cut. In **02 
 When the player cannot read your videos, as with most HDZero recordings, copies are made on their own as soon as the project opens, together with the crash scan. The flight on screen goes first. While you wait, the time beside the player shows how far its copy is.
 
 
-Use **Create all playback copies** in **01 Setup**. The selected flight runs first, followed by the other videos. The progress bar shows how many files have been processed. You can start marking footage while copies are being made. A failed file is listed under **Files to retry** and the rest of the batch continues. **Stop after this file** pauses the queue. Start it again to process missing copies. Named projects reuse copies when you reopen them. You can remove the .fpv-cut cache contents with the server closed to reclaim disk space. Leave the folder itself in place so generated outputs stay out of the media list.
+Use **Create all playback copies** in **01 Setup**. The selected flight runs first, followed by the other videos. The progress bar shows how many files have been processed. You can start marking footage while copies are being made. A failed file is listed under **Files to retry** and the rest of the batch continues. **Stop after this file** pauses the queue. Start it again to process missing copies. Copies belong to the flight, so all your edits share them. They are in `.fpv-cut/library/copies` in your user folder. You can delete them with FPV Cut closed to reclaim disk space. Leave the `.fpv-cut` folder of a project in place so generated outputs stay out of the media list.
 
 Video copies use H.264 at 30 fps within 960 × 540 pixels, about 0.9 GB for an hour of flight. FPV Cut stops making copies when less than 2 GB would remain on the disk. The small copies made before 0.22 still play, and a better one replaces them when you open the flight. Large MJPEG recordings use reduced-resolution decoding where supported. Return to **01 Setup** to switch between **Use original** and **Use playback copy** for the selected file. A playback error also offers a single-file fix in the player. Click a tick below the player to jump to a marker. The arrow buttons beside the filename switch files.
 

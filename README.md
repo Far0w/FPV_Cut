@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.22.0
+# FPV Cut ⚡ v0.23.0
 
 **Land the trick. Hit the drop.**
 
@@ -9,6 +9,8 @@ Turn a card full of FPV footage into a music-synced edit or a batch of vertical 
 ![FPV Cut’s Edit screen showing the shot sequence, four automatic ranges to review and MP4 export controls](docs/fpv-cut-edit.webp)
 
 ## From DVR to drop
+
+Start from **Home**: open an edit, or browse the **Library**, where the flights and moments of all your sessions are together. Your videos stay where they are.
 
 1. **Mark the good stuff.** Load MOV or HDZero DVR footage (`.ts`). Press **M** on your best moves, and **C** to mark a confirmed crash. Play at double speed with **X**, and send useless flights to the Recycle Bin.
 2. **Read the music.** Pick your track in **03 Music** and see its energy, its drops and every kick. Correct what you hear differently, and mark the beats that must be hit.
@@ -40,7 +42,7 @@ You upload the files yourself. FPV Cut never connects to your accounts. Details 
 
 ## Take it for a spin
 
-**On Windows**, run the installer, `FPV-Cut-Setup-0-22-0.exe`, and start FPV Cut from the Start menu. Nothing else to install. Details in the [guide](docs/guide.md#windows-application).
+**On Windows**, run the installer, `FPV-Cut-Setup-0-23-0.exe`, and start FPV Cut from the Start menu. Nothing else to install. Details in the [guide](docs/guide.md#windows-application).
 
 **From the ZIP**, on any system, extract it and install **Python 3.9+**. If FFmpeg is already on your PATH, skip the middle column.
 

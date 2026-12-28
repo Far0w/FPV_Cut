@@ -143,6 +143,18 @@ def main():
         close(dialogs[0])
         page.wait_for_function(
                                "document.getElementById('status').textContent.includes('cancelled')")
+        step('Browse the library')
+        page.click('#openLibrary')
+        page.wait_for_selector('.card img')
+        page.wait_for_function("document.querySelector('.card img').naturalWidth>0")
+        assert page.locator('.card').count() == 4, page.locator('.card').count()
+        time.sleep(1)
+        shot('2b-library')
+        page.locator('.card').first.click()
+        page.wait_for_function("document.getElementById('playVideo').readyState>=2")
+        page.click('#playClose')
+        page.click('#backHome')
+        page.wait_for_selector('#doors')
         step('Close without question when nothing changed')
         close(windows('FPV Cut')[0][0])
         wait('the end of FPV Cut', lambda: not running('FPV Cut.exe'))
@@ -172,6 +184,11 @@ def main():
         page.wait_for_selector('#energyLevels button')
         time.sleep(1)
         shot('3b-identify')
+        step('Go home and come back')
+        page.click('#goHome')
+        page.wait_for_selector('#recentList img')
+        page.click('#recentList button')
+        page.wait_for_selector('#editor:not([hidden])')
 
         step('Build and export two shorts')
         page.click('#goEdit')
@@ -273,6 +290,8 @@ def main():
     subprocess.run([str(EXE.parent/'unins000.exe'), '/VERYSILENT', '/SUPPRESSMSGBOXES'], check=True, timeout=120)
     wait('the uninstaller', lambda: not EXE.exists(), 30)
     assert project.is_file()
+    backup = next((Path(os.environ['USERPROFILE'])/'Documents'/'FPV Cut Backup').glob('library.db'))
+    assert backup.stat().st_size
     print('All good.')
 
 

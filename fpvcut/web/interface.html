@@ -155,10 +155,6 @@ footer{margin-top:22px;border-top:1px solid var(--line);padding:14px 0}
 summary{cursor:pointer}
 footer p{margin:12px 0;max-width:85ch}
 footer strong{color:var(--accent)}
-#start{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;min-height:60vh;padding:6vh 5%}
-#start h2{font-size:clamp(2rem,4vw,4rem);line-height:1.07;letter-spacing:-.06em;max-width:14ch}
-#start p{max-width:40ch;margin:18px 0 24px;font-size:1rem}
-#start .bar button{padding:12px 18px}
 #startStatus{overflow-wrap:anywhere}
 .art{position:relative;display:grid;gap:16px;padding:15% 6%;background:repeating-linear-gradient(90deg,#242a2e 0 1px,transparent 1px 8.33%);overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
 .art .lane{display:flex;gap:5px;height:clamp(48px,6vw,82px)}
@@ -174,10 +170,10 @@ footer strong{color:var(--accent)}
   .panel{padding:14px}.copyTools .spacer{display:none}
 }
 @media(max-width:760px){
-  header{min-height:60px}.workspace,#montage .workspace,#start{grid-template-columns:1fr}
+  header{min-height:60px}.workspace,#montage .workspace{grid-template-columns:1fr}
   .player{position:static}
-  .art{grid-row:1;padding:6%;gap:8px}#wave{height:38px}#start{gap:20px;padding:24px 0;min-height:auto}
-  #start h2{max-width:18ch}.bar{gap:6px}.nav button{padding:6px 9px}
+  .art{grid-row:1;padding:6%;gap:8px}#wave{height:38px}
+  .bar{gap:6px}.nav button{padding:6px 9px}
   #clips,#beats,#recap{max-height:none}.sourceHead{gap:5px}.transport{gap:6px}
   dialog{padding:14px}#momentDialog .bar button{font-size:.77rem;padding:6px 7px}
   #mark{min-width:auto}#clock{font-size:1rem}#length{font-size:.76rem}
@@ -230,7 +226,6 @@ footer strong{color:var(--accent)}
 #workPreview{overflow-wrap:anywhere}
 #setup .art{padding:16px 6%}
 #setup .lane{height:36px}
-#start .bar #demo,#start .bar #demoShorts{padding:6px 0;border:none;color:var(--cyan);text-align:left;background:none}
 #reviewStats{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;padding-bottom:15px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 #reviewStats>div+div{padding-left:14px;border-left:1px solid var(--line)}
 #setupTitle,#mediaMode{overflow-wrap:anywhere}
@@ -335,24 +330,62 @@ footer strong{color:var(--accent)}
   <div class="brand"><svg aria-hidden="true" width="40" height="28" viewBox="0 0 40 28" fill="currentColor">
     <path d="M1 3h6v22H1zM11 3h6v22h-6zM21 1l8 5-8 17zm10 6 9 7-17 12z"/>
   </svg><h1>FPV Cut</h1><small id="version">v{{VERSION}}</small></div>
+  <button id="backHome" class="ghost" hidden>⌂ Home</button>
   <span id="projectBadge" hidden></span>
   <button class="ghost" id="guideOpen">Quick guide</button>
   <div class="bar nav" id="nav" hidden>
+    <button id="goHome" class="ghost" title="Home and library">⌂ Home</button>
     <button id="folder" class="ghost" title="New Project">+ New</button>
     <button id="open" class="ghost" title="Load Project">Load</button>
     <button id="save" title="Save Project">Save</button>
   </div>
 </header>
 <section id="start" hidden>
-  <div>
-    <h2>Cut your flights to the beat.</h2>
-    <p>Choose your footage and music folder to start a project, or open a saved project or marker file. Everything stays on your computer.</p>
-    <div class="bar"><button class="primary" id="startFolder">New Project</button><button id="startOpen">Load Project</button><button id="demo" class="ghost">Try sample project</button><button id="demoReview" class="ghost">Try auto cuts demo</button><button id="demoShorts" class="ghost">Try shorts demo</button></div>
-    <div id="recent" hidden><span class="eyebrow">Recent projects</span><div id="recentList"></div></div>
-    <p id="startStatus"></p>
+  <h2>What are we doing today?</h2>
+  <div id="doors">
+    <section class="door" id="editDoor">
+      <div class="doorArt" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div><div id="wave"></div></div>
+      <div class="doorText"><h3>Edit</h3>
+        <p>Cut a session to the beat and export your shorts. Everything stays on your computer.</p>
+        <div class="bar"><button class="primary" id="startFolder">New edit…</button><button id="startOpen">Open project…</button></div></div>
+    </section>
+    <section class="door" id="libraryDoor">
+      <div class="doorArt" id="doorPictures" aria-hidden="true"></div>
+      <div class="doorText"><h3>Library</h3>
+        <p id="libraryCount">All your flights and moments in one place.</p>
+        <div class="bar"><button id="openLibrary">Open library</button></div></div>
+    </section>
   </div>
-  <div class="art" aria-hidden="true"><div class="lane"><i></i><i></i><i></i><i></i></div><div id="wave"></div></div>
+  <div id="recent" hidden><span class="eyebrow">Continue an edit</span><div id="recentList"></div></div>
+  <div class="bar" id="samples"><span class="eyebrow">Try it</span><button id="demo" class="ghost">Sample project</button><button id="demoReview" class="ghost">Auto cuts demo</button><button id="demoShorts" class="ghost">Shorts demo</button></div>
+  <p id="startStatus" role="status"></p>
 </section>
+<section id="library" hidden>
+  <nav id="sessions" aria-label="Sessions">
+    <span class="eyebrow">Sessions</span><div id="sessionList"></div>
+    <button id="addFolder">+ Add a folder…</button>
+    <button id="importProjects">Read my projects…</button>
+    <small>Videos stay where they are. New flights in these folders appear by themselves.</small>
+  </nav>
+  <div id="shelf">
+    <div class="bar"><h2 id="shelfTitle"></h2><small id="shelfCount"></small><span class="spacer"></span>
+      <div class="bar" role="group" aria-label="Show"><button id="showMoments">Moments</button><button id="showFlights">Flights</button></div></div>
+    <p id="shelfPath" class="path"></p>
+    <div class="bar" id="sessionTools"><button id="sessionEdit">New edit from this session</button><button id="sessionLocate" class="primary">Find missing flights…</button><button id="sessionRemove" class="ghost">Remove from library</button></div>
+    <div id="locateReport" class="panel" hidden></div>
+    <div class="bar" id="filters" role="group" aria-label="Filters"></div>
+    <p id="libraryStatus" role="status"></p>
+    <div id="cards"></div>
+    <div id="shelfEmpty" class="empty" hidden></div>
+    <button id="moreCards" hidden>Show more</button>
+  </div>
+</section>
+<dialog id="playDialog" aria-labelledby="playTitle">
+  <div class="bar"><h2 id="playTitle"></h2><span class="spacer"></span><button id="playClose">Close</button></div>
+  <video id="playVideo" controls loop playsinline muted></video>
+  <p id="playInfo"></p>
+  <div class="bar" id="playEdits"></div>
+</dialog>
 <div id="desk">
 <nav id="rail" aria-label="Workspace" hidden>
   <button id="goSetup" title="Project setup and playback copies"><b>01</b>Setup</button>
@@ -783,7 +816,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button id="cancelFix">Cancel</button><button id="applyFix" class="primary">Apply fix</button></div>
 </dialog>
 <dialog id="closeDialog" aria-labelledby="closeTitle">
-  <h2 id="closeTitle">Close FPV Cut?</h2>
+  <h2 id="closeTitle"></h2>
   <p id="closeInfo"></p>
   <div class="bar"><button id="closeSave" class="primary">Save and close</button><button id="closeDrop">Close without saving</button><button id="closeStay" class="ghost">Keep editing</button></div>
 </dialog>
@@ -791,6 +824,8 @@ footer strong{color:var(--accent)}
   <div class="bar"><h2 id="guideTitle">Quick guide</h2><button id="guideClose">Close</button></div>
   <h3>Set up your project</h3>
   <p>Click <strong>New Project</strong> to pick the folder with your flights and music. Name your project and select where to create its folder. Choose playback copies for unsupported videos or skip ahead. Return to <strong>01 Setup</strong> for copies or to switch back to the original. <strong>Save</strong> writes your work and review decisions to a .fpv file. <strong>Load Project</strong> also imports older markers. Exported MP4s and shorts go into separate folders beside the .fpv file.</p>
+  <h3>Home and library</h3>
+  <p><strong>Home</strong> leads to your edits and to the <strong>Library</strong>, where all your flights and moments are together. Click <strong>Add a folder…</strong> for a folder of flights, and <strong>Read my projects…</strong> to bring in the moments of earlier edits. Nothing is copied, moved or changed. A moment that several edits share appears once, as you saved it last. When a folder has moved, <strong>Find missing flights…</strong> recognises each flight by its content, even under another name.</p>
   <h3>Mark footage</h3>
   <p>Use <strong>02 Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>04 Crashes</strong> and rate and tag your moves in <strong>05 Identify</strong>. Both steps are optional. Press <strong>X</strong> to play at double speed. <strong>Delete…</strong> moves the flight on screen to the Recycle Bin, after asking. Open <strong>08 Render</strong> to check export dimensions or switch between Adaptive and Classic.</p>
   <h3>HDZero recordings</h3>
@@ -862,6 +897,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
+<p><strong>0.23.0</strong> · A home for all your work. The Library shows every flight and moment of your sessions, without copying a video. Filter by trick, stars or never used, play a moment in one click and open the edit it comes from. Moved or renamed footage is found again by its content. All your edits share the same playback copies.</p>
 <p><strong>0.22.0</strong> · Give each moment a quality and an energy in 05 Identify. Your best clips come first, each where the music has the same energy, and the order of the list no longer counts. A new step, 07 Effects, sets slow motion, zoom and glitch. Mark at double speed, delete a flight from 02 Mark, and enjoy sharper playback copies, ready sooner. Music accents have no stars any more. Text is sharp in the Windows application.</p>
 <p><strong>0.21.0</strong> · A real Windows application. Install FPV Cut once, start it from the Start menu and work in its own window, without Python or a terminal. Double-click a .fpv file to open it. Recent projects are on the start screen, Ctrl+S saves, and closing the window warns you about unsaved changes.</p>
 <p><strong>0.20.0</strong> · Up to 20 shorts at once, ten by default. Your best moments are shared between them, and each opens on its own trick. The end of a short leads straight into its start, picture and music. Preview the whole batch in one click, untick the shorts you do not want, and find each file in your project as soon as it is ready.</p>
@@ -931,21 +967,29 @@ function tellWindow(extra){
 // Called by desktop.py when the window is about to close.
 function askClose(){
   if(el('closeDialog').open)return true;
+  return askLeave('Close FPV Cut?','close',quit)
+}
+let leave=null;
+function askLeave(title,verb,action){
   const savable=dirty&&!!doc;
+  leave=action;
+  el('closeTitle').textContent=title;el('closeSave').textContent='Save and '+verb;
   el('closeInfo').textContent=(busy?'Work is still in progress and will stop. Exported files that are already finished are kept. ':'')+
     (dirty?(savable?'You have changes that are not saved.':'This sample is not saved as a project. Your changes will be lost.'):'');
   el('closeSave').hidden=!savable;el('closeSave').disabled=busy;
-  el('closeDrop').textContent=dirty?'Close without saving':'Close';
+  el('closeDrop').textContent=verb[0].toUpperCase()+verb.slice(1)+(dirty?' without saving':'');
   el('closeDialog').showModal();return true
 }
 function quit(){leaving=true;tellWindow({quit:true})}
 el('closeStay').onclick=()=>el('closeDialog').close();
-el('closeDrop').onclick=quit;
+el('closeDrop').onclick=()=>leave();
 el('closeSave').onclick=async()=>{
   el('closeDialog').close();
   await el('save').onclick();
-  if(!dirty)quit()
+  if(!dirty)leave()
 };
+function goHome(){leaving=true;location.assign(workspace.home)}
+el('goHome').onclick=()=>{source.pause();el('result').pause();if(dirty)askLeave('Leave this edit?','leave',goHome);else goHome()};
 el('showExports').onclick=()=>post('show-files',{folder:'Exports'}).catch(err=>tell(err.message,true));
 el('showShorts').onclick=()=>post('show-files',{folder:'Shorts'}).catch(err=>tell(err.message,true));
 function snapshot(){
@@ -1604,7 +1648,7 @@ function buttons(){
   const ready=Boolean(cutPlan?.frames)&&!cutPlan.error&&!formatError;
   updateRail();
   el('refreshMusic').disabled=busy;
-  for(const id of ['folder','startOpen','open','save'])el(id).disabled=busy;
+  for(const id of ['goHome','folder','startOpen','open','save'])el(id).disabled=busy;
   for(const button of statusButtons)button.disabled=busy;
   el('startFolder').disabled=busy;el('demo').disabled=el('demoShorts').disabled=el('demoReview').disabled=busy;
   el('prevFile').disabled=busy||files.selectedIndex<=0;
@@ -2241,11 +2285,14 @@ el('refreshMusic').onclick=()=>work('Looking for music in the footage folder…'
 });
 function drawRecent(projects){
   el('recent').hidden=!projects.length;
+  const pictures=workspace.library?.edits||{};
   el('recentList').replaceChildren(...projects.map(p=>{
     const button=document.createElement('button'),name=document.createElement('strong'),info=document.createElement('small');
     name.textContent=p.name;
     info.textContent=new Date(p.saved*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+' · '+p.folder;
-    button.append(name,info);
+    const text=document.createElement('span');text.append(name,info);
+    if(pictures[p.file])button.append(libraryPage.picture(pictures[p.file]));
+    button.append(text);
     button.onclick=()=>openWorkspace('load-project','Opening '+p.name+'…',{recent:p.file});
     return button
   }))
@@ -2267,7 +2314,7 @@ async function init(){
   el('nav').hidden=!project.opened;
   el('rail').hidden=!project.opened;
   el('start').hidden=!!project.opened;
-  if(!project.opened){drawRecent(project.recent||[]);buttons();return}
+  if(!project.opened){drawRecent(project.recent||[]);libraryPage.start(project.library);buttons();return}
   media=project.media;
   media.forEach((m,i)=>{
     if(m.kind!=='video'||m.removed)return;
@@ -2301,5 +2348,6 @@ async function init(){
 <script src="layouts.js"></script>
 <script src="music.js"></script>
 <script src="review.js"></script>
+<script src="library.js"></script>
 <script>init().catch(err=>tell(err.message,true));
 </script></body></html>
