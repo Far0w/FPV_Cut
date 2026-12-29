@@ -1,4 +1,4 @@
-# FPV Cut ⚡ v0.25.0
+# FPV Cut ⚡ v0.26.0
 
 **Land the trick. Hit the drop.**
 
@@ -18,8 +18,9 @@ Start from **Home**: open an edit, or browse the **Library**, where the flights 
 4. **Read the music.** Pick your track in **02 Music** and see its energy, its drops and every kick. Correct what you hear differently, and mark the beats that must be hit.
 5. **Let Adaptive fill the gaps.** It looks for moving footage across flights, skips likely signal loss and keeps your tricks on beat.
 6. **Be picky.** Review the extra shots with **K** to keep, **X** to replace and **Z** to undo. Save your picks in a `.fpv` project.
-7. **Add the punch.** In **04 Effects**, slow the fast tricks, zoom in as they land and set the glitch.
-8. **Send it.** In **05 Render**, pick a layout and export the full MP4 or a batch of shorts, always with your music. Watch them again from the edit or from the library. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
+7. **Judge what you see.** In **04 Review**, each shot of your shorts plays and stops at its end. Press **1** for bad, **2** for good or **3** for super, and the next one starts. Choose a favourite with **H** and build another round: super shots stay, bad ones are replaced.
+8. **Add the punch.** In **05 Effects**, slow the fast tricks, zoom in as they land and set the glitch.
+9. **Send it.** In **06 Render**, pick a layout and export the full MP4 or a batch of shorts, always with your music. Watch them again from the edit or from the library. More on the [roadmap](docs/FPV-Cut-Roadmap.pdf).
 
 ## Made for the vertical feed
 
@@ -43,7 +44,7 @@ You upload the files yourself. FPV Cut never connects to your accounts. Details 
 
 ## Take it for a spin
 
-**On Windows**, run the installer, `FPV-Cut-Setup-0-25-0.exe`, and start FPV Cut from the Start menu. Nothing else to install. Details in the [guide](docs/guide.md#windows-application).
+**On Windows**, run the installer, `FPV-Cut-Setup-0-26-0.exe`, and start FPV Cut from the Start menu. Nothing else to install. Details in the [guide](docs/guide.md#windows-application).
 
 **From the ZIP**, on any system, extract it and install **Python 3.9+**. If FFmpeg is already on your PATH, skip the middle column.
 

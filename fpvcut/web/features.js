@@ -191,12 +191,13 @@ const toggles=['loop','speed','follow','diversity','avoidReuse','includeCrashes'
 let previewing=false,batch=null,chosen=0,renderKind='full';
 const showPace=()=>{el('paceName').textContent=musicStep.paceText();el('follow').disabled=el('loop').disabled=busy||el('pace').value==='1'};
 function shortButtons(){
-  for(const id of ['longEdit','shortCount','shortDuration','shortStructure','pace','shortFlights','slow','slowLevel','zoom','zoomLevel','contrast','glitch','glitchLevel','title','series','episode','colour','hookText','shortsToEffects','effectsToRender','effectsBuild','effectShort','toRender','renderFullTab','renderShortsTab','renderBuild','backToFull','openWith','oneStructure','undoSwaps',...toggles])el(id).disabled=busy;
+  for(const id of ['longEdit','shortCount','shortDuration','shortStructure','pace','shortFlights','slow','slowLevel','zoom','zoomLevel','contrast','glitch','glitchLevel','title','series','episode','colour','hookText','shortsToReview','judgeStart','effectsToRender','effectsBuild','effectShort','toRender','renderFullTab','renderShortsTab','renderBuild','backToFull','openWith','oneStructure','undoSwaps',...toggles])el(id).disabled=busy;
   el('toShorts').disabled=busy;
   el('shorts').disabled=el('previewShort').disabled=busy||!batch||!!formatError;
   for(const control of [...el('shortList').children,...el('renderList').querySelectorAll('button,input'),...shortPanel.querySelectorAll('.shotTools button')])control.disabled=busy;
   if(!el('renderPage').hidden)drawRender();
   if(!el('effectsPage').hidden)drawEffects();
+  judge.draw();
   if(el('pace').value==='1')el('follow').disabled=el('loop').disabled=true;
   el('previewAll').disabled=busy&&!previewing||!batch||!!formatError;
   drawSeek();
@@ -213,8 +214,8 @@ function shortButtons(){
     (count?' · '+count+' possible crash(es) pending review. Unconfirmed suggestions do not exclude footage.':'')+
     (formatError?' · '+formatError:'')
 }
-function leaveShorts(){musicStep.leave();shortVideo.pause();shortPanel.hidden=el('effectsPage').hidden=el('renderPage').hidden=true}
-// One player serves steps 3, 4 and 5, so a preview follows from one to the other.
+function leaveShorts(){judge.leave();musicStep.leave();shortVideo.pause();shortPanel.hidden=el('effectsPage').hidden=el('renderPage').hidden=true}
+// One player serves steps 3, 5 and 6, so a preview follows from one to the other.
 const placeScreen=slot=>{const screen=el('shortScreen');if(screen.parentElement!==el(slot)){shortVideo.pause();el(slot).append(screen)}};
 function fillSettings(){
   el('shortCount').value=state.shortOptions.count;
@@ -224,7 +225,7 @@ function fillSettings(){
   el('pace').value=state.shortOptions.pace;showPace();el('shortFlights').checked=state.allFlights
 }
 function showShorts(){
-  source.pause();el('result').pause();musicStep.leave();el('paceHome').append(el('paceTools'));
+  judge.leave();source.pause();el('result').pause();musicStep.leave();el('paceHome').append(el('paceTools'));
   el('editor').hidden=el('montage').hidden=el('setup').hidden=el('effectsPage').hidden=el('renderPage').hidden=true;
   shortPanel.hidden=false;placeScreen('screenEdit');
   fillSettings();
@@ -234,7 +235,7 @@ function showShorts(){
 }
 el('toShorts').onclick=el('renderBuild').onclick=el('effectsBuild').onclick=showShorts;
 
-// Step 4: effects on the tricks. They never move a cut, so no short is rebuilt.
+// Step 5: effects on the tricks. They never move a cut, so no short is rebuilt.
 const LOOKS=['slow','zoom','glitch','contrast','title'];
 function showEffects(){
   if(busy)return;
@@ -243,7 +244,7 @@ function showEffects(){
   el('effectsPage').hidden=false;placeScreen('screenEffects');
   for(const id of LOOKS)el(id).checked=state.shortOptions[id];
   drawSeries();tell('');window.scrollTo(0,0);draw();
-  if(batch){drawLayouts();if(!composition)loadComposition()}
+  if(batch){drawLayouts();if(!composition)loadComposition()}else resume()
 }
 function drawEffects(){
   el('effectsEmpty').hidden=!!batch;el('effectsWork').hidden=!batch;
@@ -255,10 +256,10 @@ function drawEffects(){
   el('slowInfo').textContent=!state.shortOptions.slow||!slowed?'':slowed.length?'In '+shortName(chosen)+' · at '+slowed.map(t=>time(t/30)).join(', '):
     'No trick of '+shortName(chosen)+' fits. Raise the energy of a trick in Identify to slow it.'
 }
-el('goEffects').onclick=el('shortsToEffects').onclick=showEffects;
+el('goEffects').onclick=showEffects;
 el('effectShort').onchange=()=>selectShort(Number(el('effectShort').value));
 
-// Step 5: the look of the shorts, and every export.
+// Step 6: the look of the shorts, and every export.
 function showRender(kind){
   if(busy)return;
   renderKind=kind;leaveQueue();leaveShorts();
@@ -270,7 +271,8 @@ function showRender(kind){
   drawSeries();
   drawLayouts();showShortFormat();tell('');window.scrollTo(0,0);draw();
   if(kind==='full'){if(!planned&&state.clips.length&&state.beats.length)return loadPlan()}
-  else if(batch&&!composition)loadComposition()
+  else if(!batch)return resume();
+  else if(!composition)loadComposition()
 }
 function drawRender(){
   const full=renderKind==='full';
@@ -283,7 +285,7 @@ function drawRender(){
 el('goRender').onclick=()=>{
   if(!el('renderPage').hidden)return;
   // Render what was on screen. Coming from an earlier step, shorts go first.
-  return showRender(!shortPanel.hidden||!el('effectsPage').hidden||batch&&el('montage').hidden?'shorts':'full')
+  return showRender(!shortPanel.hidden||!el('effectsPage').hidden||judge.visible()||batch&&el('montage').hidden?'shorts':'full')
 };
 el('toRender').onclick=el('renderFullTab').onclick=()=>showRender('full');
 el('effectsToRender').onclick=el('renderShortsTab').onclick=()=>showRender('shorts');
@@ -303,7 +305,7 @@ function clearVideo(){
   el('previewHint').textContent='Preview uses available playback copies. Export always uses the originals.'
 }
 function resetBatch(){
-  batch=null;composition=null;previews.clear();clearVideo();
+  batch=null;composition=null;previews.clear();judge.forget();clearVideo();
   el('shortResults').hidden=el('shortReview').hidden=el('shortDownload').hidden=true;
   el('shortEmpty').hidden=false;
   el('shortMessage').textContent=el('batchInfo').textContent='';
@@ -345,7 +347,7 @@ function selectShort(i,at=0){
   const sequence=el('shortSequence');sequence.replaceChildren();
   const pairByClip=new Map(plan.pairs.map(p=>[p.clip,p]));
   let cursor=0;
-  drawOpening(plan);
+  el('shortEdit').hidden=!!batch.round;if(!batch.round)drawOpening(plan);
   plan.segments.forEach(([name,offset,size],k)=>{
     const index=plan.order[k],clip=index===null?null:state.clips[index],beat=pairByClip.get(index);
     const row=make('div','entry'),label=make('span','marker-title',clip?clipTitle(clip):'Auto cut');
@@ -363,7 +365,7 @@ function selectShort(i,at=0){
     label.append(make('small','',info.join(' · ')));
     addChips(label,clip?.tags);
     if(clip)label.append(energyTag(clip));
-    if(!clip){
+    if(!clip&&!batch.round){
       const tools=make('span','bar shotTools');
       const swap=action('Replace',()=>reviseShort({swaps:[...(shortEdit().swaps||[]),[name,offset,size]]},'Finding another passage…'));
       swap.title='Another passage of the same length, in this short only';
@@ -388,7 +390,7 @@ shortVideo.ontimeupdate=()=>{
 function drawShortList(){
   el('shortList').replaceChildren();
   const count=batch.plans.length,copies=batch.plans.filter(p=>p.variant!=null).length;
-  el('batchVariety').textContent=count<2?'':count+' shorts · '+(copies?count-copies+' different main tricks. Mark more 4–5★ moments for more variety.':'each with its own main trick.');
+  el('batchVariety').textContent=batch.round?'Round '+(batch.round+1)+' of your review. Build shorts starts again from drafts, and keeps this round in 04 Review.':count<2?'':count+' shorts · '+(copies?count-copies+' different main tricks. Mark more 4–5★ moments for more variety.':'each with its own main trick.');
   batch.plans.forEach((plan,i)=>{
     const button=action('',()=>selectShort(i)),heading=make('span','bar',shortName(i)+' · '+durationText(plan));
     const flag=plan.warnings.length;
@@ -442,7 +444,7 @@ async function excludeShot(name,start,size){
   const index=chosen;
   state.cutHistory.push({exclude:true,item:{name,start,end:start+size,kind:'Auto cut',reason:'Shorts'}});
   autoReview.restore();changed();
-  await buildBatch(index);
+  if(state.review.active)await work('Opening…',()=>loadBatch(index));else await buildBatch(index);
   if(batch)tell('Passage excluded everywhere. Restore it in ◎ Moments, Excluded footage.')
 }
 // What did not fit in the batch, so that nothing disappears in silence.
@@ -455,17 +457,42 @@ function drawUnused(){
 el('buildShorts').onclick=()=>buildBatch(0);
 function buildBatch(index){
   if(!el('shortCount').reportValidity()||!el('shortDuration').reportValidity())return;
+  const review=state.review,built=signature();
+  // New drafts start without what was judged bad. The same ones stay as they were.
+  if(review.built!==built){
+    const bad=new Map(review.verdicts.filter(v=>v.v===1).map(v=>[[v.name,v.start,v.used].join('|'),[v.name,v.start,v.start+v.used]]));
+    review.avoid=[...bad.values()];review.built=built
+  }
+  review.active=0;remember();
+  return work('Matching moments with music…',()=>loadBatch(index))
+}
+// The settings that decide on the drafts, in short. The look is not one of them.
+const DRESS=['layouts','switching','series','episode','colour',...LOOKS,...LOOKS.map(id=>id+'Level')];
+function signature(){
+  const options=Object.entries(state.shortOptions).filter(([id])=>!DRESS.includes(id)).sort(),
+    text=JSON.stringify([state.clips,state.beats,state.music,state.energy,options,state.allFlights,state.draw,state.cutHistory]);
+  let a=0xdeadbeef,b=0x41c6ce57;
+  for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
+  return (a>>>0).toString(16)+(b>>>0).toString(16)
+}
+// The drafts, or the round of their review that is open.
+async function loadBatch(index){
   resetBatch();
-  return work('Matching moments with music…',async()=>{
-    el('batchInfo').textContent='Checking motion and building sequences…';
-    try{batch=await withProgress('Building the shorts',()=>post('plan-shorts',state))}
-    catch(err){el('batchInfo').textContent=err.message;throw err}
-    const notes=Object.entries(batch.excluded).map(([reason,n])=>n+' '+reason);
-    el('batchInfo').textContent=(batch.missing?batch.plans.length+' of '+state.shortOptions.count+' shorts. '+batch.missing+' ':'')+(notes.length?'Skipped · '+notes.join(' · '):'');
-    el('shortResults').hidden=false;
-    drawShortList();drawUnused();tell('Shorts ready for review.');
-    selectShort(Math.min(index,batch.plans.length-1))
-  })
+  const kept=state.review.active;
+  el('batchInfo').textContent=kept?'':'Checking motion and building sequences…';
+  try{batch=await withProgress(kept?'Opening this round':'Building the shorts',()=>post('plan-shorts',state))}
+  catch(err){el('batchInfo').textContent=err.message;throw err}
+  const notes=Object.entries(batch.excluded).map(([reason,n])=>n+' '+reason);
+  el('batchInfo').textContent=(batch.missing?batch.plans.length+' of '+state.shortOptions.count+' shorts. '+batch.missing+' ':'')+(notes.length?'Skipped · '+notes.join(' · '):'');
+  el('shortResults').hidden=false;
+  drawShortList();drawUnused();tell('Shorts ready for review.');
+  selectShort(Math.min(index,batch.plans.length-1))
+}
+// A project that comes back finds the shorts it was reviewing.
+async function resume(){
+  const {active,built}=state.review;
+  if(batch||busy||!doc||!state.clips.length||!state.music||!active&&built!==signature())return;
+  await work('Opening your shorts…',async()=>{await loadBatch(0);tell('')})
 }
 el('previewShort').onclick=()=>work('Rendering short preview…',async()=>{
   const key=versionKey();

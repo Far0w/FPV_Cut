@@ -1,5 +1,15 @@
 # FPV Cut release history
 
+## 0.26.0
+
+- Review your shorts in the new step **04 Review**. Each shot plays to its end and waits for your verdict: **1** bad, **2** good, **3** super. The next shot starts at once. A key pressed while the shot plays counts too, and the music goes on.
+- Choose one or two favourites with **H** and build another round. A favourite keeps its music, its cuts and its landings. Super shots stay locked, bad ones never come back in this edit, and the super shots of your other shorts take their place first.
+- See what is new in a round, compare it with the version before, and go back to any earlier round. Rounds and verdicts are saved in the project, and no setting changes them.
+- **Other drafts** builds a new set without what you judged bad.
+- At the end, your verdicts can refine the quality of your tricks in the library. FPV Cut suggests, you decide. The edit keeps its own ratings.
+- The Quick guide opens on a chart of the whole way, from the flight to the finished short. Click a step to see what happens there. It also has its place on the home screen.
+- Effects is now step 05, and Render step 06.
+
 ## 0.25.0
 
 - Make one edit from several sessions: a day, a place, a month or the best of the year. Filter the library, then press **K** for a key moment or **F** for filler on a clip, or take everything the filters show. The result is a long edit and a batch of shorts, as before.

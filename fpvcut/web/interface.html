@@ -355,6 +355,8 @@ footer strong{color:var(--accent)}
         <p id="libraryCount">All your flights and moments in one place.</p>
         <div class="bar"><button id="openLibrary">Open library</button></div></div>
     </section>
+    <button id="guideTile"><span><strong>Quick guide</strong><small>From the flight to the finished short.</small></span>
+      <span class="guideMini" aria-hidden="true"><i>Sort</i>→<i>Edit</i>→<i class="hot">Review ↺</i>→<i>Render</i></span></button>
   </div>
   <div id="recent" hidden><div class="bar"><span class="eyebrow">Continue an edit</span><span class="spacer"></span><button id="allEdits" class="ghost">All edits →</button><button id="allExports" class="ghost">All exports →</button></div><div id="recentList"></div></div>
   <p id="startStatus" role="status"></p>
@@ -432,8 +434,9 @@ footer strong{color:var(--accent)}
   <button id="goSetup" title="Project setup and playback copies"><b>01</b>Setup</button>
   <button id="goMusic" title="Track, energy and accents"><b>02</b>Music</button>
   <button id="goEdit" title="Edit and shorts"><b>03</b>Edit</button>
-  <button id="goEffects" title="Slow motion, zoom and glitch"><b>04</b>Effects</button>
-  <button id="goRender" title="Look and export"><b>05</b>Render</button>
+  <button id="goReview" title="Judge the shorts shot by shot"><b>04</b>Review</button>
+  <button id="goEffects" title="Slow motion, zoom and glitch"><b>05</b>Effects</button>
+  <button id="goRender" title="Look and export"><b>06</b>Render</button>
   <button id="goMoments" title="Correct or mark a moment of this edit"><b aria-hidden="true">◎</b>Moments</button>
   <button id="editMark" title="Mark footage"><b>01</b>Mark</button>
   <button id="goCrashes" title="Review crashes across flights"><b>02</b>Crashes</button>
@@ -688,7 +691,7 @@ footer strong{color:var(--accent)}
         <div id="shortList"></div>
         <details id="unused" hidden><summary>Left out of these shorts · <span id="unusedCount"></span></summary><div id="unusedList"></div></details>
         <button id="previewAll">▶ Preview all</button>
-        <button id="shortsToEffects" class="primary">Effects →</button>
+        <button id="shortsToReview" class="primary">Review →</button>
       </section>
     </div>
     <section class="panel stack" id="shortDetails">
@@ -724,6 +727,54 @@ footer strong{color:var(--accent)}
     </section>
   </div>
 </section>
+<section id="judgePage" hidden>
+  <section class="panel stack" id="judgeEmpty" hidden>
+    <h2>No shorts to review yet</h2>
+    <p>Build a few drafts in 03 Edit. Then watch them here, shot by shot, and say what is bad, good or super. The next round keeps the best.</p>
+    <div class="bar"><button class="primary" id="judgeStart">Build shorts →</button></div>
+  </section>
+  <div id="judgeWork" hidden>
+    <div id="judgeTop"><div class="bar" id="judgeRounds" role="group" aria-label="Rounds"></div><p id="judgeStatus" role="status"></p></div>
+    <div id="judgeDesk">
+      <section id="judgeList" aria-label="Shorts"></section>
+      <section id="judgeStage">
+        <video id="judgeVideo" playsinline preload="auto"></video>
+        <div id="judgeWait" role="status"></div>
+        <div id="judgeFlash" aria-hidden="true" hidden></div>
+        <span id="judgeNew" hidden>New shot</span>
+        <div id="judgeAsk" hidden>Your verdict?</div>
+        <button id="judgeBig" aria-label="Play" hidden>▶</button>
+      </section>
+      <section id="judgeSide">
+        <div class="panel">
+          <h2 id="judgeTitle"></h2>
+          <p id="judgeNow"></p>
+          <div id="judgeVerdicts">
+            <button data-verdict="1"><kbd>1</kbd><span>✕ Bad</span><small>Never in this edit again</small></button>
+            <button data-verdict="2"><kbd>2</kbd><span>✓ Good</span><small>Stays, unless a super shot is better</small></button>
+            <button data-verdict="3"><kbd>3</kbd><span>★ Super</span><small>Picture and music together. Locked</small></button>
+          </div>
+          <div class="bar" id="judgeControls"><button id="judgePlay" title="Space">▶ Play</button><button id="judgePrevious" aria-label="Previous shot" title="Previous shot">←</button><button id="judgeNext" aria-label="Next shot, without a verdict" title="Next shot, without a verdict">→</button><button id="judgeSlow" aria-pressed="false">½ speed</button></div>
+          <label><input id="judgeStop" type="checkbox"> Pause after each shot</label>
+          <div id="judgeCompare" hidden><button id="judgeAfter" aria-pressed="true">This round</button><button id="judgeBefore" aria-pressed="false">Before</button></div>
+          <button id="judgeFavourite" aria-pressed="false"></button>
+        </div>
+        <div class="panel">
+          <h2>Next round</h2>
+          <ul id="judgeDirection"></ul>
+          <button id="judgeBuild" class="primary"></button>
+          <button id="judgeFinish">Finish · Effects →</button>
+          <button id="judgeFresh" class="ghost" title="Build other drafts, without what you judged bad">Other drafts</button>
+        </div>
+      </section>
+    </div>
+    <section id="judgeStrip" class="panel"><small id="judgeCount"></small><div id="judgeShots"></div></section>
+  </div>
+</section>
+<dialog id="judgeDone" aria-labelledby="judgeDoneTitle"><h2 id="judgeDoneTitle">Refine your library?</h2>
+  <p>Your verdicts say something about these tricks. Untick what you want to leave as it is.</p>
+  <div id="judgeLessons"></div><p id="judgeDoneInfo" class="error" role="status"></p>
+  <div class="bar"><button id="judgeApply" class="primary"></button><button id="judgeSkip">Leave the library as it is</button><button id="judgeBack" class="ghost">← Back to the review</button></div></dialog>
 <section id="effectsPage" hidden>
   <section class="panel stack" id="effectsEmpty">
     <h2>No shorts yet</h2>
@@ -867,6 +918,16 @@ footer strong{color:var(--accent)}
 </dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
   <div class="bar"><h2 id="guideTitle">Quick guide</h2><button id="guideClose">Close</button></div>
+  <p>Two places: sort in the Library, build in an Edit. Click a step to see what happens there.</p>
+  <div id="flow">
+    <section class="flowLane" id="flowLibrary"><h3>Library</h3><small>Once per session</small><div class="flowNodes">
+      <button data-step="folder">Add a folder</button><button data-step="mark">Mark</button><button data-step="crash">Crashes</button><button data-step="identify">Identify</button><button data-step="pick">Pick moments</button></div></section>
+    <div id="flowBetween"><span>↓ Key moments and filler</span><span>↑ Your verdicts refine the quality</span></div>
+    <section class="flowLane" id="flowEdit"><h3>Edit</h3><small>For each video</small><div class="flowNodes">
+      <button data-step="setup">01 Setup</button><button data-step="music">02 Music</button><button data-step="edit">03 Edit</button><button data-step="review" class="hot">04 Review<small>↺ 2 or 3 rounds</small></button><button data-step="effects">05 Effects</button><button data-step="render">06 Render</button></div></section>
+  </div>
+  <div id="flowText" class="panel" aria-live="polite"></div>
+  <details id="guideMore"><summary>Everything in detail</summary>
   <h3>Sort in the library, then edit</h3>
   <p>Open the <strong>Library</strong>, choose a session and click <strong>Mark and sort this session</strong>. <strong>Mark</strong>, <strong>Crashes</strong> and <strong>Identify</strong> are there, without a project or music, and every change is saved by itself. Tick several cards to add places, correct a date, or change the quality, energy and tricks of all of them at once. Click a card for its sheet: the projects it appears in are listed there. <strong>New edit from this session</strong> starts with everything you sorted.</p>
   <h3>Choose moments for an edit</h3>
@@ -876,7 +937,7 @@ footer strong{color:var(--accent)}
   <h3>Home and library</h3>
   <p><strong>Home</strong> leads to your edits and to the <strong>Library</strong>, where all your flights and moments are together. Click <strong>Add a folder…</strong> for a folder of flights, and <strong>Read my projects…</strong> to bring in the moments of earlier edits. Nothing is copied, moved or changed. A moment that several edits share appears once. What you sort in the library stays as you left it, and never changes an edit that already exists. When a folder has moved, <strong>Find missing flights…</strong> recognises each flight by its content, even under another name.</p>
   <h3>Mark footage</h3>
-  <p>Use <strong>Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>Crashes</strong> and rate and tag your moves in <strong>Identify</strong>. Both steps are optional. Press <strong>X</strong> to play at double speed. <strong>Delete…</strong> moves the flight on screen to the Recycle Bin, after asking. Open <strong>05 Render</strong> to check export dimensions or switch between Adaptive and Classic.</p>
+  <p>Use <strong>Mark</strong> to review flights. The size beside the file name is the original resolution, even with a playback copy. Use <strong>Mark crash · C</strong> to confirm an impact directly. Check all remaining suggestions in <strong>Crashes</strong> and rate and tag your moves in <strong>Identify</strong>. Both steps are optional. Press <strong>X</strong> to play at double speed. <strong>Delete…</strong> moves the flight on screen to the Recycle Bin, after asking. Open <strong>06 Render</strong> to check export dimensions or switch between Adaptive and Classic.</p>
   <h3>HDZero recordings</h3>
   <p>Select the folder containing your <strong>.ts</strong> recordings. The first open prepares a temporary, seekable MP4 without re-encoding the video. If your browser cannot decode it, FPV Cut automatically creates a playback copy. Keep the original .ts files with your footage.</p>
   <h3>Track your review</h3>
@@ -895,7 +956,9 @@ footer strong{color:var(--accent)}
   <h3>Make independent shorts</h3>
   <p>Choose <strong>Edit</strong> and then <strong>Build shorts</strong>. Set the number, up to 20, a target from 5 to 60 seconds and the <strong>Pace</strong>. Your strongest moments are shared between the shorts, so the last ones are as good as the first. With <strong>Seamless loop</strong>, the last shot runs straight into the first one, and the music comes back on the beat. Cuts and tricks fall on the hits of your track, and shots speed up between tricks. <strong>Impact</strong> opens on a trick, <strong>Build-up</strong> keeps the best trick for last and <strong>Free</strong> follows the music. Tag a moment <strong>Hook</strong> to make it open a short. The planner uses motion and signal filters independently of the full edit. It favors different 4–5★ tricks, then 3★ support if needed. A strong music section may repeat. The Crash tag excludes the whole marker window from shorts unless you check <strong>Include crashes</strong>. Unconfirmed suggestions do not change the edit.</p>
   <p>Shorts are vertical, 1080 × 1920. <strong>Focus</strong> puts the trick on the middle half and extends the same picture, dark and blurred, above and below. <strong>Focus and Triptych</strong> adds slow, calm footage above and below on the way to a trick, then returns to Focus right on it. The <strong>Layout changes</strong> slider sets how often, for the batch or under the preview for one short. Tick one or more layouts for the batch, or for one short. Each ticked layout becomes its own file. Replace any outer video under the preview. If a flight looks stretched, open <strong>Picture format</strong> in Mark and choose the camera format.</p>
-  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. <strong>Preview all</strong> prepares the whole batch. A short marked as a variant shares its main trick with an earlier one. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>04 Effects</strong> slows, zooms and glitches the tricks. <strong>05 Render</strong> sets the layouts, the series name, an opening text and a cover, and <strong>Export shorts</strong> renders the ticked shorts using originals. In a project, each file is saved as soon as it is ready, and only changed shorts are rendered again.</p>
+  <p>Click <strong>Build shorts</strong>. Select a short and click <strong>Preview short</strong> to review it with available playback copies. <strong>Preview all</strong> prepares the whole batch. A short marked as a variant shares its main trick with an earlier one. Check warnings for reuse, weaker material or shorter cuts. Change its opening or structure above the preview. In the shot sequence, <strong>Replace</strong> an auto cut in this short or <strong>Exclude</strong> the passage everywhere. <strong>05 Effects</strong> slows, zooms and glitches the tricks. <strong>06 Render</strong> sets the layouts, the series name, an opening text and a cover, and <strong>Export shorts</strong> renders the ticked shorts using originals. In a project, each file is saved as soon as it is ready, and only changed shorts are rendered again.</p>
+  <h3>Review your shorts</h3>
+  <p><strong>04 Review</strong> plays each shot and stops at its end. Press <strong>1</strong> for bad, <strong>2</strong> for good or <strong>3</strong> for super: the next one starts at once. You can also press a key while it plays, and the music goes on. The right arrow skips a shot without a verdict, Space plays it again. Judge picture and music together. Press <strong>H</strong> on one or two favourites, then <strong>Build round 2</strong>. A favourite keeps its music and its cuts. Super shots stay, bad ones never come back in this edit, and a super shot of another short may take their place. New shots carry a label, and <strong>Before</strong> shows the earlier version. Every round is kept. <strong>Finish</strong> may suggest a new quality for some tricks in the library. Nothing changes there unless you accept, and this edit keeps its own ratings.</p>
   <h3>Choose the pace</h3>
   <p><strong>Review auto cuts</strong> in Edit plays inserts and the extra footage outside your In / Out limits. Use Space to play, arrows to navigate, K to keep, X to exclude and rebuild, and Z to undo. Save stores decisions in your .fpv project. Exclusions apply to long edits and shorts. Approved source ranges stay reviewed across trims. Turn edge tolerance off to inspect every new frame.</p>
   <p><strong>Adaptive</strong> checks motion locally. Auto cuts can also use unmarked flights. Turn this off in Edit to limit the search to marked flights. Calm parts of the music favor longer shots, strong parts extra cuts if there is room. Check blue <strong>Auto cut</strong> rows with <strong>Play cut</strong>. Stops of about 0.8 s or longer are filtered. The search can skip a stationary marker or shorten an edit when footage runs out. <strong>Classic</strong> keeps strict windows and ignores the scan for the full edit.</p>
@@ -912,6 +975,7 @@ footer strong{color:var(--accent)}
   <p>In Classic, red rows show the two moments around the first gap. Click <strong>Show moments</strong> to find them. Set the total tolerance per gap (default 0.5 s), then click <strong>Auto-fix</strong>. Compare the new limits and click <strong>Apply fix</strong> or cancel. Review the extra frames before exporting. <strong>Undo last fix</strong> is available until your next edit.</p>
   <h3>Check the edit</h3>
   <p>If a gap needs more footage, extend a clean edge or adjust an accent. You can also switch a moment to <strong>Free shot</strong> and use its arrows in <strong>Shot sequence</strong> to move it into the gap. Use <strong>Preview edit</strong> to check the timing and <strong>Save</strong> to keep your work.</p>
+  </details>
 </dialog>
 <dialog id="momentDialog" aria-labelledby="reviewTitle">
 <div class="bar"><h2 id="reviewTitle">Review moment</h2><span class="spacer"></span><button id="closeMoment">Close</button></div>
@@ -946,6 +1010,7 @@ footer strong{color:var(--accent)}
   <div class="bar"><button type="button" id="replay">▶ Replay window</button><small id="limitInfo"></small></div>
 <p id="momentError" role="status"></p><button id="applyMoment" class="primary">Save moment</button></form></dialog>
 <footer><details><summary>Changelog</summary>
+<p><strong>0.26.0</strong> · Review your shorts. A new step plays them shot by shot, stops at the end of each one and goes on as soon as you press 1 for bad, 2 for good or 3 for super. Choose one or two favourites and build another round: super shots stay on their music, bad ones are replaced, first by the super shots of your other shorts. Compare with the version before, go back to an earlier round, and finish by refining the quality of your tricks in the library. The Quick guide opens on a chart of the whole way and has its place on the home screen.</p>
 <p><strong>0.25.0</strong> · Edit across sessions. Choose moments anywhere in the library, K for a key moment and F for filler, and make one edit of a day, a place, a month or a year. Key moments go first, filler completes, and what is left out is listed. Places are tags, so one clip can be in a forest and in Copenhagen. Energy shows beside the stars. Sort the library, find all your edits and all your exports there, and copy an edit in one click.</p>
 <p><strong>0.24.0</strong> · Sort in the library. Mark, check crashes and identify tricks in a session without a project or music, and start your edits from there. Select many moments or videos to set a place, correct a date, a quality, an energy or a trick at once. Filter by quality, energy, date, place and trick. Each clip has a sheet with the projects it appears in. An edit now has five steps, and keeps its moments under ◎ Moments.</p>
 <p><strong>0.23.0</strong> · A home for all your work. The Library shows every flight and moment of your sessions, without copying a video. Filter by trick, stars or never used, play a moment in one click and open the edit it comes from. Moved or renamed footage is found again by its content. All your edits share the same playback copies.</p>
@@ -980,8 +1045,9 @@ footer strong{color:var(--accent)}
 'use strict';
 const el = id => document.getElementById(id);
 const source = el('source'), files = el('files');
+const emptyReview=()=>({active:0,rounds:[],verdicts:[],favourites:[],avoid:[],taught:[],built:''});
 const defaults={count:10,duration:15,loop:true,includeCrashes:false,diversity:true,avoidReuse:true,structure:'impact',layouts:['focus'],switching:3,pace:4,speed:true,follow:true,slow:true,slowLevel:2,zoom:true,zoomLevel:2,contrast:true,glitch:true,glitchLevel:2,title:true,series:'',episode:1,colour:'#ffffff'};
-let media = [], state = {framing:Object.create(null),compositions:{},draw:0,cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'',energy:{splits:[],levels:[]}, clips:[], beats:[],reviews:Object.create(null)}, busy = false;
+let media = [], state = {framing:Object.create(null),compositions:{},draw:0,cutHistory:[],allFlights:true,excludeCrashes:true,reviewTolerance:0.2,shortOptions:{...defaults},crashReviews:{},mode:'adaptive',music:'',energy:{splits:[],levels:[]}, clips:[], beats:[],review:emptyReview(),reviews:Object.create(null)}, busy = false;
 const proxyFiles = new Map();
 let cutPlan=null, planningRevision=0, planTimer;
 const originalMode=new Set();
@@ -1710,13 +1776,13 @@ function current(){return media[Number(files.value)]}
 function syncCount(){return state.clips.filter(c=>c.sync!==false).length}
 function updateRail(){
   el('rail').hidden=!workspace?.opened;
-  const active=queueMode||(musicStep.visible()?'goMusic':!el('renderPage').hidden?'goRender':!el('effectsPage').hidden?'goEffects':!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit');
+  const active=queueMode||(musicStep.visible()?'goMusic':!el('renderPage').hidden?'goRender':judge.visible()?'goReview':!el('effectsPage').hidden?'goEffects':!el('setup').hidden?'goSetup':!el('editor').hidden?'editMark':'goEdit');
   // The library sorts. An edit only opens these three to correct or mark a moment.
   const three=['editMark','goCrashes','goTags'],marking=three.includes(active);
   for(const id of three)el(id).hidden=!sorting()&&!marking;
-  for(const id of ['goSetup','goMusic','goEdit','goEffects','goRender','goMoments'])el(id).hidden=sorting();
+  for(const id of ['goSetup','goMusic','goEdit','goReview','goEffects','goRender','goMoments'])el(id).hidden=sorting();
   el('goMoments').classList.toggle('open',marking);
-  for(const id of ['goSetup','editMark','goMusic','goCrashes','goTags','goEdit','goEffects','goRender','goMoments']){
+  for(const id of ['goSetup','editMark','goMusic','goCrashes','goTags','goEdit','goReview','goEffects','goRender','goMoments']){
     const button=el(id);
     if(id===active)button.setAttribute('aria-current','step');
     else button.removeAttribute('aria-current');
@@ -2228,7 +2294,7 @@ function markCrash(){
 }
 el('markCrash').onclick=markCrash;
 el('guideOpen').onclick=()=>{
-  el('queuePlayer').pause();source.pause();el('track').pause();el('result').pause();el('shortVideo').pause();el('guide').showModal()
+  el('queuePlayer').pause();source.pause();el('track').pause();el('result').pause();el('shortVideo').pause();el('judgeVideo').pause();el('guide').showModal();el('guide').scrollTop=0
 };
 el('guideClose').onclick=()=>el('guide').close();
 document.addEventListener('keydown',e=>{
@@ -2312,6 +2378,7 @@ function restore(data){
   state.crashReviews={...data.crashReviews};
   state.framing=Object.assign(Object.create(null),data.framing);
   state.compositions=Object.fromEntries(Object.entries(data.compositions||{}).map(([key,c])=>[key,withLayouts({...c},c)]));
+  state.review={...emptyReview(),...structuredClone(data.review||{})};
   state.reviews=Object.create(null);
   for(const {name} of videos){
     const value=data.reviews?.[name];
@@ -2362,7 +2429,7 @@ function receive(sent){
   return added
 }
 // Step 3 comes back to the shorts when a later step was showing them.
-el('goEdit').onclick=()=>!el('effectsPage').hidden||!el('renderPage').hidden&&renderKind==='shorts'?busy||showShorts():showFull();
+el('goEdit').onclick=()=>judge.visible()||!el('effectsPage').hidden||!el('renderPage').hidden&&renderKind==='shorts'?busy||showShorts():showFull();
 el('longEdit').onclick=el('backToFull').onclick=()=>showFull();
 function showFull(){
   if(!el('montage').hidden||busy)return;
@@ -2494,6 +2561,8 @@ async function init(){
 <script src="features.js"></script>
 <script src="layouts.js"></script>
 <script src="music.js"></script>
+<script src="judge.js"></script>
+<script src="guide.js"></script>
 <script src="review.js"></script>
 <script src="exports.js"></script>
 <script src="library.js"></script>
