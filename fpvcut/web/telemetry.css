@@ -517,6 +517,8 @@ body:not(.sorting) #rail :is(#editMark,#goCrashes,#goTags){padding:9px 0}
 body #judgeShots button{position:relative;flex:1 0 58px;height:74px;padding:0;display:flex;align-items:flex-end;border:2px solid #44494a;background:#17191a center top/cover no-repeat;font-size:12px}
 body #judgeShots button:hover{border-color:var(--accent)!important;background-color:#17191a!important}
 #judgeShots .now{border-color:#fff}
+#judgeShots .twin{border-color:var(--accent);border-style:dashed}
+.judgeTie{position:absolute;top:0;right:0;padding:0 5px;background:#0b0c0ce6;color:var(--accent);font-size:11px;font-weight:700}
 #judgeShots b{flex:1;padding:2px 0;background:#26292a;color:#d5d8d9;font-weight:500}
 #judgeShots b:is([data-v="1"],[data-v="2"],[data-v="3"]){color:#0b0c0c;font-weight:700}
 #judgeShots em{position:absolute;top:0;left:0;padding:0 5px;background:var(--mint);color:#08130f;font-style:normal;font-size:11px;font-weight:700}

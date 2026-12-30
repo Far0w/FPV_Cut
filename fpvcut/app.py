@@ -52,7 +52,7 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (AUDIO, Document, FootageError, FORMAT, LIMIT, VIDEO, check_options, project_media, read_document,
                            transport_stream, validate, subfolder)
 
-VERSION = '0.27.0'
+VERSION = '0.27.1'
 EXCLUDED = 'Uses footage you excluded since. Build another round to replace it.'
 HURRY = 'Stopped for something more urgent.'
 WEB = ROOT/'fpvcut'/'web'
