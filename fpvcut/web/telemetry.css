@@ -503,6 +503,10 @@ body:not(.sorting) #rail :is(#editMark,#goCrashes,#goTags){padding:9px 0}
 #judgePage [data-verdict="2"][aria-pressed=true],#judgeWork :is(i,b)[data-v="2"]{background:var(--cyan)}
 #judgePage [data-verdict="3"][aria-pressed=true],#judgeWork :is(i,b)[data-v="3"]{background:var(--accent)}
 #judgePage [data-verdict][aria-pressed=true] *,#judgePage [data-verdict]:enabled:hover *{color:#0b0c0c}
+#judgeShift{display:grid;grid-template-columns:1fr auto 1fr;gap:6px}
+#judgeShift button{text-transform:none;letter-spacing:0;padding:8px 6px;font-size:13px}
+#judgeShift kbd{font:inherit;border:1px solid currentColor;padding:0 6px;margin:0 3px}
+#judgeOffset{min-width:66px;font-family:var(--mono)}
 #judgeControls{gap:6px}
 #judgePlay{flex:1 1 90px}
 #judgeCompare{display:grid;grid-template-columns:1fr 1fr}

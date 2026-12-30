@@ -21,7 +21,7 @@ def check_review(review):
         return (isinstance(v, dict) and texts([v.get('short')], KEY, 1) and isinstance(v.get('name'), str)
                 and all(number(v.get(k)) for k in ('at', 'start', 'size', 'used', 'landing')) and v['used'] > 0
                 and type(v.get('v')) is int and 0 <= v['v'] <= SUPER and texts([v.get('label', '')], '.{0,40}', 1)
-                and (clip is None or number(clip)))
+                and (clip is None or number(clip)) and type(v.get('shift', 0)) is int and abs(v.get('shift', 0)) < 2**20)
 
     def kept(plan):
         return (isinstance(plan, dict) and texts([plan.get('key')], KEY, 1)

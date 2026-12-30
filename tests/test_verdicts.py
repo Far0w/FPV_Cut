@@ -211,6 +211,103 @@ class Reviewing(unittest.TestCase):
         before = self.project.plan_shorts(dict(state, before=True))['plans'][0]
         self.assertEqual([tuple(s) for s in before['segments']], [tuple(s) for s in changed['segments']])
 
+    def test_a_draft_shot_moves_in_its_flight_only(self):
+        state = self.state()
+        plan = self.project.plan_shorts(state)['plans'][0]
+        k = 1
+        for by in (3, 3, -9):
+            found = self.project.shift_shot(dict(state, index=0, shot=k, by=by))
+            state['compositions'] = {plan['key']: dict(shifts=json.loads(json.dumps(found['shifts'])))}
+            shown = self.project.plan_shorts(state)['plans'][0]
+            self.assertEqual(shown['segments'], found['plan']['segments'])
+        name, start, size = plan['segments'][k]
+        self.assertEqual(shown['segments'][k], (name, start-3, size))
+        self.assertEqual(shown['shifts'][k], -3)
+        self.assert_same_music(plan, shown)
+        self.assertEqual([s for j, s in enumerate(shown['segments']) if j != k], [s for j, s in enumerate(plan['segments']) if j != k])
+        self.assertEqual((shown['moves'], shown['pairs'], shown['key']), (plan['moves'], plan['pairs'], plan['key']))
+        # Back where it was: nothing is left in the project.
+        self.assertEqual(self.project.shift_shot(dict(state, index=0, shot=k, by=3))['shifts'], [])
+
+    def test_a_shift_stops_at_the_flight_and_at_other_footage(self):
+        state = self.state()
+        plan = self.project.plan_shorts(state)['plans'][0]
+        name, start, _ = plan['segments'][1]
+        used = plan['sources'][1][2]
+        for by, text in ((-start-1, 'starts'), (self.project.end_of(name)-start-used+1, 'ends'), (improve.FURTHEST+1, 'seconds at most|ends')):
+            with self.subTest(by=by), self.assertRaisesRegex(ValueError, text):
+                self.project.shift_shot(dict(state, index=0, shot=1, by=by))
+        for bad in (dict(shot=99, by=3), dict(shot=1, by=.5), dict(shot=None, by=3), dict(shot=1, by=3, index=9)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.project.shift_shot(dict(state, index=0) | bad)
+        # An excluded passage right after the shot.
+        better = self.improve(state, plan, [verdict(plan, 1, 1, state['clips'])])
+        name, start, used = better['sources'][1]
+        state['cutHistory'] = [dict(exclude=True, item=dict(name=name, start=start+used+2, end=start+used+9))]
+        with self.assertRaisesRegex(ValueError, 'excluded'):
+            self.project.shift_shot(dict(state, index=0, shot=1, by=3))
+
+    def test_a_shifted_shot_of_a_round_is_locked_by_super(self):
+        state = self.state()
+        plan = self.project.plan_shorts(state)['plans'][0]
+        better = self.improve(state, plan, [verdict(plan, 1, 1, state['clips'])])
+        k = next(k for k, i in enumerate(better['order']) if i is not None and not better['fresh'][k])
+        found = self.project.shift_shot(dict(state, index=0, shot=k, by=-3))
+        moved = json.loads(json.dumps(found['plan']))
+        self.assertNotEqual(moved['key'], better['key'])
+        state['review']['rounds'][0]['plans'][0] = moved
+        verdicts.check_review(state['review'])
+        batch = self.project.plan_shorts(dict(state, batchId=found['id']))
+        shown = batch['plans'][0]
+        self.assertEqual((shown['key'], shown['shifts'][k]), (moved['key'], -3))
+        # The trick still counts as landing on the music.
+        self.assertTrue(self.project.compose(state, shown)['pictures'])
+        rows = [dict(verdict(shown, j, 3 if j == k else 1, state['clips']), shift=shown['shifts'][j]) for j in range(len(shown['segments']))]
+        after = self.improve(state, shown, rows)
+        self.assertEqual(after['segments'][k], shown['segments'][k])
+        self.assertEqual(after['shifts'][k], -3)
+        self.assertTrue(all(n == 0 for j, n in enumerate(after['shifts']) if after['fresh'][j]))
+        self.assert_same_music(shown, after)
+
+    def test_a_super_shot_keeps_its_shift_in_another_short(self):
+        state = self.state()
+        plans = self.project.plan_shorts(state)['plans']
+        mine = {i for i in plans[0]['order'] if i is not None}
+        k = next(k for k, i in enumerate(plans[1]['order']) if i is not None and i not in mine)
+        found = self.project.shift_shot(dict(state, index=1, shot=k, by=3))
+        state['compositions'] = {plans[1]['key']: dict(shifts=found['shifts'])}
+        star = dict(verdict(found['plan'], k, 3, state['clips'], 'Short 02'), shift=3)
+        rows = [star]+[verdict(plans[0], j, 1, state['clips']) for j in range(len(plans[0]['segments']))]
+        better = self.improve(state, plans[0], rows)
+        j = better['order'].index(plans[1]['order'][k])
+        self.assertEqual(better['shifts'][j], 3)
+        self.assertEqual(landing(better, j), landing(plans[1], k)+3)
+
+    def test_both_ends_of_a_loop_shift_together(self):
+        state = self.state(loop=True)
+        number, plan = next((i, p) for i, p in enumerate(self.project.plan_shorts(state)['plans']) if 'loop' in p)
+        for by in (3, -3):
+            try:
+                found = self.project.shift_shot(dict(state, index=number, shot=0, by=by))
+                break
+            except ValueError:
+                continue
+        self.assertTrue(joined(found['plan']))
+        self.assertEqual([found['plan']['shifts'][j] for j in (0, -1)], [by, by])
+        state['compositions'] = {plan['key']: dict(shifts=found['shifts'])}
+        self.assertEqual(self.project.plan_shorts(state)['plans'][number]['segments'], found['plan']['segments'])
+
+    def test_a_shift_that_no_longer_fits_is_announced(self):
+        state = self.state()
+        plan = self.project.plan_shorts(state)['plans'][0]
+        state['compositions'] = {plan['key']: dict(shifts=[[*plan['segments'][1], -2**19]])}
+        shown = self.project.plan_shorts(state)['plans'][0]
+        self.assertEqual(shown['segments'], plan['segments'])
+        self.assertIn('no longer fit', shown['warnings'][0])
+        for bad in ([['x', 1, 2]], [['x', 1, 2, .5]], 3):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                vertical.check_compositions({plan['key']: dict(shifts=bad)})
+
     def test_damaged_reviews(self):
         state = self.state()
         plan = self.project.plan_shorts(state)['plans'][0]

@@ -103,12 +103,13 @@ For fill cropping, divide band aspect ratio by source aspect ratio and cap at 10
 - [ ] Offer opt-in, locally reviewed diagnostics with version, OS, browser, codec, duration, step and error. Strip names, paths and IDs. Never upload automatically.
 - [ ] Test two clean Windows PCs without Python or FFmpeg. Include small screens and accented paths with spaces. Require demo, save and MP4 export without terminal commands.
 
-## 0.23 to 0.26 · One place for everything / P0
+## 0.23 to 0.27 · One place for everything / P0
 
 - [x] 0.23 · Home screen. Library of all flights and moments, without copying footage. Find moved or renamed flights by content. Shared playback copies.
 - [x] 0.24 · Sorting in the library: mark, crashes and identify without a project, places, dates, filters, many clips at once, a sheet per clip with its projects.
 - [x] 0.25 · Edits across sessions, from the moments picked in the library.
 - [x] 0.26 · Review of the shorts: verdicts shot by shot, favourites, rounds that keep the best. Quick guide with a chart.
+- [x] 0.27 · Shift a shot by 0.1 s during the review, without another round.
 - [ ] Later · Music board: ideas for the next edits, with notes and a filter by style.
 
 ## 1.0 beta · Independent pilots / P0

@@ -314,9 +314,11 @@ The other shorts of the batch keep their sequence.
 | **3** | Super, picture and music together | Stays locked on this moment of the music |
 | **→** | No opinion, next shot | Meets a challenger too |
 | **←** and **Space** | Previous shot, play or see again | |
+| **K** and **L** | The shot starts 0.1 s earlier or later in its flight | |
 | **H** | This short is a favourite, two at most | It is the base of the next round |
 
 - You can press a key while the shot plays: the verdict counts and the music goes on without a stop. Untick **Pause after each shot** to watch the whole short in one go.
+- A shot that is right but starts or ends a little too early or too late needs no other round. **K** and **L** shift it by 0.1 s in its flight, up to 5 seconds, and it plays again with its music. Several quick presses add up. The music, the cuts and the length of the shot stay, and so do the other shots. Only the first and the last shot of a seamless loop move together, because they are one. Then press **3** to lock it. The number between the two buttons shows the shift. Click it to go back to the first timing. A shot that was shifted waits for a new verdict, and keeps its timing in the next rounds and in the export. It stops at the ends of the flight, at footage you excluded and at passages already in the same short.
 - **Build round 2** improves your favourites. They keep their music, cuts and rhythm. Every shot that is not super meets something new: first the super shots of your other shorts, then footage you have not seen, where tricks and flights like your super ones come first. A good shot stays when nothing else fits. A shot you did not judge stays too, unless a super one fits there. Both ends of a seamless loop change together. New shots carry a label and wait for your verdict, because a super shot must also work with its new music.
 - **Put the earlier shot back**, or **B**, undoes one new shot that is no better. A shot you judged bad does not return.
 - **Before** shows the version you started from. **Drafts** and every round stay in the project, and you can go back to any of them. A round never changes when you change a setting. It needs the track it was cut on.

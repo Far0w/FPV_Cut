@@ -18,6 +18,7 @@ from planner import FPS, PACES
 from shorts import UNLIKE
 from verdicts import BAD, GOOD, SUPER
 
+FURTHEST = 5*FPS        # A passage moved further by hand is another passage
 
 def place(clip):
     return clip['name'], round(clip['t']*FPS)
@@ -104,14 +105,15 @@ class Round:
         self.plan, self.others = plan, others
         count = len(plan['segments'])
         self.slots, cursor = [], 0
-        self.chosen, self.fresh = [], [None]*count
+        self.chosen, self.fresh, self.shifts = [], [None]*count, list(moves.shifts(plan))
         accents = {p['clip']: p for p in plan['pairs']}
         self.levels = [level_of(e) for e in plan['energy']] if plan.get('energy') else [3]*count
         verdicts, used = [], moves.sources(plan)
         for k, (index, segment, move) in enumerate(zip(plan['order'], plan['segments'], plan.get('moves') or [None]*count)):
             name, start, size = segment
             mark = plan['marks'][k]
-            pre = move[0] if move else mark[1]-start if mark and 0 <= mark[1]-start < size else size//2
+            at = mark[1]+moves.shifts(plan)[k]-start if mark else -1
+            pre = move[0] if move else at if 0 <= at < size else size//2
             self.slots.append(dict(at=cursor, pre=pre, post=size-pre, paired=index in accents if index is not None else False))
             self.chosen.append((segment, move, index))
             v = self.judged.get((plan['key'], cursor, name, start, size))
@@ -184,7 +186,9 @@ class Round:
         if shot:
             if self.shown(shot.index):
                 return None
-            return self.settle(cutter.place(shot.name, shot.mark, *self.size(k), shot.lead, shot.tail), shot.index)
+            # A shift set by hand is part of what was praised.
+            by = v.get('shift', 0)
+            return self.settle(cutter.place(shot.name, shot.mark+by, *self.size(k), shot.lead+by, shot.tail-by), shot.index, by)
         if v['name'] not in self.engine.tracks:
             return None
         reach = self.engine.footage.reach
@@ -192,12 +196,12 @@ class Round:
         after = max(reach(v['name'], v['landing'], False), v['start']+v['used']-v['landing'])
         return self.settle(cutter.place(v['name'], v['landing'], *self.size(k), before, after), None)
 
-    def settle(self, found, index):
+    def settle(self, found, index, by=0):
         """Check a placed shot against what is excluded, or disliked elsewhere."""
         if not found:
             return None
         used = moves.sources(dict(segments=[found[0]], moves=[found[1]]))[0]
-        return None if self.blocked(used) or hits(used, self.out) else (*found, index)
+        return None if self.blocked(used) or hits(used, self.out) else (*found, index, by)
 
     def fit(self, v, k):
         near = {self.chosen[j][0][0] for j in (k-1, k+1) if 0 <= j < len(self.chosen)}
@@ -274,7 +278,7 @@ class Round:
             for found, v in (source or self.candidates)(anchor, cutter):
                 if not found:
                     continue
-                segment, move, index = found
+                segment, move, index, _ = found
                 reserved = {name: list(rows) for name, rows in cutter.used.items()}
                 cutter.take(segment, move)
                 joined = self.settle(cutter.join(segment, move, self.size(other), back, self.engine.shots.get(index)), None)
@@ -286,7 +290,7 @@ class Round:
         return False
 
     def put(self, k, found, v):
-        segment, move, index = found
+        segment, move, index, self.shifts[k] = found
         if 'hits' not in self.plan and index is None:
             move = None         # Without the beat, only marked tricks get a zoom.
         self.chosen[k] = segment, move, index
@@ -312,7 +316,7 @@ class Round:
         if self.engine.loop and 'hits' in plan and 'loop' not in plan:
             warnings.append('Does not loop')
         plan = {k: v for k, v in plan.items() if k not in ('replaced', 'exhausted', 'variant', 'key')}
-        plan.update(segments=segments, moves=speeds, order=order, pairs=pairs, fresh=self.fresh, shared=[], warnings=warnings,
+        plan.update(segments=segments, moves=speeds, order=order, pairs=pairs, fresh=self.fresh, shifts=self.shifts, shared=[], warnings=warnings,
                     opening=order[0] if plan.get('opening') is not None else None,
                     average=round(sum(ratings)/len(ratings), 2) if ratings else 0)
         return keep(dict(plan, sources=moves.sources(plan)), self.clips)
@@ -326,11 +330,12 @@ def put_back(plan, before, k, clips):
     places = {k}
     if k in (0, count-1) and ('loop' in plan or 'loop' in before):
         places = {j for j in (0, count-1) if plan['fresh'][j]}
-    plan, rows = dict(plan), ('segments', 'moves', 'order', 'fresh')
+    plan, rows = dict(plan, shifts=moves.shifts(plan)), ('segments', 'moves', 'order', 'shifts', 'fresh')
+    before = dict(before, shifts=moves.shifts(before))
     for key in rows:
         plan[key] = list(plan[key])
     for j in places:
-        for key in rows[:3]:
+        for key in rows[:-1]:
             plan[key][j] = before[key][j]
         plan['fresh'][j] = None
     if 'loop' in before and all(plan['segments'][j] == before['segments'][j] for j in (0, count-1)):
@@ -342,3 +347,23 @@ def put_back(plan, before, k, clips):
     plan.update(pairs=[pairs[i] for i in plan['order'] if i in pairs], average=round(sum(ratings)/len(ratings), 2) if ratings else 0,
                 opening=plan['order'][0] if plan.get('opening') is not None else None)
     return keep(dict(plan, sources=moves.sources(plan)), clips)
+
+
+def shift(plan, k, by, length):
+    """Show shot k by frames earlier or later in its flight, never past its length.
+
+    The cuts, the speeds and the music stay. Both ends of a loop are one shot.
+    """
+    count = len(plan['segments'])
+    if type(k) is not int or not 0 <= k < count or type(by) is not int:
+        raise ValueError('Choose a shot of this short.')
+    segments, moved = list(plan['segments']), list(moves.shifts(plan))
+    for j in {0, count-1} if 'loop' in plan and k in (0, count-1) else {k}:
+        name, start, size = segments[j]
+        if start+by < 0 or start+by+plan['sources'][j][2] > length:
+            raise ValueError('The flight '+('starts' if by < 0 else 'ends')+' here: this shot cannot go any further.')
+        segments[j], moved[j] = (name, start+by, size), moved[j]+by
+        if abs(moved[j]) > FURTHEST:
+            raise ValueError(f'A shot moves by {FURTHEST//FPS} seconds at most. Further away, judge it bad to get another one.')
+    plan = dict(plan, segments=segments, shifts=moved)
+    return dict(plan, sources=moves.sources(plan))

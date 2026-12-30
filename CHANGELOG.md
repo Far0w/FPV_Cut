@@ -1,5 +1,13 @@
 # FPV Cut release history
 
+## 0.27.0
+
+- Fix the timing of a shot while you review it. When a shot is right but starts or ends a little too early or too late, press **K** for 0.1 s earlier in its flight, or **L** for 0.1 s later. Quick presses add up, and the shot plays again with its music. No other round is needed.
+- The music, the cuts and the other shots do not move. The two ends of a seamless loop move together. Press **3** and the shot is locked with its new timing, in the next rounds and in the export.
+- A super shot that you shifted keeps its timing when it comes into another short.
+- Previews after a shift are quick: only the shifted shot is rendered again, and previews being prepared for other shorts give way.
+- Putting an earlier shot back no longer forgets the verdicts already given to the other new shots of the round.
+
 ## 0.26.0
 
 - Review your shorts in the new step **04 Review**. Each shot plays to its end and waits for your verdict: **1** bad, **2** good, **3** super. The next shot starts at once. A key pressed while the shot plays counts too, and the music goes on.

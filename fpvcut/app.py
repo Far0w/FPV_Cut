@@ -52,7 +52,9 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (AUDIO, Document, FootageError, FORMAT, LIMIT, VIDEO, check_options, project_media, read_document,
                            transport_stream, validate, subfolder)
 
-VERSION = '0.26.0'
+VERSION = '0.27.0'
+EXCLUDED = 'Uses footage you excluded since. Build another round to replace it.'
+HURRY = 'Stopped for something more urgent.'
 WEB = ROOT/'fpvcut'/'web'
 DEMOS = ROOT/'demos'
 SPARE = 2*1024**3        # Disk space left to everything else
@@ -172,6 +174,7 @@ class Project:
         self.borders = {}
         self.tracks = {}
         self.music_lock = threading.Lock()
+        self.hurry = False      # Someone waits for a shot that was shifted.
         self.border_locks = {name:threading.Lock() for name in self.scan_locks}
         self.ffmpeg = find_ffmpeg()
         self.plan_key = self.last_plan = None
@@ -262,7 +265,7 @@ class Project:
                 self.media.append(self.entry(name, path))
         return self.media
 
-    def run(self, args, *, cwd=None, expected=None, report=None, background=False):
+    def run(self, args, *, cwd=None, expected=None, report=None, background=False, ahead=False):
         command = [self.ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y']
         if expected or report:
             command.extend(['-progress', 'pipe:1', '-nostats'])
@@ -272,6 +275,9 @@ class Project:
         with tempfile.TemporaryFile() as errors, processes.start(
                 command, background=background, stdout=subprocess.PIPE, stderr=errors, cwd=cwd) as proc:
             for line in proc.stdout:
+                if ahead and self.hurry:
+                    proc.kill()
+                    raise ValueError(HURRY)
                 if line.startswith(b'frame='):
                     frames = int(line.split(b'=')[1])
                     if report:
@@ -1081,19 +1087,71 @@ class Project:
         for number,plan in enumerate(plans):
             edit = data.get('compositions',{}).get(plan['key'],{})
             change = {k:edit[k] for k in ('opening','structure','swaps') if edit.get(k)}
-            if not change:
+            if not change and not edit.get('shifts'):
                 continue
             vertical.check_compositions({plan['key']:edit})
             stamp = plan['key']+json.dumps(change,sort_keys=True)
-            if stamp not in self.short_edits:
+            if change and stamp not in self.short_edits:
                 opening = change.get('opening')
                 index = opening and next((i for i,c in enumerate(clips) if c['name']==opening['name']
                                           and round(c['t']*FPS)==round(opening['t']*FPS)),-1)
                 revised = shorts().revise(batch['plans'],number,index,change.get('structure'),change.get('swaps',()))
                 self.verify_short(revised,blocked)
                 self.short_edits[stamp] = dict(revised,key=plan['key'])
-            plans[number] = self.short_edits[stamp]
+            plans[number] = self.shifted(self.short_edits.get(stamp,plan),edit.get('shifts',()),blocked)
         return dict(batch,plans=[dict(plan,variant=first) for plan,first in zip(plans,variants(plans))])
+
+    def shifted(self, plan, rows, blocked):
+        """A draft with its passages moved by hand, named by where they were."""
+        places = {tuple(s):k for k,s in enumerate(plan['segments'])}
+        moved = plan
+        try:
+            for name,start,size,by in rows:
+                if (name,start,size) in places:
+                    moved = improve.shift(moved,places[name,start,size],by,self.end_of(name))
+            if moved is not plan:
+                self.verify_short(moved,blocked)
+        except ValueError:
+            # Another opening or another exclusion took the room.
+            return dict(plan,warnings=['The shots you moved by hand no longer fit here and are back in their first place',*plan['warnings']])
+        return moved
+
+    def end_of(self, name):
+        return math.floor(self.duration(name)*FPS)
+
+    def shift_shot(self, data):
+        """One shot a little earlier or later in its flight. Music and cuts stay."""
+        batch, index = self.plan_shorts(data), data.get('index')
+        if type(index) is not int or not 0 <= index < len(batch['plans']):
+            raise ValueError('Choose a short first.')
+        old, k, by = batch['plans'][index], data.get('shot'), data.get('by')
+        blocked = exclusions(rejected_rows(data),self.paths)
+        if type(k) is not int or not 0 <= k < len(old['segments']):
+            raise ValueError('Choose a shot of this short.')
+        name, start, size = old['segments'][k]
+        plan = improve.shift(old,k,by,self.end_of(name))
+        try:
+            self.verify_short(plan,blocked)
+        except ValueError:
+            raise ValueError('This shot cannot go any further: what comes next is excluded, or already in this short.')
+        if batch.get('round'):
+            # A round is kept as it is shown, so its new sequence gets a new name.
+            plan['key'] = vertical.plan_key(plan)
+            plan['warnings'] = [w for w in plan['warnings'] if w != EXCLUDED]
+            plan.pop('variant',None)
+            plans = [*batch['plans'][:index],plan,*batch['plans'][index+1:]]
+            return dict(plan=plan,id=self.round_id(plans,data['music'],blocked))
+        # Rows that no longer fit were left out of the plan on screen.
+        kept = data.get('compositions',{}).get(old['key'],{}).get('shifts',[]) if any(moves.shifts(old)) else []
+        rows = {tuple(row[:3]):row[3] for row in kept}
+        # Both ends of a loop move together: one row is enough for the two.
+        first = name, start-moves.shifts(old)[k], size
+        rows[first] = rows.get(first,0)+by
+        return dict(plan=plan,id=batch['id'],shifts=[[*place,n] for place,n in rows.items() if n])
+
+    def round_id(self, plans, music, blocked):
+        names = {name for plan in plans for name,_,_ in plan['segments']}
+        return plan_store.fingerprint('round',[plan['key'] for plan in plans],self.stamps([*sorted(names),music]),blocked)
 
     def stamps(self, names):
         for name in names:
@@ -1139,10 +1197,9 @@ class Project:
             try:
                 self.verify_short(plan,blocked)
             except ValueError:
-                plan['warnings'] = ['Uses footage you excluded since. Build another round to replace it.',*plan['warnings']]
+                plan['warnings'] = [EXCLUDED,*plan['warnings']]
             plans.append(plan)
-        names = {name for plan in plans for name,_,_ in plan['segments']}
-        digest = plan_store.fingerprint('round',[plan['key'] for plan in plans],self.stamps([*sorted(names),data['music']]),blocked)
+        digest = self.round_id(plans,data['music'],blocked)
         if data.get('batchId') and data['batchId'] != digest:
             raise ValueError('The footage or settings changed. Open Review again.')
         return dict(id=digest,plans=[dict(plan,variant=None) for plan in plans],excluded={},missing=None,
@@ -1251,8 +1308,8 @@ class Project:
         cuts = [sum(n for _,_,n in plan['segments'][:k]) for k in range(len(plan['segments']))]
         speeds = plan.get('moves') or [None]*len(cuts)
         marks = {i:self.frame(data['clips'][i]['name'], data['clips'][i]['t'], VIDEO)[0] for i in plan['order'] if i is not None}
-        places = [move[0] if move else marks[i]-start if i is not None else None
-                  for move,i,(_,start,_) in zip(speeds, plan['order'], plan['segments'])]
+        places = [move[0] if move else marks[i]+by-start if i is not None else None
+                  for move,i,(_,start,_),by in zip(speeds, plan['order'], plan['segments'], moves.shifts(plan))]
         landings = [cut+at for cut,at in zip(cuts, places) if at is not None]
         if options.get('slow', False):
             energies = [None if i is None else ties.level(data['clips'][i], self.scan_motion(data['clips'][i]['name']))
@@ -1339,7 +1396,7 @@ class Project:
         key = hashlib.sha256(json.dumps([batch['id'],plan['segments'],plan['start'],sorted(copies),composition,[self.indexed(name) for name in sorted(names)] if 'slow' in composition['effects'] else None]).encode()).hexdigest()
         dest = self.cache/f'short-preview-{key}.mp4'
         if not dest.exists():
-            self.render_plan(data, True, plan, dest, copies, composition)
+            self.render_plan(data, True, plan, dest, copies, composition, data.get('ahead') is True)
         return dict(file=dest.name,copies=len(copies),sources=len(names))
 
     def export_shorts(self, data):
@@ -1547,26 +1604,38 @@ class Project:
                 '-map', '[out]', '-colorspace', 'bt709', '-color_primaries', 'bt709',
                 '-color_trc', 'bt709', '-color_range', 'tv']
 
-    def soundtrack(self, plan, music):
-        """FFmpeg input and options for the music of a finished video."""
+    def soundtrack(self, plan, music, first=1):
+        """FFmpeg input and options for the music of a finished video, from input number first."""
         start, length = plan['start']/FPS, plan['frames']/FPS
         blend = min(BLEND, start) if 'loop' in plan else 0
         if blend < .01:
-            return ['-ss', start, '-i', music], ['-map', '1:a:0']
+            return ['-ss', start, '-i', music], ['-map', f'{first}:a:0']
         # The end melts into what the track plays just before the start, so
         # the sound goes on when the video starts again.
         fade, late = f'd={blend:.6f}:curve=qsin', round((length-blend)*1000)
         return (['-ss', f'{start:.6f}', '-i', music, '-ss', f'{start-blend:.6f}', '-t', 1, '-i', music, '-filter_complex',
-                 f'[1:a:0]afade=t=out:st={length-blend:.6f}:{fade}[end];'
-                 f'[2:a:0]atrim=0:{blend:.6f},afade=t=in:{fade},adelay={late}|{late},apad[before];'
+                 f'[{first}:a:0]afade=t=out:st={length-blend:.6f}:{fade}[end];'
+                 f'[{first+1}:a:0]atrim=0:{blend:.6f},afade=t=in:{fade},adelay={late}|{late},apad[before];'
                  '[end][before]amix=inputs=2:duration=first,volume=2[sound]'], ['-map', '[sound]'])
 
-    def render_plan(self, data, preview, plan, out, copies=None, composition=None):
+    def shares(self, plan):
+        """Where to divide the shots moved by hand, to render their parts side by side.
+
+        Someone waits for exactly these shots.
+        """
+        cursor, found = 0, []
+        for (_, _, size), by in zip(plan['segments'], moves.shifts(plan)):
+            parts = max(1, min(4, os.cpu_count() or 2, size//15)) if by else 1
+            found += [cursor+size*n//parts for n in range(1, parts)]
+            cursor += size
+        return found
+
+    def render_plan(self, data, preview, plan, out, copies=None, composition=None, ahead=False):
         start = plan['start']
         stop = start + plan['frames']
         tall = composition and composition['layout'] != 'original'
         # The layout changes in the middle of a shot, so render it in parts.
-        shots = vertical.pieces(plan['segments'], composition['passages'] if tall else ())
+        shots = vertical.pieces(plan['segments'], composition['passages'], self.shares(plan) if preview else ()) if tall else vertical.pieces(plan['segments'])
         segments = [shot[:3] for shot in shots]
         w, h = (composition['width'], composition['height']) if tall else self.output_size()
         if preview:
@@ -1579,6 +1648,9 @@ class Project:
             base, lock, counts = self.progress.get('done', 0), threading.Lock(), {}
 
             def cut(i):
+                if ahead and self.hurry:
+                    # Finished cuts are kept, so little is lost.
+                    raise ValueError(HURRY)
                 cursor, frames = sum(n for _,_,n in segments[:i]), segments[i][2]
                 bands = {s['name'] for s in composition['outer'] if s['start'] < cursor+frames and cursor < s['start']+s['frames']} if tall else set()
                 with self.keep(({segments[i][0]} | bands)-set(copies or ())):
@@ -1643,7 +1715,7 @@ class Project:
                 key = hashlib.sha256(json.dumps([list(map(str, args)), stamp]).encode()).hexdigest()
                 kept = self.cache/f'cut-{key}.mp4'
                 if not kept.exists():
-                    self.run([*args, part], expected=expected)
+                    self.run([*args, part], expected=expected, ahead=ahead)
                     os.replace(part, kept)
                 shutil.copyfile(kept, part)
             outer = composition['outer'] if tall else []
@@ -1674,6 +1746,18 @@ class Project:
             tmp = work/'output.mp4'
             # A short stops in the middle of a track: do not end on a click.
             fade = ['-af', f"afade=t=out:st={max(0, plan['frames']/FPS-.35):.3f}:d=0.35"] if composition and 'loop' not in plan else []
+            if preview and composition:
+                # The sound does not change with the pictures, so it is made once.
+                stamp = [plan['start'], plan['frames'], plan.get('loop'), 'loop' in plan, data['music'], self.source_id(data['music'])]
+                sound = self.cache/f'sound-{hashlib.sha256(json.dumps(stamp).encode()).hexdigest()}.m4a'
+                if not sound.exists():
+                    music, chosen = self.soundtrack(plan, self.paths[data['music']], 0)
+                    self.run([*music, *chosen, '-t', (stop-start)/FPS, *fade, '-c:a', 'aac', '-b:a', '192k', work/'sound.m4a'])
+                    os.replace(work/'sound.m4a', sound)
+                self.run(['-f', 'concat', '-safe', 1, '-i', listing.name, '-i', sound, '-map', '0:v:0', '-map', '1:a:0',
+                          '-t', (stop-start)/FPS, '-c', 'copy', '-movflags', '+faststart', tmp.name], cwd=work)
+                os.replace(tmp, out)
+                return {'file': out.name, 'segments': plan['segments'], 'start': start, 'fps': FPS}
             music, chosen = self.soundtrack(plan, self.paths[data['music']])
             self.run(['-f', 'concat', '-safe', 1, '-i', listing.name, *music, '-map', '0:v:0', *chosen,
                       '-t', (stop-start)/FPS, '-c:v', 'copy', *fade, '-c:a', 'aac', '-b:a', '192k',
@@ -1855,7 +1939,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(project.picture_check(data))
             if ep.startswith('library-') and ep not in ('library-sort', 'library-send', 'library-duplicate') and not project:
                 return self.json(library_action(ep, data))
+            if ep == 'shift-shot' and project:
+                project.hurry = True        # Previews made ahead give way.
             with self.server.lock:
+                if ep == 'shift-shot' and project:
+                    project.hurry = False
                 if ep == 'folder':
                     folder = known_session(data['session']) if data.get('session') else pick('source')
                     if not folder:
@@ -1950,9 +2038,9 @@ class Handler(BaseHTTPRequestHandler):
                 if ep == 'remember-tags':
                     remember_tags(data['tags'])
                     return self.json({'tags':vocabulary()})
-                if ep in ('plan-shorts','improve-shorts','restore-shot','assignment'):
+                if ep in ('plan-shorts','improve-shorts','restore-shot','shift-shot','assignment'):
                     try:
-                        return self.json({'assignment':project.plan,'plan-shorts':project.plan_shorts,'improve-shorts':project.improve_shorts,'restore-shot':project.restore_shot}[ep](data))
+                        return self.json({'assignment':project.plan,'plan-shorts':project.plan_shorts,'improve-shorts':project.improve_shorts,'restore-shot':project.restore_shot,'shift-shot':project.shift_shot}[ep](data))
                     finally:
                         project.planning = {}
                 if ep == 'compose-short':

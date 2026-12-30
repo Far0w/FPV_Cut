@@ -104,6 +104,7 @@ def revive(plan, clips, sources):
               and ('energy' not in plan or len(plan['energy']) == len(segments)
                    and all(type(e) in (int, float) and 0 <= e <= 1 for e in plan['energy']))
               and ('loop' not in plan or number(plan['loop'], 0) and joined(plan))
+              and ('shifts' not in plan or len(plan['shifts']) == len(segments) and all(number(abs(n), 0) for n in plan['shifts']))
               and not plan.get('error') and moves.valid(plan.get('moves', [None]*len(segments)), segments)
               and not reused_frames(moves.sources(dict(plan, segments=segments))))
         if not ok:
