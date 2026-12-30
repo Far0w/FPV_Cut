@@ -7,10 +7,15 @@ STORE = Path.home()/'.fpv-cut'/'recent.json'
 LIMIT = 6
 
 
+def is_project(file):
+    """An old .json is only imported. Its first save makes the .fpv that is listed."""
+    return Path(file).suffix.lower() == '.fpv'
+
+
 def files():
     try:
         saved = json.loads(STORE.read_text(encoding='utf-8'))
-        return [e['file'] for e in saved if isinstance(e['file'], str)]
+        return [e['file'] for e in saved if isinstance(e['file'], str) and is_project(e['file'])]
     except (OSError, ValueError, TypeError, KeyError):
         return []
 
@@ -30,6 +35,8 @@ def projects():
 
 
 def remember(path):
+    if not is_project(path):
+        return
     before = files()
     after = [str(path), *(f for f in before if f != str(path))][:LIMIT]
     if after == before:

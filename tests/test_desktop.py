@@ -82,6 +82,20 @@ class Footage(Recent):
         self.assertEqual((project.root, project.moved), (self.footage, False))
         self.assertEqual(recent.files(), [str(self.path)])
 
+    def test_an_old_json_is_not_listed_before_its_first_save(self):
+        old = self.path.with_suffix('.json')
+        self.path.rename(old)
+        # Versions before 0.26 kept it in the list.
+        recent.STORE.parent.mkdir(exist_ok=True)
+        recent.STORE.write_text(json.dumps([dict(file=str(old))]))
+        self.assertEqual(recent.projects(), [])
+        project = self.project(app.open_document(self.server, old))
+        self.assertEqual(recent.files(), [])
+        project.document.save(project, project.saved, app.VERSION)
+        recent.remember(project.document.path)
+        self.assertEqual([p['file'] for p in recent.projects()], [str(self.path)])
+        self.assertTrue(old.is_file())
+
     def test_asks_only_when_the_folder_no_longer_works(self):
         moved = self.folder/'elsewhere'
         self.footage.rename(moved)
