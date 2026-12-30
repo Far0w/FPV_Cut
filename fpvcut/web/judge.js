@@ -34,10 +34,30 @@ const judge=(()=>{
   }
   const same=(v,p,s)=>v.short===p.key&&v.at===s.from&&v.name===s.name&&v.start===s.start&&v.size===s.size;
   const verdictOf=(p,s)=>review().verdicts.find(v=>same(v,p,s))?.v;
+  // Both ends of a loop are one shot, cut in two: they share one verdict.
+  const tied=(p,k)=>p.loop!==undefined&&p.segments.length>1&&(!k||k===p.segments.length-1);
+  const ends=p=>[shots(p)[0],shots(p).at(-1)];
   function setVerdict(p,s,v){
+    for(const part of tied(p,s.k)?ends(p):[s])record(p,part,v)
+  }
+  // Edits made before 0.27.1 may hold two verdicts for one loop. The last one given counts.
+  function link(){
+    const {rounds,verdicts}=review();
+    let changed=false;
+    for(const p of new Set([...batch.plans,...rounds.flatMap(r=>[...r.plans,...r.before])])){
+      if(!tied(p,0))continue;
+      const rows=ends(p).map(s=>verdicts.findLastIndex(row=>same(row,p,s))),last=Math.max(...rows);
+      if(last<0||rows.every(at=>at>=0&&verdicts[at].v===verdicts[last].v))continue;
+      const {v,label}=verdicts[last];
+      ends(p).forEach((s,i)=>{if(rows[i]!==last)record(p,s,v,label)});
+      changed=true
+    }
+    if(changed)remember()
+  }
+  function record(p,s,v,label){
     const list=review().verdicts,old=list.findIndex(row=>same(row,p,s));
     if(old>=0)list.splice(old,1);
-    list.push({short:p.key,at:s.from,name:s.name,start:s.start,size:s.size,used:s.used,landing:s.landing,clip:s.clip,shift:shiftOf(p,s.k),v,label:(review().active?'Round '+(review().active+1)+' · ':'')+shortName(batch.plans.indexOf(p))})
+    list.push({short:p.key,at:s.from,name:s.name,start:s.start,size:s.size,used:s.used,landing:s.landing,clip:s.clip,shift:shiftOf(p,s.k),v,label:label??(review().active?'Round '+(review().active+1)+' · ':'')+shortName(batch.plans.indexOf(p))})
   }
   const waiting=p=>shots(p).filter(s=>verdictOf(p,s)===undefined);
   const liked=()=>batch.plans.filter(p=>review().favourites.includes(p.key));
@@ -90,6 +110,7 @@ const judge=(()=>{
     video.src=result.file;video.load();prepare()
   }
   function open(i,start=true){
+    link();
     if(i!==chosen)moved=true;
     chosen=i;composition=null;before=false;complete=false;hold=stopHere=false;
     const rows=shots(plan()),first=rows.find(s=>verdictOf(plan(),s)===undefined);
@@ -181,7 +202,9 @@ const judge=(()=>{
       nudge={k:aimed(),by:0,running:false}
     }
     nudge.by+=by;wanted=hold=stopHere=complete=false;now=nudge.k;video.pause();
-    flash(offsetText(shiftOf(plan(),nudge.k)+nudge.by),'',true);
+    const text=offsetText(shiftOf(plan(),nudge.k)+nudge.by);
+    flash(text+' · preparing…','',true);
+    say('Preparing the shot at '+text+'. It plays again by itself.');
     if(!nudge.running){clearTimeout(nudgeTimer);nudgeTimer=setTimeout(settle,220)}
     drawShot()
   }
@@ -389,19 +412,21 @@ const judge=(()=>{
   function drawPlayer(){
     const playing=!video.paused;
     stage.classList.toggle('playing',playing);stage.classList.toggle('holding',hold);
-    el('judgePlay').textContent=playing?'❚❚ Pause':hold?'↻ Again':'▶ Play';
-    el('judgeBig').hidden=playing||hold||!loaded;
+    el('judgePlay').disabled=busy||!!nudge;
+    el('judgePlay').textContent=nudge?'Preparing…':playing?'❚❚ Pause':hold?'↻ Again':'▶ Play';
+    el('judgeBig').hidden=playing||hold||!loaded||!!nudge;
     el('judgeAsk').hidden=!hold
   }
   function drawShot(){
     if(!batch)return;
     const p=plan(),rows=shots(p),s=rows[now],v=verdictOf(p,s),news=!before&&p.fresh?.[now],last=now===rows.length-1;
     const clip=p.order[now]===null||before?null:state.clips[p.order[now]];
-    el('judgeTitle').textContent=shortName(chosen)+' · shot '+(now+1)+' of '+rows.length+(clip?' · '+clipTitle(clip):'');
+    el('judgeTitle').textContent=shortName(chosen)+' · shot '+(tied(p,now)?'1 and '+rows.length:now+1)+' of '+rows.length+(tied(p,now)?' · loop':'')+(clip?' · '+clipTitle(clip):'');
     el('judgeNow').textContent=before?'The version before this round.':
       news?(news[0]===3?'New here. Super in '+news[1]+': does it work with this music?':news[0]===2?'New here. Good in '+news[1]+'.':canReturn(now)?'New here, against a shot that was not super. Is it better?':'New here. You have never judged this passage.'):
       v===3?'Locked with this moment of the music.':v===2?'Good. The next round looks for a better match here.':v===1?'Goes away in the next round.':v===0?'No opinion. The next round tries something else here.':
       last?'Last shot. Press H first if this short is a favourite.':'Picture and music together: what do you think?';
+    if(tied(p,now)&&!before)el('judgeNow').textContent+=' The video loops here: shots 1 and '+rows.length+' are one shot, with one verdict.';
     el('judgeNew').hidden=!news;el('judgeReturn').hidden=!canReturn(now);el('judgeReturn').disabled=busy;
     for(const button of page.querySelectorAll('[data-verdict]')){
       button.setAttribute('aria-pressed',String(Number(button.dataset.verdict)===v));button.disabled=busy||before||!loaded
@@ -409,7 +434,7 @@ const judge=(()=>{
     el('judgeOffset').textContent=offsetText(shiftOf(p,now)+(nudge?.by||0));
     el('judgeOffset').disabled=busy||before||!!nudge||!loaded||!shiftOf(p,now);
     for(const button of page.querySelectorAll('[data-shift]'))button.disabled=busy||before||!loaded;
-    [...el('judgeShots').children].forEach((b,k)=>b.classList.toggle('now',k===now));
+    [...el('judgeShots').children].forEach((b,k)=>{b.classList.toggle('now',k===now);b.classList.toggle('twin',k!==now&&tied(p,k)&&tied(p,now))});
     drawPlayer()
   }
   const strip=p=>{
@@ -441,7 +466,8 @@ const judge=(()=>{
       button.style.flexGrow=s.size;label.dataset.v=v??'';
       if(thumbs.has(thumbKey(s)))dress(button,thumbKey(s));
       if(news)button.append(make('em','','New'));
-      button.append(label);button.title=button.ariaLabel='Shot '+(s.k+1)+' · '+(v===undefined?'to judge':WORDS[v])+(news?' · new':'');return button
+      if(tied(p,s.k)){const sign=make('span','judgeTie','⟲ Loop');sign.title='The first and the last shot are one shot';button.append(sign)}
+      button.append(label);button.title=button.ariaLabel='Shot '+(s.k+1)+' · '+(v===undefined?'to judge':WORDS[v])+(news?' · new':'')+(tied(p,s.k)?' · one shot with '+(s.k?1:rows.length)+', across the loop':'');return button
     }));
     const left=waiting(p).length,own=review().favourites.includes(batch.plans[chosen].key),favourites=liked();
     el('judgeCount').textContent=(rows.length-left)+' of '+rows.length+' judged. Click a shot to see it again and change its verdict.';

@@ -1,5 +1,10 @@
 # FPV Cut release history
 
+## 0.27.1
+
+- When a short loops, its first and last shot are one shot, so they share one verdict: rate either one and the other follows. Both carry a **Loop** label. In edits where the two ends had different verdicts, the last one given counts for both.
+- After **K** or **L**, the review says that the shifted shot is being prepared, until it plays again. Before, a Play button that did nothing stood on the picture meanwhile.
+
 ## 0.27.0
 
 - Fix the timing of a shot while you review it. When a shot is right but starts or ends a little too early or too late, press **K** for 0.1 s earlier in its flight, or **L** for 0.1 s later. Quick presses add up, and the shot plays again with its music. No other round is needed.
