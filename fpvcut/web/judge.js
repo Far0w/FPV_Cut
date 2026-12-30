@@ -71,8 +71,8 @@ const judge=(()=>{
     wait.hidden=!!result;
     if(!result){
       if(loaded){video.pause();video.removeAttribute('src');video.load();loaded=''}
-      wait.textContent=failed.get(key)||'Preparing '+shortName(chosen)+'…';
-      if(failed.has(key))wait.append(action('Try again',()=>{failed.delete(key);load()}));
+      wait.textContent=failed.has(key)?'This preview could not be made.':'Preparing '+shortName(chosen)+'…';
+      if(failed.has(key))wait.append(make('small','',failed.get(key)),action('Try again',()=>{failed.delete(key);load()}));
       prepare();return
     }
     if(loaded===result.file){if(at!==undefined)video.currentTime=at;return}

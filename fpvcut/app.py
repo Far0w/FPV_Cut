@@ -278,7 +278,9 @@ class Project:
                         report(frames)
             if proc.wait():
                 errors.seek(0)
-                raise ValueError(errors.read().decode(errors='replace')[-1500:] or 'FFmpeg failed.')
+                text = errors.read().decode(errors='replace').strip()
+                # A filter can fill pages. What went wrong stands around it.
+                raise ValueError(text if len(text) < 1000 else f'{text[:400]} … {text[-400:]}' or 'FFmpeg failed.')
         if expected and frames != expected:
             raise ValueError('A source ended before the planned cut. Check the original file and try a different marker.')
 

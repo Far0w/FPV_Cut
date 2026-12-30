@@ -10,6 +10,7 @@
 - At the end, your verdicts can refine the quality of your tricks in the library. FPV Cut suggests, you decide. The edit keeps its own ratings.
 - The Quick guide opens on a chart of the whole way, from the flight to the finished short. Click a step to see what happens there. It also has its place on the home screen.
 - Effects is now step 05, and Render step 06.
+- Long shots that change speed render again in the Windows application, in previews and in exports. When a preview fails, its message is readable.
 
 ## 0.25.0
 

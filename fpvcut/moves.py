@@ -95,10 +95,17 @@ def picker(size, move, begin, frames, slow=None):
         j = i
         while j+1 < len(ticks) and ticks[j+1]-ticks[j] == 2:
             j += 1
-        parts.append(f'between(n,{ticks[i]},{ticks[j]})*not(mod(n-{ticks[i]},2))' if j > i+1
-                     else '+'.join(f'eq(n,{t})' for t in ticks[i:j+1]))
+        parts += ([f'between(n,{ticks[i]},{ticks[j]})*not(mod(n-{ticks[i]},2))'] if j > i+1
+                  else [f'eq(n,{t})' for t in ticks[i:j+1]])
         i = j+1
-    return '+'.join(parts), first, ticks[-1]+1
+    return total(parts), first, ticks[-1]+1
+
+
+def total(parts):
+    """A sum in groups of 50: FFmpeg 9 refuses one of more than 100 terms."""
+    while len(parts) > 50:
+        parts = [f"({'+'.join(parts[i:i+50])})" for i in range(0, len(parts), 50)]
+    return '+'.join(parts)
 
 
 def push(energy):

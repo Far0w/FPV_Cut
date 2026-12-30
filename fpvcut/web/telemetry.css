@@ -482,7 +482,8 @@ body:not(.sorting) #rail :is(#editMark,#goCrashes,#goTags){padding:9px 0}
 .judgeMarks i{flex:1 0 0;background:#4a5052}
 #judgeStage{position:relative;height:min(62vh,680px);min-height:400px;aspect-ratio:9/16;background:#000;overflow:hidden;margin:auto}
 #judgeVideo{width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:contain;background:#000;display:block;cursor:pointer}
-#judgeWait{position:absolute;inset:0;display:grid;place-content:center;gap:12px;padding:20px;text-align:center;background:#0b0c0c;color:var(--sub)}
+#judgeWait{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:12px;padding:20px;text-align:center;background:#0b0c0c;color:var(--sub)}
+#judgeWait small{max-height:45vh;overflow:auto;overflow-wrap:anywhere;color:var(--coral)}
 #judgeBig{position:absolute;inset:0;margin:auto;width:76px;height:76px;font-size:28px;background:#0b0c0ccc}
 #judgeFlash{position:absolute;left:50%;top:9%;translate:-50% 0;padding:7px 12px;background:#0b0c0ce6;font-weight:700;font-size:18px;white-space:nowrap;pointer-events:none}
 #judgeAsk{position:absolute;inset:auto 0 0;padding:10px;text-align:center;background:#0b0c0ce6;color:var(--accent);font-weight:700;pointer-events:none}
