@@ -1172,11 +1172,30 @@ class Project:
             self.verify_short(better,{} if work.missing else blocked)
             plans.append(better)
         if not any(any(plan['fresh']) for plan in plans):
-            raise ValueError('No other footage fits the shots you judged bad. Mark more moments, or allow other flights in 03 Edit.' if work.missing else
-                             'Nothing to change yet. Mark a shot as bad, or find a super one in another short.')
+            raise ValueError('No other footage fits the shots that are not super yet. Mark more moments, or allow other flights in 03 Edit.' if work.missing or work.alone else
+                             'Nothing to change yet. Every shot you judged is super.')
         for plan in before:
             plan.pop('variant',None)
         return dict(plans=plans,before=before,music=data['music'])
+
+    def restore_shot(self, data):
+        """The round on screen, with one of its new shots given back to the earlier one."""
+        review = data.get('review') or {}
+        if not review.get('active'):
+            raise ValueError('Open a round of the review first.')
+        now = self.plan_shorts(data)['plans']
+        old = self.plan_shorts(dict(data,before=True,batchId=None))['plans']
+        index = data.get('index')
+        if type(index) is not int or not 0 <= index < len(now):
+            raise ValueError('Choose a short of this round.')
+        plan = improve.put_back(now[index],old[index],data.get('shot'),data['clips'])
+        try:
+            self.verify_short(plan,exclusions(rejected_rows(data),self.paths))
+        except ValueError:
+            raise ValueError('The earlier shot cannot come back: its footage is excluded, or already in another place of this short.')
+        plan['key'] = vertical.plan_key(plan)
+        plan.pop('variant',None)
+        return dict(plan=plan)
 
     def exported_plans(self, data, plans):
         """Which shorts of a batch to export, by position."""
@@ -1929,9 +1948,9 @@ class Handler(BaseHTTPRequestHandler):
                 if ep == 'remember-tags':
                     remember_tags(data['tags'])
                     return self.json({'tags':vocabulary()})
-                if ep in ('plan-shorts','improve-shorts','assignment'):
+                if ep in ('plan-shorts','improve-shorts','restore-shot','assignment'):
                     try:
-                        return self.json({'assignment':project.plan,'plan-shorts':project.plan_shorts,'improve-shorts':project.improve_shorts}[ep](data))
+                        return self.json({'assignment':project.plan,'plan-shorts':project.plan_shorts,'improve-shorts':project.improve_shorts,'restore-shot':project.restore_shot}[ep](data))
                     finally:
                         project.planning = {}
                 if ep == 'compose-short':

@@ -71,7 +71,7 @@ class Reviewing(unittest.TestCase):
         state = self.state()
         plan = self.project.plan_shorts(state)['plans'][0]
         last = len(plan['segments'])-1
-        rows = [verdict(plan, 0, 3, state['clips']), verdict(plan, 1, 1, state['clips']), verdict(plan, last, 2, state['clips'])]
+        rows = [verdict(plan, 0, 3, state['clips']), verdict(plan, 1, 1, state['clips']), verdict(plan, last, 3, state['clips'])]
         better = self.improve(state, plan, rows)
         self.assert_same_music(plan, better)
         self.assertEqual(better['segments'][0], plan['segments'][0])
@@ -99,6 +99,40 @@ class Reviewing(unittest.TestCase):
         places = [j for j, f in enumerate(better['fresh']) if f and f == [3, 'Short 02']]
         self.assertEqual(len(places), 1)
         self.assertEqual(landing(better, places[0]), star['landing'])
+
+    def test_a_good_shot_meets_something_new(self):
+        state = self.state()
+        plan = self.project.plan_shorts(state)['plans'][0]
+        count = len(plan['segments'])
+        rows = [verdict(plan, k, 3 if k == 0 else 2, state['clips']) for k in range(count)]
+        better = self.improve(state, plan, rows)
+        self.assert_same_music(plan, better)
+        self.assertEqual(better['segments'][0], plan['segments'][0])
+        new = [k for k in range(count) if better['fresh'][k]]
+        self.assertTrue(new)
+        judged = [(r['name'], r['start'], r['start']+r['used']) for r in rows]
+        for k in new:
+            self.assertFalse(improve.hits(tuple(better['sources'][k]), judged))
+        # The earlier shot comes back at once, and the others stay.
+        k = new[0]
+        back = self.project.restore_shot(dict(state, index=0, shot=k))['plan']
+        self.assertEqual(tuple(back['segments'][k]), tuple(plan['segments'][k]))
+        self.assertEqual([j for j in range(count) if back['fresh'][j]], new[1:])
+        state['review']['rounds'][0]['plans'][0] = json.loads(json.dumps(back))
+        self.assertEqual(self.project.plan_shorts(state)['plans'][0]['key'], back['key'])
+        with self.assertRaisesRegex(ValueError, 'new shot'):
+            self.project.restore_shot(dict(state, index=0, shot=0))
+
+    def test_tricks_like_the_super_ones_come_first(self):
+        state = self.state()
+        for i, clip in enumerate(state['clips']):
+            clip['tags'] = ['Dive'] if i % 2 else ['Roll']
+        plans = self.project.plan_shorts(state)['plans']
+        k = next(k for k, i in enumerate(plans[1]['order']) if i is not None)
+        wanted = state['clips'][plans[1]['order'][k]]['tags'][0].casefold()
+        work = improve.Round(self.project.shorts_engine(state, {}, strict=False), state['clips'], [verdict(plans[1], k, 3, state['clips'])], {})
+        taste = {s.tags: work.taste(s) for s in work.engine.shots.values()}
+        self.assertEqual(max(taste, key=taste.get), frozenset([wanted]))
 
     def test_both_ends_of_a_loop_change_together(self):
         state = self.state(loop=True)

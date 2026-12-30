@@ -1,8 +1,9 @@
 """The review of the shorts, and the next round it leads to.
 
 A favourite keeps its music, its cuts and its landings. Shots judged bad are
-replaced first, then a super passage of another short may take the place of one
-that nobody praised. A shot judged super never moves. Times are in frames.
+replaced first. Then every shot that is only good meets a challenger: a super
+passage of another short, or footage nobody saw yet that looks like the super
+ones. A shot judged super never moves. Times are in frames.
 
 Rounds are kept in the project with their full sequence, so neither another
 setting nor another version of FPV Cut can change a short already approved.
@@ -62,7 +63,9 @@ class Round:
         # What was shown and not praised is not new. Look elsewhere first.
         for v in verdicts:
             engine.spent[v['name']].append((v['start'], v['start']+v['used']))
+        self.seen = [(v['name'], v['start'], v['start']+v['used']) for v in verdicts]
         self.praised = self.collect()
+        self.learn()
 
     def collect(self):
         """Passages judged good or super, the last verdict on each one first."""
@@ -80,6 +83,22 @@ class Round:
             found.append(dict(v, shot=shot, level=level))
         return sorted(found, key=lambda v: -v['v'])
 
+    def learn(self):
+        """What the super shots have in common, against the bad ones."""
+        self.tags, self.flights = Counter(), Counter()
+        for v in self.verdicts:
+            weight = (v['v'] == SUPER)-(v['v'] == BAD)
+            shot = self.engine.shots.get(self.known.get((v['name'], v.get('clip'))))
+            for tag in shot.tags if shot else ():
+                self.tags[tag] += weight
+            self.flights[v['name']] += weight
+
+    def taste(self, shot):
+        """From -1 to 1: how much a trick looks like what was judged super."""
+        def side(n):
+            return max(-1, min(1, n))
+        return .7*side(max((self.tags[t] for t in shot.tags), key=abs, default=0))+.3*side(self.flights[shot.name])
+
     def improve(self, plan, others):
         """The next version of a favourite. others: what the other favourites show."""
         self.plan, self.others = plan, others
@@ -95,8 +114,8 @@ class Round:
             pre = move[0] if move else mark[1]-start if mark and 0 <= mark[1]-start < size else size//2
             self.slots.append(dict(at=cursor, pre=pre, post=size-pre, paired=index in accents if index is not None else False))
             self.chosen.append((segment, move, index))
-            v = self.judged.get((plan['key'], cursor, name, start, size), 0)
-            verdicts.append(BAD if self.blocked(used[k]) or v == 0 and hits(used[k], self.out) else v)
+            v = self.judged.get((plan['key'], cursor, name, start, size))
+            verdicts.append(BAD if self.blocked(used[k]) or not v and hits(used[k], self.out) else v)
             cursor += size
         bad = {k for k in range(count) if verdicts[k] == BAD}
         loop = 'loop' in plan and count > 1
@@ -113,7 +132,7 @@ class Round:
         for k in sorted(bad, key=lambda k: (-sum(self.size(k)), k)):
             self.replace(k)
         # Then the super passages of the other shorts, each where it fits best.
-        open_to = [k for k in range(count) if k not in ends and not self.fresh[k] and verdicts[k] in (0, GOOD)]
+        open_to = [k for k in range(count) if k not in ends and not self.fresh[k] and verdicts[k] in (None, 0, GOOD)]
         for v in [v for v in self.praised if v['v'] == SUPER]:
             options = [(self.fit(v, k)-.5*(verdicts[k] == GOOD), -k, found) for k in open_to if abs(v['level']-self.levels[k]) <= 1
                        for found in [self.offer(v, k)] if found]
@@ -121,6 +140,17 @@ class Round:
                 _, k, found = max(options, key=lambda row: row[:2])
                 self.put(-k, found, v)
                 open_to.remove(-k)
+        # What is not super yet meets something new. A shot nobody judged stays.
+        doubt = [k for k in range(count) if not self.fresh[k] and verdicts[k] in (0, GOOD)]
+        self.alone = 0
+        if ends & set(doubt) and not any(verdicts[k] == SUPER or self.fresh[k] for k in ends):
+            self.alone += not self.close(count, self.challengers)
+        for k in sorted(set(doubt)-ends, key=lambda k: (-sum(self.size(k)), k)):
+            found = next((found for found, _ in self.challengers(k, self.cutter(k)) if found), None)
+            if found:
+                self.put(k, found, None)
+            else:
+                self.alone += 1
         return self.finish(plan)
 
     def blocked(self, passage):
@@ -172,7 +202,8 @@ class Round:
     def fit(self, v, k):
         near = {self.chosen[j][0][0] for j in (k-1, k+1) if 0 <= j < len(self.chosen)}
         trick = bool(v['shot'] and v['shot'].sync)
-        return -UNLIKE*abs(v['level']-self.levels[k])-.6*(v['name'] in near)+.4*(trick == self.slots[k]['paired'])
+        return -UNLIKE*abs(v['level']-self.levels[k])-.6*(v['name'] in near)+.4*(trick == self.slots[k]['paired'])+(
+            v['at'] == self.slots[k]['at'] and v['size'] == sum(self.size(k)))      # It was here before.
 
     def tricks(self, k):
         """Marked moments that no short has shown yet, then the least seen."""
@@ -201,13 +232,38 @@ class Round:
         for source in (marked, automatic) if self.chosen[k][2] is not None else (automatic, marked):
             yield from source()
 
+    def challengers(self, k, cutter):
+        """Footage nobody judged yet, for the place of a shot that is not super."""
+        if self.loose(k):
+            for v in (v for v in self.praised if v['v'] == SUPER):
+                if abs(v['level']-self.levels[k]) <= 1:
+                    yield self.offer(v, k, cutter), v
+        shown = {t for _, _, i in self.chosen if i in self.engine.shots for t in self.engine.shots[i].tags} if self.engine.diversity else set()
+        rows = [s for s in self.engine.shots.values() if not self.shown(s.index) and abs(s.level-self.levels[k]) <= 1
+                and not hits((s.name, s.mark, 1), self.seen) and (s.sync or not self.slots[k]['paired'])]
+        for s in sorted(rows, key=lambda s: (s.filler, UNLIKE*abs(s.level-self.levels[k])-.4*s.stars-self.taste(s)
+                                             +.3*bool(s.tags & shown)+.2*bool(self.engine.usage[s.index]), s.rank)):
+            yield self.settle(cutter.place(s.name, s.mark, *self.size(k), s.lead, s.tail), s.index), None
+        near = {self.chosen[j][0][0] for j in (k-1, k+1) if 0 <= j < len(self.chosen)}
+        flights = Counter(segment[0] for segment, _, _ in self.chosen)
+        for name, n in self.flights.items():
+            flights[name] -= max(-1, min(1, n))
+        energy = self.plan['energy'][k] if self.plan.get('energy') else 1
+        found = self.settle(cutter.action(self.size(k), near, flights, self.engine.spent, energy), None)
+        if found and not hits(moves.sources(dict(segments=[found[0]], moves=[found[1]]))[0], self.seen):
+            yield found, None
+
+    def loose(self, k):
+        """The ends of a loop did not take part in the draw of the super passages."""
+        return 'loop' in self.plan and k in (0, len(self.chosen)-1)
+
     def replace(self, k):
         cutter = self.cutter(k)
         found, v = next(((found, v) for found, v in self.candidates(k, cutter) if found), (None, None))
         if found:
             self.put(k, found, v)
 
-    def close(self, count):
+    def close(self, count, source=None):
         """Another shot for both ends of a loop. None of them when it would not join."""
         back = self.plan.get('opening') is not None or self.plan.get('structure') != 'build'
         anchor, other = (0, count-1) if back else (count-1, 0)
@@ -215,7 +271,7 @@ class Round:
         top = cutter.top
         for limit in dict.fromkeys((top, 1)):
             cutter.top = limit
-            for found, v in self.candidates(anchor, cutter):
+            for found, v in (source or self.candidates)(anchor, cutter):
                 if not found:
                     continue
                 segment, move, index = found
@@ -251,6 +307,8 @@ class Round:
         warnings = []
         if self.missing:
             warnings.append(f'No other footage fits {len(self.missing)} shot(s) you judged bad')
+        if self.alone:
+            warnings.append(f'No other footage for {self.alone} shot(s) that are not super yet. Mark more moments, or allow other flights in 03 Edit')
         if self.engine.loop and 'hits' in plan and 'loop' not in plan:
             warnings.append('Does not loop')
         plan = {k: v for k, v in plan.items() if k not in ('replaced', 'exhausted', 'variant', 'key')}
@@ -258,3 +316,29 @@ class Round:
                     opening=order[0] if plan.get('opening') is not None else None,
                     average=round(sum(ratings)/len(ratings), 2) if ratings else 0)
         return keep(dict(plan, sources=moves.sources(plan)), self.clips)
+
+
+def put_back(plan, before, k, clips):
+    """The shot that was in place k before this round. Both ends of a loop go together."""
+    count = len(plan['segments'])
+    if type(k) is not int or not 0 <= k < count or not plan['fresh'][k] or len(before['segments']) != count:
+        raise ValueError('Choose a new shot of this round.')
+    places = {k}
+    if k in (0, count-1) and ('loop' in plan or 'loop' in before):
+        places = {j for j in (0, count-1) if plan['fresh'][j]}
+    plan, rows = dict(plan), ('segments', 'moves', 'order', 'fresh')
+    for key in rows:
+        plan[key] = list(plan[key])
+    for j in places:
+        for key in rows[:3]:
+            plan[key][j] = before[key][j]
+        plan['fresh'][j] = None
+    if 'loop' in before and all(plan['segments'][j] == before['segments'][j] for j in (0, count-1)):
+        plan['loop'] = before['loop']
+        plan['warnings'] = [w for w in plan['warnings'] if w != 'Does not loop']
+    index = {i for i in plan['order'] if i is not None}
+    pairs = {p['clip']: p for p in [*before['pairs'], *plan['pairs']]}
+    ratings = [clips[i].get('rating', 3) for i in index]
+    plan.update(pairs=[pairs[i] for i in plan['order'] if i in pairs], average=round(sum(ratings)/len(ratings), 2) if ratings else 0,
+                opening=plan['order'][0] if plan.get('opening') is not None else None)
+    return keep(dict(plan, sources=moves.sources(plan)), clips)

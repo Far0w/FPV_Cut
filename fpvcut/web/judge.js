@@ -215,7 +215,23 @@ const judge=(()=>{
       remember();
       await loadBatch(0);
       const count=made.plans.flatMap(p=>p.fresh).filter(Boolean).length;
-      tell('');wanted=true;after=()=>{open(0);say(count+(count===1?' new shot. ':' new shots. ')+'Everything else is as you left it. Judge the new ones, or compare with “Before”.')}
+      tell('');wanted=true;after=()=>{open(0);say(count+(count===1?' new shot. ':' new shots. ')+'Super shots did not move. Judge the new ones, or compare with “Before”.')}
+    }).finally(run)
+  }
+  // A challenger that does not convince gives its place back at once.
+  const former=k=>{const p=batch?.plans[chosen];return review().active&&!before&&p?.fresh?.[k]?shots(round().before[chosen])[k]:null};
+  const canReturn=k=>{const s=former(k);return !!s&&verdictOf(round().before[chosen],s)!==1};
+  function putBack(){
+    if(!batch||busy||!canReturn(now))return;
+    const i=chosen,k=now,r=round(),old=batch.plans[i],earlier=r.before[i];
+    video.pause();wanted=false;
+    return work('Putting the earlier shot back…',async()=>{
+      const {plan}=await post('restore-shot',{...state,batchId:batch.id,index:i,shot:k});
+      carry(old,plan);carry(earlier,plan);
+      r.plans[i]=plan;
+      const at=review().favourites.indexOf(old.key);if(at>=0)review().favourites[at]=plan.key;
+      remember();await loadBatch(i);tell('');
+      after=()=>{open(i,false);now=k;loaded='';wanted=true;load();draw();say('The earlier shot is back. The next round will look for something better again, unless you press 3.')}
     }).finally(run)
   }
   // Playback starts once the page is free again.
@@ -312,10 +328,10 @@ const judge=(()=>{
     const clip=p.order[now]===null||before?null:state.clips[p.order[now]];
     el('judgeTitle').textContent=shortName(chosen)+' · shot '+(now+1)+' of '+rows.length+(clip?' · '+clipTitle(clip):'');
     el('judgeNow').textContent=before?'The version before this round.':
-      news?(news[0]===3?'New here. Super in '+news[1]+': does it work with this music?':news[0]===2?'New here. Good in '+news[1]+'.':'New here. You have never judged this passage.'):
-      v===3?'Locked with this moment of the music.':v===2?'Stays, unless a super shot fits here.':v===1?'Goes away in the next round.':v===0?'No opinion. It may stay or make room for a super shot.':
+      news?(news[0]===3?'New here. Super in '+news[1]+': does it work with this music?':news[0]===2?'New here. Good in '+news[1]+'.':canReturn(now)?'New here, against a shot that was not super. Is it better?':'New here. You have never judged this passage.'):
+      v===3?'Locked with this moment of the music.':v===2?'Good. The next round looks for a better match here.':v===1?'Goes away in the next round.':v===0?'No opinion. The next round tries something else here.':
       last?'Last shot. Press H first if this short is a favourite.':'Picture and music together: what do you think?';
-    el('judgeNew').hidden=!news;
+    el('judgeNew').hidden=!news;el('judgeReturn').hidden=!canReturn(now);el('judgeReturn').disabled=busy;
     for(const button of page.querySelectorAll('[data-verdict]')){
       button.setAttribute('aria-pressed',String(Number(button.dataset.verdict)===v));button.disabled=busy||before||!loaded
     }
@@ -362,15 +378,16 @@ const judge=(()=>{
     if(favourites.length)lines.push('Base: '+favourites.map(q=>shortName(batch.plans.indexOf(q))).join(' and ')+'. Its music, cuts and rhythm stay.');
     else lines.push('Pick one or two favourites. They give the direction: rhythm, music and cuts.');
     lines.push('In this round: '+n(3)+' super, '+n(2)+' good, '+n(1)+' bad.');
+    if(n(2)+n(0))lines.push('Super shots are locked. Every other one you judged meets something new.');
     if(p.warnings.length&&active)lines.push(...p.warnings);
     el('judgeDirection').replaceChildren(...lines.map(text=>make('li','',text)));
     el('judgeBuild').textContent=favourites.length?'Build round '+(rounds.length+2)+' →':'Choose a favourite first';
     el('judgeBuild').disabled=busy||!favourites.length;
-    el('judgeBuild').classList.toggle('primary',!active||n(1)>0||n(3)>0);
+    el('judgeBuild').classList.toggle('primary',!active||n(0)+n(1)+n(2)>0);
     el('judgeFresh').hidden=!!active;
     for(const id of ['judgeFavourite','judgeFinish','judgeFresh','judgePlay','judgePrevious','judgeNext','judgeSlow','judgeAfter','judgeBefore'])el(id).disabled=busy;
     if(complete)say(!favourites.length?'All seen. Choose your favourite with H, then build the next round.':
-      n(1)?'All seen. Build the next round to replace what is bad.':'All seen. Build another round, or finish if you like it as it is.');
+      n(1)||n(2)||n(0)?'All seen. The next round looks for a better match for every shot that is not super. Finish when you like it as it is.':'Every shot is super. Finish, your short is ready.');
     drawShot();load()
   }
   async function enter(){
@@ -395,6 +412,7 @@ const judge=(()=>{
     load(at);draw()
   }
   for(const button of page.querySelectorAll('[data-verdict]'))button.onclick=()=>decide(Number(button.dataset.verdict));
+  el('judgeReturn').onclick=putBack;
   el('judgePlay').onclick=el('judgeBig').onclick=video.onclick=toggle;
   el('judgePrevious').onclick=()=>batch&&goTo(Math.max(0,now-1),true,!before);
   el('judgeNext').onclick=next;
@@ -410,7 +428,7 @@ const judge=(()=>{
     if(!visible()||!batch||busy||e.repeat||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;
     // Digits by their place on the keyboard: no Shift needed on a French one.
     const v={Digit1:1,Digit2:2,Digit3:3,Numpad1:1,Numpad2:2,Numpad3:3}[e.code];
-    const run=v?()=>decide(v):{' ':toggle,ArrowRight:next,ArrowLeft:()=>el('judgePrevious').click(),h:favourite,H:favourite}[e.key];
+    const run=v?()=>decide(v):{' ':toggle,ArrowRight:next,ArrowLeft:()=>el('judgePrevious').click(),h:favourite,H:favourite,b:putBack,B:putBack}[e.key];
     if(run){e.preventDefault();run()}
   });
   // Space must not also press the button that was clicked last.

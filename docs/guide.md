@@ -310,14 +310,15 @@ The other shorts of the batch keep their sequence.
 | Key | Verdict | In the next round |
 | --- | --- | --- |
 | **1** | Bad | Goes away, and never comes back in this edit |
-| **2** | Good | Stays, unless a super shot of another short fits better |
+| **2** | Good | Meets a challenger, until something is super here |
 | **3** | Super, picture and music together | Stays locked on this moment of the music |
-| **→** | No opinion, next shot | May stay or make room |
+| **→** | No opinion, next shot | Meets a challenger too |
 | **←** and **Space** | Previous shot, play or see again | |
 | **H** | This short is a favourite, two at most | It is the base of the next round |
 
 - You can press a key while the shot plays: the verdict counts and the music goes on without a stop. Untick **Pause after each shot** to watch the whole short in one go.
-- **Build round 2** improves your favourites. They keep their music, cuts and rhythm. Bad shots are replaced first by the super shots of your other shorts, then by passages you have not seen. Both ends of a seamless loop change together. New shots carry a label and wait for your verdict, because a super shot must also work with its new music.
+- **Build round 2** improves your favourites. They keep their music, cuts and rhythm. Every shot that is not super meets something new: first the super shots of your other shorts, then footage you have not seen, where tricks and flights like your super ones come first. A good shot stays when nothing else fits. A shot you did not judge stays too, unless a super one fits there. Both ends of a seamless loop change together. New shots carry a label and wait for your verdict, because a super shot must also work with its new music.
+- **Put the earlier shot back**, or **B**, undoes one new shot that is no better. A shot you judged bad does not return.
 - **Before** shows the version you started from. **Drafts** and every round stay in the project, and you can go back to any of them. A round never changes when you change a setting. It needs the track it was cut on.
 - **Other drafts** builds a new set, without what you judged bad.
 - **Finish** goes on to the effects. When your verdicts say something clear about a marked trick, FPV Cut first suggests one star more or less in the library. Untick what you disagree with. The ratings of this edit never change.
