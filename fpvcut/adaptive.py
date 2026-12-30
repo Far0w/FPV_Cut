@@ -56,11 +56,15 @@ def moving_bridge(tracks, pool, need, speed, previous, following):
     return result
 
 class Adaptive(Placement):
-    def __init__(self, clips, beats, points, anchors, music_end, tracks, draw=0):
+    def __init__(self, clips, beats, points, anchors, music_end, tracks, draw=0, quiet=()):
         super().__init__(clips, beats, points, anchors, music_end, draw, tracks)
         self.tracks = tracks
         self.names = [c['name'] for c in clips]
         self.stars = list(map(rating, clips))
+        # Filler never takes the place of a key moment, whatever its stars.
+        self.filler = {i for i,c in enumerate(clips) if c.get('role')=='filler'}
+        self.worth = [n-5*(i in self.filler) for i,n in enumerate(self.stars)]
+        self.quiet = quiet      # Flights that only give their marked moments
         self.energy = list(map(rating, beats))
         self.mark = [p for p, _ in points]
         self.excluded = {}
@@ -113,7 +117,7 @@ class Adaptive(Placement):
                 self.bounds[i] = (t if lo==t else a, t+1 if hi==t+1 else b)
                 self.hot[i] = track.at(t,True) or self.base[i]
         self.candidates = sorted((i for i in self.base if clips[i].get('sync',True)),
-                                 key=lambda i:(-self.stars[i],self.ranks[i]))
+                                 key=lambda i:(-self.worth[i],self.ranks[i]))
         self.free = [i for i in sorted(self.base) if not clips[i].get('sync',True)]
         self.beats_by_rating = sorted(range(len(beats)),key=lambda b:(-self.energy[b],anchors[b]))
         self.chrono = sorted(range(len(beats)),key=anchors.__getitem__)
@@ -176,7 +180,7 @@ class Adaptive(Placement):
                     if used & (1<<i):
                         continue
                     self.trials += 1
-                    score = cost+9*(5-self.stars[i]) + (self.levels[i]-e)**2
+                    score = cost+9*(5-self.worth[i]) + (self.levels[i]-e)**2
                     if k:
                         j = path[-1]
                         cap = edge[j][1]+edge[i][0]
@@ -203,6 +207,20 @@ class Adaptive(Placement):
             if room[k]>=minimum:
                 slots[k].append(i)
                 room[k] -= minimum
+        # Chosen filler goes before any passage that nobody looked at: where the
+        # two tricks around a gap leave the most time.
+        spare = [i for i in self.base if i in self.filler and i not in order and self.clips[i].get('sync',True)]
+        if spare:
+            left = [0]*len(slots)
+            for k,(i,j) in enumerate(zip(order,order[1:]),1):
+                left[k] = (times[k]-times[k-1]-(self.base[i][1]-self.mark[i])-(self.mark[j]-self.base[j][0])
+                           -sum(self.base[h][1]-self.base[h][0] for h in slots[k]))
+            for i in sorted(spare,key=lambda i:(-self.stars[i],self.ranks[i])):
+                k = max(range(len(left)),key=left.__getitem__)
+                if left[k]<min(20,self.base[i][1]-self.base[i][0]):
+                    break
+                slots[k].append(i)
+                left[k] -= self.base[i][1]-self.base[i][0]
         return slots
 
     def connector_pool(self, reserved, compact):
@@ -215,6 +233,8 @@ class Adaptive(Placement):
             protected[name].append((a-border,a+n+border))
         pool = []
         for name, track in self.tracks.items():
+            if name in self.quiet:
+                continue
             runs = [(a+6,b-6) for a,b in track.fast if b-a>=30]
             for a,b in subtract(runs,protected[name]):
                 if b-a>=18:
@@ -312,9 +332,9 @@ class Adaptive(Placement):
                       frames=total,reused=reused_frames(segments),fps=FPS,error=None,
                       extended=extended,automatic=indices.count(None),gap=None,shortfall=0)
         # Feasibility comes first. Ratings still dominate cosmetic tradeoffs.
-        score = sum(12*(5-self.energy[b])+10*(5-self.stars[i])+(self.levels[i]-self.energy[b])**2
+        score = sum(12*(5-self.energy[b])+10*(5-self.worth[i])+(self.levels[i]-self.energy[b])**2
                     for i,b in zip(order,beats))
-        score += 12*(len(self.free)-sum(map(len,slots)))+overflow/FPS*.2+result['reused']/FPS*2
+        score += 12*(len(self.free)-sum(i not in self.filler or not self.clips[i].get('sync',True) for s in slots for i in s))+overflow/FPS*.2+result['reused']/FPS*2
         for k,(i,j) in enumerate(zip(order,order[1:])):
             preferred = self.base[i][1]-self.mark[i]+self.mark[j]-self.base[j][0]
             preferred += sum(self.base[h][1]-self.base[h][0] for h in slots[k+1])

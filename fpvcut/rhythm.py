@@ -271,7 +271,7 @@ class Footage:
             masks += [(s.mark-FPS, s.mark+FPS) for s in engine.shots.values() if s.name == name]
             liked = [(s.mark-s.before-2*FPS, s.mark+s.after+2*FPS) for s in engine.shots.values()
                      if s.name == name and s.stars >= 4]
-            for a, b in subtract(track.fast, masks):
+            for a, b in subtract(track.fast, masks) if name not in engine.quiet else ():
                 values = [track.strength(t-6, t+6) for t in range(a, b, STEP)]
                 for k in range(2, len(values)-2):
                     if values[k] < GROUNDED or values[k] < max(values[max(0, k-4):k+5]):

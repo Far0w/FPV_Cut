@@ -283,25 +283,66 @@ class Library(unittest.TestCase):
         self.edit('A', self.day, [clip(name, t) for t in (3, 16, 30)])
         marks = list(self.marks())
         flight = library.view()['flights'][0]['id']
-        self.assertEqual(library.change_flights([flight], dict(place='  Le  parc ')), [])
-        library.change_moments(marks[:2], dict(place='Forêt', rating=5, energy=1, add=['Dive', 'gap'], remove=['Roll']))
+        self.assertEqual(library.change_flights([flight], dict(places=['  Le  parc '])), [])
+        library.change_moments(marks[:2], dict(places=['Forêt'], rating=5, energy=1, add=['Dive', 'gap'], remove=['Roll']))
         seen = self.marks()
-        self.assertEqual([(m['place'], m['rating'], m['energy'], m['tags']) for m in seen.values()],
-                         [('Forêt', 5, 1, ['Gap', 'Dive'])]*2+[('Le parc', 4, None, ['Gap'])])
+        self.assertEqual([(m['places'], m['rating'], m['energy'], m['tags']) for m in seen.values()],
+                         [(['Forêt'], 5, 1, ['Gap', 'Dive'])]*2+[(['Le parc'], 4, None, ['Gap'])])
         # Back to the place of the video, which it follows again.
-        library.change_moments(marks[:1], dict(place='Le parc', energy=None, label=' Fast '))
-        library.change_flights([flight], dict(place='Quai'))
+        library.change_moments(marks[:1], dict(places=['le parc'], energy=None, label=' Fast '))
+        library.change_flights([flight], dict(places=['Quai']))
         seen = self.marks()
-        self.assertEqual([seen[m]['place'] for m in marks], ['Quai', 'Forêt', 'Quai'])
+        self.assertEqual([seen[m]['places'] for m in marks], [['Quai'], ['Forêt'], ['Quai']])
         self.assertEqual((seen[marks[0]]['label'], seen[marks[0]]['energy']), ('Fast', None))
         library.change_moments(marks[1:], dict(hide=True))
         self.assertEqual(list(self.marks()), marks[:1])
         for ids, change in ((marks[1:], dict(rating=3)), (marks[:1], dict(rating=6)), (marks[:1], dict(energy=True)),
-                            (marks[:1], dict(place='x'*61)), (['x'], dict(rating=3)), ([], dict(rating=3))):
+                            (marks[:1], dict(places=['x'*61])), (['x'], dict(rating=3)), ([], dict(rating=3))):
             with self.assertRaises(ValueError):
                 library.change_moments(ids, change)
         with self.assertRaises(ValueError):
-            library.change_flights(['x'], dict(place='x'))
+            library.change_flights(['x'], dict(places=['x']))
+
+    def test_places_are_tags(self):
+        name = 'hdz_0016.mp4'
+        self.edit('A', self.day, [clip(name, t) for t in (3, 16)])
+        one, two = self.marks()
+        flight = library.view()['flights'][0]['id']
+        library.change_flights([flight], dict(join=['Forêt', 'Copenhague']))
+        library.change_moments([one], dict(join=['forêt', 'Lac'], leave=['copenhague']))
+        library.change_flights([flight], dict(join=['LAC']))
+        seen = self.marks()
+        self.assertEqual([seen[m]['places'] for m in (one, two)], [['Forêt', 'Lac'], ['Forêt', 'Copenhague', 'Lac']])
+        self.assertEqual([seen[m]['ownPlaces'] for m in (one, two)], [True, False])
+        # No place at all is a choice too. The places of the video come back with it.
+        library.change_moments([one], dict(places=[]))
+        self.assertEqual((self.marks()[one]['places'], self.marks()[one]['ownPlaces']), ([], True))
+        library.change_moments([one], dict(places=['lac', 'copenhague', 'forêt']))
+        self.assertFalse(self.marks()[one]['ownPlaces'])
+        for bad in (dict(places='Quai'), dict(join=['']), dict(places=[str(n) for n in range(21)])):
+            with self.assertRaises(ValueError):
+                library.change_flights([flight], bad)
+
+    def test_the_place_of_0_24_becomes_a_tag(self):
+        self.edit('A', self.day, [clip('hdz_0016.mp4', 3)])
+        library.change_moments(list(self.marks()), dict(rating=5))
+        with library.database() as db:
+            for table, text in (('flights', 'Forêt, Copenhague'), ('marks', 'Quai')):
+                db.execute(f'ALTER TABLE {table} DROP COLUMN spots')
+                db.execute(f'ALTER TABLE {table} ADD COLUMN place TEXT')
+                db.execute(f'UPDATE {table} SET place=?', (text,))
+        library.ready.clear()
+        seen = library.view()
+        self.assertEqual((seen['flights'][0]['places'], seen['moments'][0]['places']), (['Forêt', 'Copenhague'], ['Quai']))
+
+    def test_energy_of_flights_nobody_opened(self):
+        library.add_folder(self.dvr)
+        library.update(app.find_ffmpeg())
+        self.assertEqual(library.view()['flights'][0]['energy'], [])
+        library.analyse(app.find_ffmpeg())
+        library.analyst.join(60)
+        energy = library.view()['flights'][0]['energy']
+        self.assertEqual((len(energy), set(energy) <= {1, 2, 3, 4, 5}, library.energy['left']), (40, True, 0))
 
     def test_a_corrected_date_changes_nothing_else(self):
         name = 'hdz_0016.mp4'
@@ -345,7 +386,7 @@ class Library(unittest.TestCase):
         with library.database() as db:
             for table in ('cuts', 'marks', 'dates'):
                 db.execute(f'DROP TABLE {table}')
-            for name in library.COLUMNS:
+            for name in library.COLUMNS['flights']:
                 db.execute(f'ALTER TABLE flights DROP COLUMN {name}')
         library.ready.clear()
         library.update(app.find_ffmpeg())
@@ -371,10 +412,10 @@ class Library(unittest.TestCase):
         self.session('other', b'other')
         library.scan(self.dvr)
         flight = library.identify(self.day/'hdz_0016.mp4')
-        library.change_flights([flight], dict(place='Quai'))
+        library.change_flights([flight], dict(places=['Quai']))
         (self.day/'hdz_0016.mp4').rename(self.dvr/'other'/'moved.mp4')
         library.update(app.find_ffmpeg())
-        self.assertEqual({f['name']: f['place'] for f in library.view()['flights']}, {'hdz_0016.mp4': '', 'moved.mp4': 'Quai'})
+        self.assertEqual({f['name']: f['places'] for f in library.view()['flights']}, {'hdz_0016.mp4': [], 'moved.mp4': ['Quai']})
 
     def test_copies_are_shared(self):
         project = self.edit('A', self.day, [])

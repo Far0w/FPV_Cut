@@ -11,7 +11,7 @@ Run `python -m unittest discover -v` with FFmpeg on PATH. Check the sample edit 
 | Main folder | What you double-click to start, `app.py` for the terminal, and the documents |
 | `fpvcut` | The program: planning, motion analysis and rendering in Python |
 | `fpvcut/web` | The interface shown in the browser |
-| `demos` | Sample projects opened from the start screen |
+| `demos` | Synthetic footage for the tests |
 | `tests` | Automatic checks |
 | `docs` | Pilot’s guide, roadmap and backlog |
 | `assets` | FPV Cut icon, and the VT323 font of the shorts with its Open Font License |

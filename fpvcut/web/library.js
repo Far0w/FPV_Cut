@@ -6,11 +6,23 @@ const libraryPage=(()=>{
   const page=el('library'),cards=el('cards'),filters=el('filters'),player=el('playDialog'),video=el('playVideo');
   const ENERGY=musicStep.names,STEP=60;
   // Kept while FPV Cut is open: sorting a session comes back to the same place.
-  const NONE={quality:[1,5],energy:[1,5],from:'',to:'',place:'',tag:'',fresh:false,crashes:false};
+  const NONE={quality:[1,5],energy:[1,5],from:'',to:'',places:[],unplaced:false,tag:'',fresh:false,crashes:false,chosen:false};
   const kept=(()=>{try{return JSON.parse(sessionStorage.getItem('fpv-library'))||{}}catch{return {}}})();
   let view=null,mode=kept.mode||'moments',session=kept.session||'',filter={...NONE,...kept.filter},limit=STEP,report=null,polling=0;
+  let order={moments:'session',flights:'session',...kept.order},pages=null;
   // The selection holds marks of moments, or flights. last is where a Shift click starts.
   let picked=new Set(),last=null,open=null,saving=Promise.resolve();
+  // What goes into an edit: mark: key or filler, and whole flights for passages.
+  // target is the open edit it goes to. Without one, it starts a new edit.
+  const memory=(key,value)=>{
+    try{
+      if(value===undefined)return JSON.parse(sessionStorage.getItem(key));
+      sessionStorage.setItem(key,JSON.stringify(value))
+    }catch{return null}
+  };
+  const basket=new Map(memory('fpv-basket')||[]);
+  let target=memory('fpv-target');
+  const listing=()=>mode==='moments'||mode==='flights';
   const make=(name,text='',className='')=>{const node=document.createElement(name);node.textContent=text;node.className=className;return node};
   const isCrash=m=>m.tags.some(t=>t.toLowerCase()==='crash');
   const plural=(n,word)=>n+' '+word+(n===1?'':'s');
@@ -37,18 +49,38 @@ const libraryPage=(()=>{
     return m=>!session||flightOf(m).session===session
   }
   const between=(value,[a,b])=>a===1&&b===5||value>=a&&value<=b;
-  // What both a video and a moment have. NO_PLACE finds what is still to be placed.
-  const NO_PLACE='\n';
-  function matches(flight,place){
+  const has=(places,name)=>places.some(p=>p.toLowerCase()===name.toLowerCase());
+  // What both a video and a moment have. Several places narrow the search: forest and Copenhagen.
+  function matches(flight,places){
     const day=dayOf(flight);
     return (!session||flight.session===session)&&(!filter.from||day&&day>=filter.from)&&(!filter.to||day&&day<=filter.to)&&
-      (!filter.place||(filter.place===NO_PLACE?!place:place===filter.place))
+      (!filter.unplaced||!places.length)&&filter.places.every(p=>has(places,p))
   }
   function chosen(){
-    if(mode==='flights')return view.flights.filter(f=>matches(f,f.place));
+    // A flight fits when one part of it has this energy.
+    const calm=([a,b])=>a===1&&b===5;
+    if(mode==='flights')return sorted(view.flights.filter(f=>matches(f,f.places)&&(!filter.chosen||basket.has(f.id))&&
+      (calm(filter.energy)||f.energy.some(n=>between(n,filter.energy)))));
     const tag=filter.tag.toLowerCase();
-    return view.moments.filter(m=>matches(flightOf(m),m.place)&&(filter.crashes||!isCrash(m))&&between(m.rating,filter.quality)&&
-      between(m.energy||0,filter.energy)&&(!filter.fresh||!m.projects.length)&&(!tag||m.tags.some(t=>t.toLowerCase()===tag)))
+    return sorted(view.moments.filter(m=>matches(flightOf(m),m.places)&&(!filter.chosen||basket.has(m.mark))&&(filter.crashes||!isCrash(m))&&between(m.rating,filter.quality)&&
+      between(m.energy||0,filter.energy)&&(!filter.fresh||!m.projects.length)&&(!tag||m.tags.some(t=>t.toLowerCase()===tag))))
+  }
+  // The list comes sorted by session, then time. Each order keeps that among equals.
+  const mean=f=>f.energy.length?f.energy.reduce((a,b)=>a+b,0)/f.energy.length:0;
+  const dated=x=>(x.flight?flightOf(x):x).date||0;
+  const ORDERS={
+    moments:{session:['Session',null],newest:['Newest first',m=>-dated(m)],oldest:['Oldest first',m=>dated(m)||Infinity],
+      quality:['Best quality',m=>-m.rating],strong:['Strongest energy',m=>-(m.energy||0)],calm:['Calmest energy',m=>m.energy||9],
+      least:['Least used',m=>m.projects.length],trick:['Trick',m=>(m.tags.find(t=>!/^(hook|crash)$/i.test(t))||'\uffff').toLowerCase()]},
+    flights:{session:['Session',null],newest:['Newest first',f=>-dated(f)],oldest:['Oldest first',f=>dated(f)||Infinity],
+      strong:['Strongest energy',f=>-mean(f)],calm:['Calmest energy',f=>mean(f)||9],long:['Longest',f=>-(f.seconds||0)],
+      moments:['Most moments',f=>-f.moments],name:['Name',f=>f.name.toLowerCase()]}
+  };
+  function sorted(items){
+    const by=(ORDERS[mode][order[mode]]||ORDERS[mode].session)[1];
+    if(!by)return items;
+    const keys=new Map(items.map(i=>[i,by(i)]));
+    return items.sort((a,b)=>{const x=keys.get(a),y=keys.get(b);return typeof x==='string'?x.localeCompare(y):x===y?0:x-y})
   }
   function showSessions(){
     const total=view.moments.length;
@@ -93,11 +125,15 @@ const libraryPage=(()=>{
     const moments=mode==='moments',here=view.moments.filter(inSession());
     const dates=group('Date',day('from','From'),make('span','to'),day('to','To'));
     dates.classList.toggle('on',!!(filter.from||filter.to));
-    const spots=counted((moments?here:view.flights.filter(f=>!session||f.session===session)).map(x=>x.place).filter(Boolean));
-    if(filter.place&&filter.place!==NO_PLACE&&!spots.some(([name])=>name===filter.place))spots.push([filter.place,0]);
-    const place=group('Place',list([['','Everywhere'],...spots.map(([name,n])=>[name,name+' · '+n]),[NO_PLACE,'No place yet']],filter.place,v=>set('place',v),'Place'));
-    place.classList.toggle('on',!!filter.place);
+    const spots=counted((moments?here:view.flights.filter(f=>!session||f.session===session)).flatMap(x=>x.places));
+    for(const p of filter.places)if(!spots.some(([name])=>name.toLowerCase()===p.toLowerCase()))spots.push([p,0]);
+    const place=group('Places',...spots.map(([name,n])=>{
+      const on=has(filter.places,name);
+      return toggle(name+' · '+n,on,()=>{filter.places=on?filter.places.filter(p=>p.toLowerCase()!==name.toLowerCase()):[...filter.places,name];filter.unplaced=false})
+    }),toggle('No place yet',filter.unplaced,()=>{filter.unplaced=!filter.unplaced;filter.places=[]}));
+    place.title='Several places together: only what has all of them';
     const nodes=[dates,place];
+    if(!moments)nodes.unshift(range('Energy','energy',ENERGY.slice(1)));
     if(moments){
       const tags=counted(here.flatMap(m=>m.tags.filter(t=>t.toLowerCase()!=='crash')));
       if(filter.tag&&!tags.some(([name])=>name===filter.tag))tags.push([filter.tag,0]);
@@ -108,9 +144,63 @@ const libraryPage=(()=>{
       nodes.unshift(range('Quality','quality',[1,2,3,4,5].map(n=>n+'★')),range('Energy','energy',ENERGY.slice(1)));
       nodes.push(trick,never,toggle('Show crashes',filter.crashes,()=>{filter.crashes=!filter.crashes}))
     }
+    if(basket.size)nodes.push(toggle('Chosen for the edit',filter.chosen,()=>{filter.chosen=!filter.chosen}));
     if(JSON.stringify(filter)!==JSON.stringify(NONE))nodes.push(toggle('Clear filters',false,()=>{filter={...NONE}}));
-    filters.replaceChildren(...nodes)
+    const orders=ORDERS[mode];
+    const sort=group('Sort by',list(Object.entries(orders).map(([key,[text]])=>[key,text]),orders[order[mode]]?order[mode]:'session',
+      v=>{order[mode]=v;limit=STEP;show()},'Sort by'));
+    sort.classList.toggle('on',order[mode]!=='session');
+    filters.replaceChildren(...nodes,sort)
   }
+  // Choosing what goes into an edit.
+  const ROLES={key:'Key',filler:'Filler'};
+  const roleOf=key=>basket.get(key);
+  let under=null;
+  function assign(keys,role){
+    keys=keys.filter(Boolean);
+    if(!keys.length)return;
+    if(mode==='flights'&&role==='key'){tell('Whole flights can only be filler. Choose key moments under Moments.',true);return}
+    // The same key twice takes them out again.
+    const away=keys.every(k=>roleOf(k)===role);
+    for(const k of keys)if(away)basket.delete(k);else basket.set(k,role);
+    memory('fpv-basket',[...basket]);
+    const items=plural(keys.length,mode==='moments'?'moment':'flight');
+    tell(away?items+' taken out.':items+(role==='key'?' chosen as key.':mode==='moments'?' chosen as filler.':': FPV Cut may take passages from '+(keys.length===1?'it.':'them.')));
+    if(player.open)drawSheet();show()
+  }
+  function basketRows(){
+    const marks=new Map(view.moments.map(m=>[m.mark,m])),flights=new Set(view.flights.map(f=>f.id));
+    for(const k of [...basket.keys()])if(!marks.has(k)&&!flights.has(k))basket.delete(k);
+    const rows=[...basket];
+    return {key:rows.filter(([,r])=>r==='key').map(([k])=>k),filler:rows.filter(([k,r])=>r==='filler'&&marks.has(k)).map(([k])=>k),
+      flights:rows.filter(([k])=>flights.has(k)).map(([k])=>k),sessions:new Set(rows.map(([k])=>view.flights.find(f=>f.id===(marks.get(k)?.flight||k)).session)).size}
+  }
+  function showBasket(){
+    const rows=basketRows(),total=basket.size,shown=chosen();
+    el('basket').hidden=!listing()||!view.moments.length&&!target;
+    el('basketTitle').textContent=target?'Add to “'+target.name+'”':'New edit';
+    el('basketCount').textContent=total?[plural(rows.key.length,'key moment'),rows.filler.length+' filler',rows.flights.length&&plural(rows.flights.length,'flight')+' for passages',plural(rows.sessions,'session')].filter(Boolean).join(' · '):
+      mode==='moments'?'Point at a clip, or play it, then press K for a key moment or F for filler.':'Point at a flight and press F to let FPV Cut take passages from it.';
+    el('basketKey').hidden=mode!=='moments';
+    for(const id of ['basketKey','basketFiller']){el(id).disabled=busy||!shown.length;el(id).textContent=(id==='basketKey'?'Key · all ':'Filler · all ')+shown.length+' shown'}
+    el('basketClear').hidden=!total;
+    el('basketGo').disabled=busy||!total;el('basketGo').textContent=target?'Add →':'Create the edit →';
+    el('basketBack').hidden=!target
+  }
+  async function send(){
+    const {key,filler,flights}=basketRows();
+    return work(target?'Adding to the edit…':'Creating the edit…',async()=>{
+      await saving;
+      const {url}=await post('library-send',{key,filler,flights,edit:target?.url});
+      basket.clear();memory('fpv-basket',[]);memory('fpv-target',null);target=null;
+      leaving=true;location.assign(url)
+    }).then(showBasket)
+  }
+  el('basketGo').onclick=send;
+  el('basketKey').onclick=()=>assign(chosen().map(keyOf),'key');
+  el('basketFiller').onclick=()=>assign(chosen().map(keyOf),'filler');
+  el('basketClear').onclick=()=>{basket.clear();filter.chosen=false;memory('fpv-basket',[]);tell('');show()};
+  el('basketBack').onclick=()=>{leaving=true;const url=target.url;memory('fpv-target',null);location.assign(url)};
   function card(item,title,action,...text){
     const box=make('div','','card'),main=make('button','','cardOpen'),words=make('span','','cardText'),pick=make('input','','pick');
     const key=keyOf(item);
@@ -120,6 +210,11 @@ const libraryPage=(()=>{
       if(event.ctrlKey||event.metaKey||event.shiftKey)choose(key,event.shiftKey);else action()
     };
     pick.onclick=event=>choose(key,event.shiftKey);
+    const role=roleOf(key);
+    if(role)box.append(make('span',ROLES[role],'role '+role));
+    else if(target&&mode==='moments'&&[...item.projects,...item.edits].some(p=>p.file===target.file))box.append(make('span','In this edit','role'));
+    // K and F work on the card under the mouse too.
+    box.onmouseenter=()=>{under=key};box.onmouseleave=()=>{if(under===key)under=null};
     box.dataset.key=key;box.classList.toggle('picked',pick.checked);box.append(main,pick);return box
   }
   // Shift takes everything between the last click and this one.
@@ -144,39 +239,57 @@ const libraryPage=(()=>{
     el('bulkCount').textContent=plural(picked.size,moments?'moment':'flight')+' selected';
     el('bulkAll').textContent='Select all '+all.length;el('bulkAll').hidden=picked.size===all.length;
     el('bulkDaySet').textContent='Set date'+(moments?' of '+plural(videos,'video'):'');
-    for(const id of ['bulkTrick','bulkRating','bulkEnergy','bulkHide'])el(id).hidden=!moments
+    for(const id of ['bulkTrick','bulkRating','bulkEnergy','bulkHide','bulkKey'])el(id).hidden=!moments;
+    showBasket()
   }
   const pickedFlights=()=>mode==='moments'?[...new Set(view.moments.filter(m=>picked.has(m.mark)).map(m=>m.flight))]:[...picked];
   const projectsText=n=>n?'In '+plural(n,'project'):'Never used';
-  const under=(f,place)=>[place,dayText(dayOf(f))].filter(Boolean).join(' · ');
+  const below=(f,places)=>[...places,dayText(dayOf(f))].join(' · ');
+  function energyBadge(level,suggested){
+    const tag=make('span',level?ENERGY[level]:'Energy…','energyTag');
+    tag.style.setProperty('--level',level?musicStep.colors[level]:'#777');
+    tag.title=level?'Energy · '+(suggested?'suggested from the movement':'set by you'):'The movement of this flight is still to be measured';return tag
+  }
+  // The energy of a whole flight, from its start on the left to its end.
+  function energyStrip(levels){
+    const box=make('span','','energyStrip');
+    box.title=levels.length?'Energy from start to end':'The movement of this flight is still to be measured';
+    box.append(...levels.map(n=>{const i=make('i');i.style.background=musicStep.colors[n];i.style.height=n*20+'%';return i}));return box
+  }
+  function marksLine(m){
+    const line=make('span','','cardMarks');
+    line.append(make('span','★'.repeat(m.rating)+'☆'.repeat(5-m.rating),'cardStars'),energyBadge(m.energy,m.suggested));return line
+  }
   function momentCard(m){
     const f=flightOf(m);
     return card(m,f.name,()=>openSheet(m),make('strong',m.label||m.tags.join(', ')||'Moment'),
-      make('span','★'.repeat(m.rating)+'☆'.repeat(5-m.rating),'cardStars'),
-      make('small',[m.label&&m.tags.join(', '),ENERGY[m.energy]].filter(Boolean).join(' · ')||f.name+' · '+clock(m.t)),
-      make('small',under(f,m.place)),
+      marksLine(m),
+      make('small',m.label&&m.tags.join(', ')||f.name+' · '+clock(m.t)),
+      make('small',below(f,m.places)),
       make('small',f.missing?'Flight missing':projectsText(m.projects.length),f.missing?'lost':''))
   }
   const firstOf=f=>view.moments.find(m=>m.flight===f.id);
   function flightCard(f){
     return card(f,f.path,()=>openSheet(f),make('strong',f.name),make('span',f.seconds?clock(f.seconds):'','cardStars'),
-      make('small',plural(f.moments,'moment')+({done:' · Reviewed',review:' · In progress'}[f.review]||'')),
-      make('small',under(f,f.place)),make('small',f.missing?'Flight missing':'',f.missing?'lost':''))
+      energyStrip(f.energy),make('small',plural(f.moments,'moment')+({done:' · Reviewed',review:' · In progress'}[f.review]||'')),
+      make('small',below(f,f.places)),make('small',f.missing?'Flight missing':'',f.missing?'lost':''))
   }
   function show(){
     if(!view)return;
     const current=view.sessions.find(s=>s.path===session);
     if(session&&!current)session='';
-    showSessions();showFilters();
+    showSessions();
+    for(const [id,name] of MODES)el(id).setAttribute('aria-pressed',String(mode===name));
+    try{sessionStorage.setItem('fpv-library',JSON.stringify({mode,session,filter,order}))}catch{/* Only a convenience. */}
+    el('sessionTools').hidden=!current||!listing();
+    filters.hidden=!listing();pageList.hidden=listing();cards.hidden=!listing();
+    if(!listing())return showPages(current);
+    showFilters();
     const items=chosen(),word=mode==='moments'?'moment':'flight';
     const total=mode==='moments'?view.moments.filter(inSession()).length:view.flights.filter(f=>!session||f.session===session).length;
-    try{sessionStorage.setItem('fpv-library',JSON.stringify({mode,session,filter}))}catch{/* Only a convenience. */}
     el('shelfTitle').textContent=current?.name||'All sessions';
     el('shelfCount').textContent=items.length===total?plural(total,word):items.length+' of '+plural(total,word);
     el('shelfPath').textContent=current?.path||'';
-    el('showMoments').setAttribute('aria-pressed',String(mode==='moments'));
-    el('showFlights').setAttribute('aria-pressed',String(mode==='flights'));
-    el('sessionTools').hidden=!current;
     if(current){
       const root=view.folders.find(f=>f.path===current.root);
       el('sessionEdit').disabled=el('sessionSort').disabled=!root.exists||current.missing===current.flights;
@@ -186,7 +299,7 @@ const libraryPage=(()=>{
     showReport();
     cards.replaceChildren(...items.slice(0,limit).map(mode==='moments'?momentCard:flightCard));
     el('moreCards').hidden=items.length<=limit;
-    el('placeNames').replaceChildren(...counted([...view.flights,...view.moments].map(x=>x.place).filter(Boolean)).map(([name])=>new Option(name)));
+    el('placeNames').replaceChildren(...counted([...view.flights,...view.moments].flatMap(x=>x.places)).map(([name])=>new Option(name)));
     showPicked();
     const empty=el('shelfEmpty');
     empty.hidden=!!items.length;
@@ -195,6 +308,41 @@ const libraryPage=(()=>{
         make('span',!view.sessions.length?'Add a folder of flights, or read the projects you already made.':
           mode==='moments'&&!total?session?'Click “Mark and sort this session” to find your tricks.':'Choose a session, then mark your tricks.':'Remove a filter to see more.'))
     }
+  }
+  // All edits, and all finished films.
+  const pageList=el('pages'),MODES=[['showMoments','moments'],['showFlights','flights'],['showEdits','edits'],['showFilms','exports']];
+  function showPages(current){
+    showReport();
+    for(const id of ['bulk','basket','moreCards'])el(id).hidden=true;
+    el('shelfTitle').textContent=(mode==='edits'?'Edits':'Exports')+(current?' · '+current.name:'');
+    el('shelfPath').textContent='';
+    const empty=el('shelfEmpty');
+    if(!pages){el('shelfCount').textContent='';pageList.replaceChildren();empty.hidden=true;return}
+    const edits=pages.edits.filter(e=>!session||e.sessions.includes(session)),files=new Set(edits.map(e=>e.file));
+    const items=mode==='edits'?edits:pages.exports.filter(f=>files.has(f.project));
+    el('shelfCount').textContent=plural(items.length,mode==='edits'?'edit':'export');
+    pageList.replaceChildren(...mode==='edits'?items.map(editCard):exportList.cards(items,{owner:true}));
+    empty.hidden=!!items.length;
+    if(!items.length)empty.replaceChildren(make('strong',mode==='edits'?'No edits here yet':'No exports here yet'),
+      make('span',mode==='edits'?'Choose moments, then click “Create the edit”.':'Films appear here as soon as they are exported.'))
+  }
+  function editCard(e){
+    const box=make('div','','card'),main=make('button','','cardOpen'),words=make('span','','cardText'),copy=make('button','Duplicate','ghost');
+    words.append(make('strong',e.name),make('small',plural(e.moments,'moment')+' · '+plural(e.sessions.length,'session')),
+      make('small',new Date(e.saved*1000).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})),
+      make('small',e.exports?plural(e.exports,'export'):'Not exported',e.exports?'found':''));
+    main.title=e.file;main.append(e.picture?picture(e.picture):make('span','','noPicture'),words);
+    main.onclick=()=>openWorkspace('load-project','Opening '+e.name+'…',{recent:e.file});
+    copy.title='Copy this edit into a new project. The first one does not change.';
+    copy.onclick=()=>work('Copying '+e.name+'…',async()=>{const {name}=await post('library-duplicate',{file:e.file});await loadPages();tell('“'+name+'” created.')});
+    const tools=make('div','','bar cardTools');tools.append(copy);
+    if(e.exports){const films=make('button','See exports','ghost');films.onclick=()=>exportList.open(pages.exports.filter(f=>f.project===e.file),0);tools.append(films)}
+    box.append(main,tools);return box
+  }
+  async function loadPages(){
+    const response=await reach('library/edits'),data=await response.json();
+    if(!response.ok)throw Error(data.error||'The edits cannot be read.');
+    pages=data;show()
   }
   function showReport(){
     const box=el('locateReport');
@@ -245,9 +393,12 @@ const libraryPage=(()=>{
     el('playPrevious').disabled=at<=0;el('playNext').disabled=at<0||at>=all.length-1;
     el('sheetMoment').hidden=!moment;
     el('playSort').hidden=flight.missing;el('playSort').textContent=moment?'Adjust in the player…':'Mark this flight…';
-    const place=el('sheetPlace');
-    if(document.activeElement!==place)place.value=item.place;
-    el('sheetPlaceInfo').textContent=!moment?'for the whole video':item.ownPlace?'for this moment only':item.place?'from its video':'';
+    el('sheetPlaceInfo').textContent=!moment?'for the whole video':item.ownPlaces?'for this moment only':item.places.length?'from its video':'';
+    el('sheetPlaces').replaceChildren(...item.places.map(p=>{
+      const b=make('button',p+' ×','chip');b.setAttribute('aria-label','Remove '+p);b.onclick=()=>changeItem({leave:[p]});return b
+    }));
+    const role=roleOf(keyOf(item));
+    el('sheetKey').hidden=!moment;el('sheetKey').setAttribute('aria-pressed',String(role==='key'));el('sheetFiller').setAttribute('aria-pressed',String(role==='filler'));
     const facts=[['Flight',flight.name],['Date',dayText(dayOf(flight))+(flight.corrected?' · corrected':'')]];
     if(moment){
       if(document.activeElement!==el('sheetName'))el('sheetName').value=item.label;
@@ -297,7 +448,19 @@ const libraryPage=(()=>{
   }
   const changeItem=value=>open.mark?change({moments:[open.mark],change:value}):change({flights:[open.flight],change:value});
   el('sheetName').onchange=()=>changeItem({label:el('sheetName').value});
-  el('sheetPlace').onchange=()=>changeItem({place:el('sheetPlace').value});
+  el('sheetPlace').onsubmit=event=>{
+    event.preventDefault();
+    const names=placesIn('sheetPlaceName');el('sheetPlaceName').value='';
+    if(names.length)changeItem({join:names})
+  };
+  // In the player, a choice goes on to the next clip. Taking it back stays.
+  function pick(role){
+    const key=open.mark||open.flight,again=roleOf(key)===role;
+    if(role==='key'&&!open.mark)return;
+    assign([key],role);
+    if(!again)moveSheet(1)
+  }
+  el('sheetKey').onclick=()=>pick('key');el('sheetFiller').onclick=()=>pick('filler');
   el('sheetTrick').onsubmit=event=>{
     event.preventDefault();
     const name=el('sheetTrickName').value.trim();el('sheetTrickName').value='';
@@ -323,17 +486,22 @@ const libraryPage=(()=>{
   player.addEventListener('close',stop);
   el('playClose').onclick=()=>player.close();
 
+  const placesIn=id=>el(id).value.split(/[,;]/).map(p=>p.trim()).filter(Boolean);
   // The same change on everything selected.
   function bulk(value,text){
     return change({moments:mode==='moments'?[...picked]:[],flights:mode==='moments'?[]:[...picked],change:value},text)
   }
   el('bulkAll').onclick=()=>{for(const item of chosen())picked.add(keyOf(item));showPicked()};
   el('bulkNone').onclick=()=>{picked.clear();showPicked()};
-  el('bulkPlace').onsubmit=event=>{
-    event.preventDefault();
-    const place=el('bulkPlaceName').value.trim(),count=plural(picked.size,mode==='moments'?'moment':'flight');
-    bulk({place},place?'“'+place+'” set on '+count+'.':'Place removed from '+count+'.')
-  };
+  function bulkPlaces(join){
+    const names=placesIn('bulkPlaceName'),count=plural(picked.size,mode==='moments'?'moment':'flight');
+    if(!names.length){el('bulkPlaceName').focus();return}
+    el('bulkPlaceName').value='';
+    bulk(join?{join:names}:{leave:names},'“'+names.join('”, “')+'” '+(join?'added to ':'removed from ')+count+'.')
+  }
+  el('bulkPlace').onsubmit=event=>{event.preventDefault();bulkPlaces(true)};
+  el('bulkPlaceOff').onclick=()=>bulkPlaces(false);
+  el('bulkKey').onclick=()=>assign([...picked],'key');el('bulkFiller').onclick=()=>assign([...picked],'filler');
   el('bulkDay').onsubmit=event=>{
     event.preventDefault();
     const flights=pickedFlights(),day=el('bulkDayValue').value;
@@ -362,9 +530,12 @@ const libraryPage=(()=>{
       if(!plainKey||event.repeat)return;
       if((key==='arrowleft'||key==='arrowright')&&event.target!==video){event.preventDefault();moveSheet(key==='arrowleft'?-1:1)}
       if(open?.mark&&/^[1-5]$/.test(key))changeItem({rating:+key});
+      if(open&&(key==='k'||key==='f'))pick(key==='k'?'key':'filler');
       return
     }
     if(document.querySelector('dialog[open]'))return;
+    if(!listing())return;
+    if(plainKey&&!event.repeat&&(key==='k'||key==='f'))assign(picked.size?[...picked]:[under||document.activeElement?.closest?.('.card')?.dataset.key],key==='k'?'key':'filler');
     if(key==='a'&&!plainKey){event.preventDefault();el('bulkAll').onclick()}
     if(key==='escape'&&picked.size)el('bulkNone').onclick()
   });
@@ -372,19 +543,20 @@ const libraryPage=(()=>{
   async function load(){
     const response=await reach('library'),data=await response.json();
     if(!response.ok)throw Error(data.error||'The library cannot be read.');
-    view=data;show();if(player.open)drawSheet();follow(data.status)
+    view=data;show();if(player.open)drawSheet();follow(data.status);
+    if(!listing())await loadPages()
   }
   // Folders are read again in the background. Show what it finds as it goes.
   function follow(status){
     clearTimeout(polling);
-    el('libraryStatus').textContent=status.stage?status.stage+(status.total?' · '+status.done+' / '+status.total:'')+'…':'';
-    if(!status.stage||page.hidden)return;
+    el('libraryStatus').textContent=status.stage?status.stage+(status.total?' · '+status.done+' / '+status.total:'')+'…':status.energy?'Measuring the energy of your flights · '+status.energy+' left. You can go on working.':'';
+    if(!status.stage&&!status.energy||page.hidden)return;
     polling=setTimeout(async()=>{
       try{
         const next=await (await reach('library/status')).json();
-        if(next.stage!==status.stage)await load();else follow(next)
+        if(next.stage!==status.stage||next.energy!==status.energy)await load();else follow(next)
       }catch(err){tell(err.message,true)}
-    },700)
+    },status.stage?700:4000)
   }
   const act=(message,name,payload,done)=>work(message,async()=>{
     const result=await post(name,payload);
@@ -405,7 +577,10 @@ const libraryPage=(()=>{
       act('Removing the folder…','library-remove',{folder:root},()=>{session=''})
   };
   el('sessionEdit').onclick=()=>openWorkspace('folder','Opening the session…',{session});
-  for(const [id,name] of [['showMoments','moments'],['showFlights','flights']])el(id).onclick=()=>{mode=name;limit=STEP;picked.clear();last=null;show()};
+  for(const [id,name] of MODES)el(id).onclick=()=>{
+    mode=name;limit=STEP;picked.clear();last=null;show();
+    if(!listing())loadPages().catch(err=>tell(err.message,true))
+  };
   el('moreCards').onclick=()=>{limit+=STEP;show()};
 
   function route(){
@@ -413,10 +588,16 @@ const libraryPage=(()=>{
     page.hidden=!open;el('start').hidden=open;el('backHome').hidden=!open;
     if(open)return load().catch(err=>tell(err.message,true));
     clearTimeout(polling);picked.clear();stop();tell('');
+    // Going home ends the choice for an open edit.
+    target=null;memory('fpv-target',null)
   }
   function start(home){
     window.addEventListener('hashchange',route);
     el('openLibrary').onclick=()=>{location.hash='library'};
+    const at=name=>()=>{mode=name;session='';location.hash='library'};
+    el('newEdit').onclick=()=>{at('moments')();if(home&&!home.flights)tell('Add a folder of flights first, or start from a folder on the home screen.')};
+    el('allEdits').onclick=at('edits');el('allExports').onclick=at('exports');
+    if(target){mode='moments';location.hash='library'}
     el('backHome').onclick=()=>{location.hash=''};
     if(home){
       el('doorPictures').append(...home.pictures.map(picture));

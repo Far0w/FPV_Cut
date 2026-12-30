@@ -4,7 +4,7 @@
 
 ## Windows application
 
-Run `FPV-Cut-Setup-0-24-0.exe`. It installs FPV Cut for your Windows account, without administrator rights, with everything it needs. The installer is not signed yet, so Windows may show “Windows protected your PC” for a downloaded copy. Choose **More info → Run anyway** only if the file comes from this project.
+Run `FPV-Cut-Setup-0-25-0.exe`. It installs FPV Cut for your Windows account, without administrator rights, with everything it needs. The installer is not signed yet, so Windows may show “Windows protected your PC” for a downloaded copy. Choose **More info → Run anyway** only if the file comes from this project.
 
 - Start FPV Cut from the Start menu or the desktop, or double-click a .fpv project.
 - **Continue an edit** on the home screen opens your last six projects in one click.
@@ -36,24 +36,42 @@ Open the folder containing your MPEG transport streams. Both `.ts` and `.TS` are
 
 ## Home and library
 
-FPV Cut opens on the home screen. **Edit** starts or opens a project, **Library** shows everything you have filmed and marked. In the editor, **Home** brings you back and offers to save first.
+FPV Cut opens on the home screen. **New edit…** lets you choose moments in the library, **From a folder…** takes a whole folder at once, **Open project…** opens a .fpv file. **Library** shows everything you have filmed and marked. In the editor, **Home** brings you back and offers to save first.
 
 - **Fill it** — **Add a folder…** takes a folder of flights, or the folder that holds them all. Each folder with videos becomes a session, named after its project. Without a project it takes the name of the folder, or of the one above when the folder is only called “videos”, “footage” or “DVR”. **Read my projects…** looks for .fpv files in a folder and brings in their moments. Your last projects come in by themselves, and so does every project you open or save.
 - **Nothing is copied** — The library only remembers where your videos are. It never copies or moves them, and only changes the date of a file when you ask. It looks at your folders again each time you come home, so new flights appear by themselves.
 - **Mark and sort** — Choose a session and click **Mark and sort this session**. Mark, Crashes and Identify open without a project or music. Every change is saved by itself. **← Library** brings you back.
-- **Browse** — Choose a session, then filter by quality, energy, date, place or trick. **No place yet** finds what is still to be placed. **Never used** shows the moments that no project has in its edit. Crashes are hidden until you tick **Show crashes**. **Flights** lists the videos, marked or not.
-- **Change many clips at once** — Tick the box of a card, or use Ctrl and click. Shift and click takes everything in between, Ctrl+A the whole list, Escape clears. Then set a place, a date, a quality, an energy or a trick for all of them.
-- **Places** — Select videos under **Flights** to place whole videos. Their moments follow. Select moments to give them a place of their own.
+- **Browse** — Choose a session, then filter by quality, energy, date, place or trick, and choose an order under **Sort by**. **No place yet** finds what is still to be placed. **Never used** shows the moments that no project has in its edit. Crashes are hidden until you tick **Show crashes**. **Flights** lists the videos, marked or not, with their energy from start to end. Flights you never opened are measured in the background, one at a time.
+- **Change many clips at once** — Tick the box of a card, or use Ctrl and click. Shift and click takes everything in between, Ctrl+A the whole list, Escape clears. Then add or remove places, or set a date, a quality, an energy or a trick for all of them.
+- **Places** — A clip can have several, such as Forest and Copenhagen. Type them with a comma in between. Select videos under **Flights** to place whole videos, and their moments follow. Select moments to give them places of their own. In the filters, two places together show only what has both.
 - **Dates** — The date is the one of the file. A correction changes it in Windows too, keeps the time of day, and works on several videos at once. Projects and review decisions still recognise the file. The sheet of a corrected clip can give its first date back.
-- **The sheet of a clip** — Click a card to play it and to change its name, quality, energy, tricks and place. The sheet lists the projects it appears in, whether they were exported or not. A moment that was marked in an edit but left out of it does not count. The left and right arrows go through the list, and 1 to 5 set the quality. **Adjust in the player…** opens the exact time and the In / Out limits.
+- **The sheet of a clip** — Click a card to play it and to change its name, quality, energy, tricks and places. The sheet lists the projects it appears in, whether they were exported or not. A moment that was marked in an edit but left out of it does not count. The left and right arrows go through the list, and 1 to 5 set the quality. **Adjust in the player…** opens the exact time and the In / Out limits.
 - **One moment, several edits** — The same trick marked in two edits appears once. Until you sort it in the library, it follows the edit saved last. After that, the library keeps its own version: changes made in an edit stay in that edit, and corrections in the library serve your next edits without touching those you already have. Removing a moment from the library never removes it from an edit.
 - **Missing footage** — When a folder has moved, its session says how many flights are missing. **Find missing flights…** looks in the folder you choose and recognises each flight by its size and pieces of its content, even under another name. A file with the right name and another content is never linked. Flights that are not found keep their moments and pictures.
 - **New computer** — Copy your videos, your projects and the folder `FPV Cut Backup` from Documents to Documents there. FPV Cut picks up that library when it starts for the first time. Then use **Find missing flights…**.
 - **Remove from library** — Only stops showing a folder. Videos and projects stay.
 
+### Choose moments for an edit
+
+A day, a place, a month or the best of a year are all made the same way.
+
+1. Under **Moments**, filter the library until you see what you want. Point at a clip and press **K** for a key moment or **F** for filler. The same key again takes it out. The keys also work while a clip plays, and go on to the next one. **Key · all shown** and **Filler · all shown** take everything the filters show.
+2. For more footage between the tricks, open **Flights** and press **F** on a flight. FPV Cut may then take passages from it. The flights of your key moments are always searched, those of filler only when you choose them.
+3. Click **Create the edit →**, give it a name and choose where to save it. The music beside your sessions is already in the list.
+
+- **Key moments** go first. When there are too many for the music, the best rated ones win. Between equal ones, the moment in the fewest projects comes first, then a draw that gives the same result each time you open the edit. Those left out are listed under the shot sequence and under the shorts.
+- **Filler** completes, before the passages FPV Cut finds by itself. You check those with **Review auto cuts**, as before.
+- **Change your mind** — In the edit, **◎ Moments → + From the library** adds moments or flights. **Key** and **Filler** beside a moment switch from one to the other, and **×** takes it out of this edit only.
+
+### Edits and exports
+
+- **Edits** shows every project FPV Cut knows, with its picture, date, number of moments and exports. Click one to open it. **Duplicate** copies it beside the first one, without its exports.
+- **Exports** shows the finished films of all your edits. Click one to watch it, and use the arrows to go to the next. **Open folder** shows the file. The films of one edit are also in **03 Edit** and **05 Render**.
+- Choose a session on the left to see only the edits and exports that use it.
+
 ## 01 · Project setup
 
-1. Choose **New edit from this session** in the library, or **New edit…** on the home screen and select the source folder containing your flights and music. Moments already sorted in the library come with it. Subfolders are included. You can add music later.
+1. [Choose moments in the library](#choose-moments-for-an-edit), or click **New edit from this session** there. **From a folder…** on the home screen asks for the source folder containing your flights and music. Moments already sorted in the library come with it. Subfolders are included. You can add music later.
 2. Enter a project name. Use **Choose folder…** to select a parent location. **Create project** makes a new folder named after your project. Choose a different name if that folder already exists.
 3. Choose **Create all playback copies** for video formats the browser struggles to play, or **Skip · Mark footage** to work with originals. Click **01 Setup** to revisit this choice.
 
@@ -68,7 +86,7 @@ For a project named *Night Flight*, the new folder will contain the following fi
 
 **Save** updates the project file. An amber dot by the name means you have unsaved changes. Save before closing FPV Cut. Preview and export use the current edit but do not save changes to the project file. Repeated exports get numbered names such as `Night Flight (2).mp4`. Originals stay where they are. Preserve their names and subfolders. The .fpv file contains a local source path, so check it before sharing.
 
-**Load Project** opens a .fpv project or an earlier .json project. It uses the footage folder saved in the project. If that folder is gone or lacks a file the project uses, FPV Cut looks in the library for the new place, and asks where the footage is only when it cannot tell. **Change folder…** in **01 Setup** picks another one at any time and keeps your edit, as long as the same file names are inside. Save to remember the new location. Keep the .fpv file inside its project folder. On the first save of a named JSON project, FPV Cut creates a sibling .fpv file and leaves the original intact. If that .fpv already exists, open it directly. If you load an older markers JSON, pick its source folder and create a named project. The old file stays intact. A legacy duration is split evenly around the marker. Older moments without a duration get 2 seconds on each side.
+**Load Project** opens a .fpv project or an earlier .json project. It uses the footage folder saved in the project. If that folder is gone or lacks a file the project uses, FPV Cut looks in the library for the new place, and asks where the footage is only when it cannot tell. **Change folder…** in **01 Setup** picks another one at any time and keeps your edit, as long as the same file names are inside. An edit made in the library remembers the place of each flight instead, and finds a moved one through the library. Save to remember the new location. Keep the .fpv file inside its project folder. On the first save of a named JSON project, FPV Cut creates a sibling .fpv file and leaves the original intact. If that .fpv already exists, open it directly. If you load an older markers JSON, pick its source folder and create a named project. The old file stays intact. A legacy duration is split evenly around the marker. Older moments without a duration get 2 seconds on each side.
 
 The .fpv file stores readable JSON. It references the media and saves your markers, Auto cut and extension decisions, exclusions and review settings. Session-only decisions from 0.13 cannot be recovered from an older JSON file. When a reviewed recording is missing or its size or modification time changes, check the warning and review it again.
 
@@ -91,7 +109,7 @@ On Windows use `py -3` in place of `python3`. Use `--load` only with a trusted f
 
 ## Mark footage
 
-Mark, Crashes and Identify are the three steps of a session opened from the library. In an edit, whose steps are Setup, Music, Edit, Effects and Render, **◎ Moments** opens the same three pages to correct or mark a moment for that edit only. **+ From the library** adds the moments sorted since the edit was made.
+Mark, Crashes and Identify are the three steps of a session opened from the library. In an edit, whose steps are Setup, Music, Edit, Effects and Render, **◎ Moments** opens the same three pages to correct or mark a moment for that edit only. **+ From the library** adds moments or flights of any session.
 
 In a project, **+ New**, **Load** and **Save** sit in the header. The dimensions to the left of the file selector describe the original flight, including rotation, even when playing a low-resolution copy. Hover over the dimensions for its codec.
 
@@ -123,7 +141,7 @@ Set each flight to **To do** (red), **In progress** (yellow) or **Done** (green)
 
 **Suggested music** updates while you mark footage, even before you choose a song. The range is an estimate for a useful section of music, from 75% to 100% of the unique marked footage. With a minute of marked action, try a section of 45–60 seconds. The shorter end leaves room to tighten cuts. Flight boundaries limit the windows. Overlapping windows count once per file and free shots count too. After the motion scan, Adaptive excludes detected stops and static. Your final duration depends on accent placement, unused shots and extra cuts. A longer song can also work.
 
-Copy new tracks to the source folder and click **Refresh music** in **02 Music** to add them to the list. Existing accents stay in place until you confirm a track change.
+Click **Add a track…** in **02 Music** to use a track from any folder. It stays where it is. Or copy it beside your flights or your project and click **Refresh music**. Existing accents stay in place until you confirm a track change.
 
 ### Mark and review
 
@@ -203,7 +221,7 @@ Mark the tricks and the music. Under **03 Edit**, choose **Adaptive** in the Ful
 
 ## Review auto cuts · 0.14.0
 
-Start with **Try auto cuts demo → 03 Edit → Review auto cuts**. The synthetic example has two inserted shots and two extended edges. On your own project, choose Adaptive and mark flight moments and music accents first.
+Choose Adaptive and mark flight moments and music accents first.
 
 - Review is optional. The percentage tracks the duration of added footage cleared in the current edit. Pending ranges and seconds show what remains to check. Excluded counts past rejections and manual exclusions, including those outside the current edit. **Auto cut** is a whole insert. **Extended in** and **Extended out** are only the extra frames before In and after Out. Both sides of a single shot can appear separately.
 - The queue follows the edit. The yellow bar marks the exact range affected. Grey areas show up to half a second of adjacent source footage on each side. Turn off context to see just the addition. Play through advances without approving anything. The player is muted. Use **Preview edit** to hear the music with the actual transitions.
@@ -329,12 +347,6 @@ The footage above and below is listed in the **Shot sequence** of 03 Edit and un
 - Your picks may be faster or repeat footage, but never cross an exclusion.
 
 **App overlay** sketches the icons and texts TikTok, Reels and Shorts draw over a video. Your picture is not cropped. Keep the important action away from them. Positions are approximate and vary with the phone and the caption. The overlay is never exported. A preview made from playback copies is less smooth than the export.
-
-## Try the included examples
-
-Click **Try shorts demo**, expand **Crash review** and review the simulated stop near 0:48.90. Choose **03 Edit**, **Build shorts →**, then **Build shorts**. The demo makes two different sequences of about 20 seconds from the same five accents. Video test patterns and audio pulses let you check timing. The trick names are illustrative.
-
-Click **Try sample project**, then **03 Edit** and **Preview edit**. The built-in synthetic example opens in Classic to preserve its intentionally static scenes. Two flashes line up with two music accents, with a free shot in between. Use real flights to try Adaptive. Sample exports are offered as a download until you use **Save** to create a named project.
 
 ## Local checks
 

@@ -20,6 +20,7 @@ from vertical import check_compositions, chosen_layouts, switching
 FORMAT = 'fpv-cut/1'
 LIMIT = 16_000_000
 STATUSES = ('todo', 'review', 'done')
+AUDIO = {'.wav', '.mp3', '.m4a', '.flac', '.ogg', '.aac', '.aif', '.aiff'}
 VIDEO = {'.mp4', '.mov', '.mkv', '.avi', '.m4v', '.mts', '.ts', '.webm'}
 
 
@@ -76,7 +77,8 @@ def validate(data, media):
                 type(c.get('rating',3)) is int and 1 <= c.get('rating',3) <= 5 and
                 (c.get('energy') is None or type(c['energy']) is int and 1 <= c['energy'] <= 5))
     for c in data['clips']:
-        if not marker(c) or not isinstance(c.get('label',''),str) or not isinstance(c.get('sync',True),bool) or not isinstance(c.get('mark',''),str):
+        if (not marker(c) or not isinstance(c.get('label',''),str) or not isinstance(c.get('sync',True),bool) or not isinstance(c.get('mark',''),str)
+                or c.get('role','key') not in ('key','filler') or type(c.get('uses',0)) is not int or not 0 <= c.get('uses',0) < 1e6):
             raise ValueError('Invalid flight moment.')
         if 'tags' in c:
             c['tags'] = clean_tags(c['tags'])
@@ -184,10 +186,14 @@ class Document:
         except FileExistsError:
             raise ValueError('This folder already exists. Use Load Project or choose a different name.')
         doc = cls(directory/(name+'.fpv'))
+        before = project.root
         try:
             subfolder(directory,'.fpv-cut')
+            if getattr(project,'picked',False):
+                project.root = directory    # Its own folder holds its music.
             doc.save(project, data, version)
         except Exception:
+            project.root = before
             # Remove only empty folders from this unsuccessful attempt.
             for path in [directory/'.fpv-cut',directory]:
                 try:
@@ -197,6 +203,34 @@ class Document:
             raise
         return doc
 
+    @classmethod
+    def duplicate(cls, path):
+        """Copy an edit into a folder of its own, beside the first one, without its exports."""
+        data, _ = read_document(path)
+        if data.get('format') != FORMAT:
+            raise ValueError('Open this project once before copying it.')
+        number, parent = 1, path.parent.parent
+        while True:
+            end = ' copy' if number == 1 else f' copy {number}'
+            name = project_name(path.stem[:80-len(end)].rstrip(' .')+end)
+            try:
+                (parent/name).mkdir()
+                break
+            except FileExistsError:
+                number += 1
+        if data.get('picked') is True:
+            # Music dropped into the first folder stays there.
+            data['sources'] = dict(data.get('sources', {}))
+            for file in project_media(path.parent):
+                if file.suffix.lower() in AUDIO:
+                    data['sources'].setdefault(file.relative_to(path.parent).as_posix(), dict(path=str(file)))
+            data['sourceFolder'] = str(parent/name)
+        data['projectName'] = name
+        subfolder(parent/name, '.fpv-cut')
+        file = parent/name/(name+'.fpv')
+        file.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2), encoding='utf-8')
+        return file
+
     def info(self):
         return dict(name=self.name, folder=str(self.directory), file=str(self.path))
 
@@ -205,6 +239,12 @@ class Document:
         payload = dict(state,format=FORMAT,version=version,projectName=self.name,sourceFolder=str(project.root))
         payload['reviewSources'] = {name: project.source_id(name)
             for name in {a['item']['name'] for a in state.get('cutHistory', [])} if name in project.paths}
+        # Files of other folders: moments picked in the library, or a track.
+        sources = getattr(project,'sources',dict)()
+        if sources:
+            payload['sources'] = sources
+        if getattr(project,'picked',False):
+            payload['picked'] = True
         # Computed edits. Older versions ignore them and drop them on save.
         payload['plans'] = getattr(project,'plans',{})
         raw = json.dumps(payload,ensure_ascii=False,allow_nan=False,indent=2).encode('utf-8')

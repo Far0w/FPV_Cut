@@ -201,14 +201,14 @@ function shortButtons(){
   el('previewAll').disabled=busy&&!previewing||!batch||!!formatError;
   drawSeek();
   layoutButtons();
-  const eligible=state.clips.filter(c=>c.rating>=3&&c.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(c)));
+  const eligible=state.clips.filter(c=>(c.rating>=3||isFiller(c))&&c.sync!==false&&(state.shortOptions.includeCrashes||!isCrash(c)));
   // From the second pace up, the hits of the track are enough.
   const paced=state.shortOptions.pace>1,canPlan=eligible.length&&(state.beats.length||paced&&state.music);
   el('buildShorts').disabled=busy||!canPlan;
   const count=pendingHits().length;
   el('shortInput').textContent=(!eligible.length?'Mark a synced 3–5★ moment outside a crash.':
     !canPlan?'Choose your music in 02 Music'+(paced?'.':' and mark at least one accent.'):
-    eligible.length+' synced candidate(s) · '+(state.shortOptions.structure==='impact'?eligible.filter(isHook).length+' tagged Hook · ':'')+state.beats.length+' music accent(s)'+(state.beats.length?'':'. The music alone sets the cuts.'))+
+    eligible.length+' synced candidate(s) · '+(eligible.some(isFiller)?eligible.filter(isFiller).length+' filler · ':'')+(state.shortOptions.structure==='impact'?eligible.filter(isHook).length+' tagged Hook · ':'')+state.beats.length+' music accent(s)'+(state.beats.length?'':'. The music alone sets the cuts.'))+
     (videos.length>scanned.size+scanErrors.size?' · Crash scan in progress.':'')+
     (count?' · '+count+' possible crash(es) pending review. Unconfirmed suggestions do not exclude footage.':'')+
     (formatError?' · '+formatError:'')
@@ -445,6 +445,13 @@ async function excludeShot(name,start,size){
   await buildBatch(index);
   if(batch)tell('Passage excluded everywhere. Restore it in ◎ Moments, Excluded footage.')
 }
+// What did not fit in the batch, so that nothing disappears in silence.
+function drawUnused(){
+  const used=new Set(batch.plans.flatMap(p=>p.order)),left=state.clips.filter((c,i)=>!used.has(i)&&!isCrash(c));
+  el('unused').hidden=!left.length;
+  el('unusedCount').textContent=left.length;
+  el('unusedList').replaceChildren(...left.map(c=>make('small','',clipTitle(c)+' · '+c.rating+'★ · '+(isFiller(c)?'Filler':'Key')+' · '+c.name)))
+}
 el('buildShorts').onclick=()=>buildBatch(0);
 function buildBatch(index){
   if(!el('shortCount').reportValidity()||!el('shortDuration').reportValidity())return;
@@ -456,7 +463,7 @@ function buildBatch(index){
     const notes=Object.entries(batch.excluded).map(([reason,n])=>n+' '+reason);
     el('batchInfo').textContent=(batch.missing?batch.plans.length+' of '+state.shortOptions.count+' shorts. '+batch.missing+' ':'')+(notes.length?'Skipped · '+notes.join(' · '):'');
     el('shortResults').hidden=false;
-    drawShortList();tell('Shorts ready for review.');
+    drawShortList();drawUnused();tell('Shorts ready for review.');
     selectShort(Math.min(index,batch.plans.length-1))
   })
 }
@@ -492,6 +499,7 @@ el('shorts').onclick=()=>work('Exporting shorts from the originals…',async()=>
   const link=el('shortDownload');
   if(result.file){link.href=result.file;link.hidden=false}
   el('shortMessage').textContent=result.saved?(result.kept?result.kept+(result.kept===1?' file was':' files were')+' already up to date.\n':'')+result.saved.join('\n'):'Your ZIP is ready.';
+  if(result.saved)exportList.refresh();
   if(!result.saved)link.click();
   tell(result.saved?'Shorts saved in your project.':'Export complete.')
 });

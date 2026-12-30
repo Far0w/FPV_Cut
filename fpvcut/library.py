@@ -26,13 +26,15 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import analysis_cache
+import exports
 import filedates
+import motion
 import moves
 import processes
 import recent
 import transport
 from planner import FPS
-from project_files import FORMAT, STATUSES, VIDEO, project_media, read_document, transport_stream
+from project_files import AUDIO, FORMAT, STATUSES, VIDEO, project_media, read_document, transport_stream
 from tags import clean_tags
 
 FOLDER = Path.home()/'.fpv-cut'/'library'
@@ -58,20 +60,24 @@ CREATE TABLE IF NOT EXISTS exports(project TEXT, flight TEXT, start REAL, stop R
 CREATE TABLE IF NOT EXISTS cuts(project TEXT, flight TEXT, start REAL, stop REAL,
     PRIMARY KEY(project, flight, start, stop));
 CREATE TABLE IF NOT EXISTS marks(id TEXT PRIMARY KEY, flight TEXT NOT NULL, data TEXT NOT NULL, times TEXT NOT NULL,
-    place TEXT, hidden INTEGER NOT NULL DEFAULT 0);
+    spots TEXT, hidden INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS dates(size INTEGER, mtime INTEGER, first INTEGER, PRIMARY KEY(size, mtime));
 CREATE INDEX IF NOT EXISTS files_flight ON files(flight);
 CREATE INDEX IF NOT EXISTS moments_flight ON moments(flight);
 '''
-# Added in 0.24. notes holds what was decided about the whole flight.
-COLUMNS = dict(date='REAL', place='TEXT', notes='TEXT', sorted='INTEGER', levels='TEXT')
+# Added after the first version. notes holds what was decided about the whole
+# flight, spots its places. picked tells an edit made of moments of the library
+# from one that owns a whole folder.
+COLUMNS = dict(flights=dict(date='REAL', notes='TEXT', sorted='INTEGER', levels='TEXT', spots='TEXT'),
+               marks=dict(spots='TEXT'), projects=dict(picked='INTEGER'))
 VERSION = 24
 log = logging.getLogger('fpvcut')
 lock = threading.RLock()        # One writer at a time in this program
 known = {}                      # What each file was last time: path, size and date
 ready = set()
 status = dict(stage='', done=0, total=0)
-worker = None
+energy = dict(left=0)            # Flights whose movement is still to be measured
+worker = analyst = None
 again = False
 
 
@@ -115,13 +121,19 @@ def prepare(store):
     db = sqlite3.connect(store, timeout=15)
     try:
         db.executescript(TABLES)
-        have = {row[1] for row in db.execute('PRAGMA table_info(flights)')}
-        for name, kind in COLUMNS.items():
-            if name not in have:
-                db.execute(f'ALTER TABLE flights ADD COLUMN {name} {kind}')
-        if 'date' not in have:
-            db.execute('UPDATE flights SET date=(SELECT mtime/1e9 FROM files WHERE flight=flights.id)')
-            db.commit()
+        for table, columns in COLUMNS.items():
+            have = {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
+            for name, kind in columns.items():
+                if name in have:
+                    continue
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {kind}')
+                if name == 'date':
+                    db.execute('UPDATE flights SET date=(SELECT mtime/1e9 FROM files WHERE flight=flights.id)')
+                if name == 'spots' and 'place' in have:
+                    # 0.24 kept one text. It becomes the first tag.
+                    for key, place in db.execute(f'SELECT id,place FROM {table} WHERE place IS NOT NULL').fetchall():
+                        db.execute(f'UPDATE {table} SET spots=? WHERE id=?', (json.dumps(split_places(place)), key))
+        db.commit()
         filedates.corrected.update({(size, mtime):first for size, mtime, first in db.execute('SELECT * FROM dates')})
     finally:
         db.close()
@@ -233,8 +245,8 @@ def adopt(db, flight, path, size):
         if old['path'] == str(path) or old['size'] == size and Path(old['path']).name == path.name:
             for table in ('uses', 'moments', 'exports', 'cuts', 'marks'):
                 db.execute(f'UPDATE OR REPLACE {table} SET flight=? WHERE flight=?', (flight, old['id']))
-            db.execute('UPDATE flights SET notes=?,sorted=?,place=? WHERE id=?',
-                       (old['notes'], old['sorted'], old['place'], flight))
+            db.execute('UPDATE flights SET notes=?,sorted=?,spots=? WHERE id=?',
+                       (old['notes'], old['sorted'], old['spots'], flight))
             db.execute('DELETE FROM flights WHERE id=?', (old['id'],))
 
 
@@ -392,6 +404,7 @@ def learn(file, data, root, paths=None):
     """Remember a project as it was just opened or saved."""
     file, root = Path(file), Path(root)
     paths = videos(root) if paths is None else paths
+    away = {name:s['path'] for name, s in sources_of(data).items()}
     with database() as db:
         flights, uses = {}, []
         for name, path in paths.items():
@@ -407,12 +420,13 @@ def learn(file, data, root, paths=None):
             before = db.execute('SELECT flight FROM uses WHERE project=? AND name=?', (str(file), name)).fetchone()
             stamp = re.fullmatch(r'(\d+)-(\d+)', str((data.get('reviewSources') or {}).get(name, '')))
             size, mtime = map(int, stamp.groups()) if stamp else (None, None)
-            path = str(root/name)
+            path = away.get(name) or str(root/name)
             flights[name] = before['flight'] if before else '?'+hashlib.sha256(path.encode()).hexdigest()
             db.execute('INSERT OR IGNORE INTO flights(id,path,size) VALUES(?,?,?)', (flights[name], path, size))
             if not before:
                 uses.append((str(file), name, flights[name], size, mtime))
-        db.execute('REPLACE INTO projects VALUES(?,?,?)', (str(file), file.stem, file.stat().st_mtime))
+        db.execute('REPLACE INTO projects(file,name,saved,picked) VALUES(?,?,?,?)',
+                   (str(file), file.stem, file.stat().st_mtime, int(data.get('picked') is True)))
         db.executemany('REPLACE INTO uses VALUES(?,?,?,?,?)', uses)
         old = {r['flight'] for r in db.execute('SELECT flight FROM moments WHERE project=?', (str(file),))}
         db.execute('DELETE FROM moments WHERE project=?', (str(file),))
@@ -420,7 +434,7 @@ def learn(file, data, root, paths=None):
             (str(file), flights[c['name']], json.dumps({k:v for k,v in c.items() if k != 'name'})) for c in clips])
         for flight in old-set(flights.values()):
             drop_unused(db, flight)
-        if not any(root == Path(f) or inside(root, f) for f in folders(db)):
+        if data.get('picked') is not True and not any(root == Path(f) or inside(root, f) for f in folders(db)):
             # A folder that was taken out of the library stays out.
             db.execute('INSERT OR IGNORE INTO folders VALUES(?,1)', (str(root),))
         db.execute('DELETE FROM cuts WHERE project=?', (str(file),))
@@ -488,7 +502,45 @@ def read_project(file):
     if data.get('format') != FORMAT or not isinstance(source, str) or not Path(source).is_absolute():
         raise ValueError('Not a project.')
     root = Path(source)
-    learn(file, data, root, videos(root) if root.is_dir() else {})
+    paths = videos(root) if root.is_dir() and data.get('picked') is not True else {}
+    paths.update({name:path for name, path in find_sources(data)[0].items() if path.suffix.lower() in VIDEO})
+    learn(file, data, root, paths)
+
+
+def sources_of(data):
+    """The files an edit takes from other folders than its own, by name."""
+    found = data.get('sources', {})
+    if not isinstance(found, dict):
+        raise ValueError('Invalid list of files.')
+    for name, source in found.items():
+        path = source.get('path') if isinstance(source, dict) else None
+        if (not name or not isinstance(path, str) or not Path(path).is_absolute() or Path(path).suffix.lower() not in VIDEO | AUDIO
+                or not isinstance(source.get('flight', ''), str) or type(source.get('passages', False)) is not bool):
+            raise ValueError('Invalid list of files.')
+    return found
+
+
+def find_sources(data):
+    """Where these files are now: (name: path, names of the missing ones)."""
+    found, missing = {}, []
+    for name, source in sources_of(data).items():
+        path, flight = Path(source['path']), source.get('flight')
+        try:
+            here = path.is_file() and (not flight or identify(path) == flight)
+        except ERRORS:
+            here = path.is_file()   # Without the library, trust the name.
+        if not here and flight:
+            try:
+                with database() as db:
+                    path = Path(next(iter(places(db, flight)), ''))
+                here = path != Path('')
+            except ERRORS:
+                pass
+        if here:
+            found[name] = path
+        else:
+            missing.append(name)
+    return found, missing
 
 
 def find_projects(folder):
@@ -523,7 +575,8 @@ def crash_prefix(name, size, mtime):
 def follow(file, data, prefer=None):
     """Find the footage of a project again. Returns its folder and the project, or None."""
     with database() as db:
-        uses = db.execute('SELECT * FROM uses WHERE project=?', (str(file),)).fetchall()
+        others = sources_of(data)   # Found one by one. See find_sources().
+        uses = [u for u in db.execute('SELECT * FROM uses WHERE project=?', (str(file),)) if u['name'] not in others]
         now = {u['name']:(u, places(db, u['flight'])) for u in uses}
     votes = {}
     for name, (_, paths) in now.items():
@@ -589,8 +642,8 @@ def name_sessions(sessions, shown, projects, uses, marks):
         count[row['project']] = count.get(row['project'], 0)+1
     found = {}
     for file, places in where.items():
-        # A project over several folders cannot name one of them.
-        if len(places) == 1 and None not in places and file in projects:
+        # A project over several folders cannot name one of them, nor can a choice of moments.
+        if len(places) == 1 and None not in places and file in projects and not projects[file]['picked']:
             found.setdefault(*places, []).append(file)
     for folder, files in found.items():
         above = [part.casefold() for part in Path(folder).parts]
@@ -614,7 +667,8 @@ def gather(db):
     for r in db.execute('SELECT * FROM marks'):
         clip = json.loads(r['data'])
         found.setdefault(r['flight'], []).append(dict(
-            mark=r['id'], own=True, hidden=bool(r['hidden']), flight=r['flight'], clip=clip, place=r['place'],
+            mark=r['id'], own=True, hidden=bool(r['hidden']), flight=r['flight'], clip=clip,
+            spots=None if r['spots'] is None else json.loads(r['spots']),
             times=[*json.loads(r['times']), clip['t']], edits={}))
     for r in db.execute('SELECT * FROM moments'):
         if r['project'] in projects:
@@ -631,13 +685,22 @@ def gather(db):
                 best['edits'][file] = t
             else:
                 moments.append(dict(mark=f'{flight[:24]}-{round(t*1000)}', own=False, hidden=False, flight=flight,
-                                    clip=plain(clip), place=None, times=[t], edits={file:t}))
+                                    clip=plain(clip), spots=None, times=[t], edits={file:t}))
     return projects, found
 
 
 def suggested(levels, t):
     """Energy read from the movement of a flight, once it was analysed."""
     return int(levels[min(len(levels)-1, (round(t*FPS)+7)//15)]) if levels else None
+
+
+def strip(levels, count=40):
+    """The energy of a flight from start to end, short enough for a card."""
+    if not levels:
+        return []
+    size = max(1, len(levels)/count)
+    parts = [levels[int(i*size):max(int(i*size)+1, int((i+1)*size))] for i in range(min(count, len(levels)))]
+    return [round(sum(map(int, part))/len(part)) for part in parts]
 
 
 def view():
@@ -668,7 +731,8 @@ def view():
         folder = str(Path(path).parent)
         shown[flight['id']] = dict(id=flight['id'], name=Path(path).name, path=path, session=folder,
                                    seconds=flight['seconds'], width=flight['width'], height=flight['height'],
-                                   date=flight['date'], place=flight['place'] or '',
+                                   date=flight['date'], places=json.loads(flight['spots'] or '[]'),
+                                   energy=strip(flight['levels']),
                                    corrected=any((r['size'], r['mtime']) in filedates.corrected for r in rows),
                                    review=json.loads(flight['notes'] or '{}').get('review', 'todo'),
                                    missing=not here, moments=0)
@@ -698,7 +762,7 @@ def view():
                 id=f"{flight}-{round(clip['t']*1000)}", mark=m['mark'], flight=flight, t=clip['t'],
                 label=clip.get('label', ''), before=clip['before'], after=clip['after'], rating=clip.get('rating', 3),
                 energy=clip.get('energy') or guess, suggested=not clip.get('energy'), tags=clip.get('tags', []),
-                place=m['place'] or shown[flight]['place'], ownPlace=bool(m['place']),
+                places=shown[flight]['places'] if m['spots'] is None else m['spots'], ownPlaces=m['spots'] is not None,
                 projects=[brief(f) for f in sorted(used, key=by_name)],
                 edits=[brief(f) for f in sorted(set(m['edits'])-used, key=by_name) if projects[f]['exists']]))
             shown[flight]['moments'] += 1
@@ -707,7 +771,7 @@ def view():
     return dict(folders=[dict(path=f, exists=os.path.isdir(f)) for f in roots],
                 sessions=sorted(sessions.values(), key=lambda s: s['name'].casefold()),
                 flights=sorted(shown.values(), key=lambda f: (f['session'].casefold(), f['name'].casefold())),
-                moments=moments, status=dict(status))
+                moments=moments, status=dict(status, energy=energy['left']))
 
 
 # Sorting: the moments and decisions that belong to the library
@@ -741,6 +805,30 @@ def claim(marks):
         for m in (m for rows in gather(db)[1].values() for m in rows):
             if m['mark'] in marks and not m['own']:
                 own(db, m['mark'], m['flight'], m['clip'])
+
+
+def give(marks):
+    """Moments that leave for an edit: mark: (flight, moment with its projects)."""
+    claim(marks)
+    seen = {m['mark']:m for m in view()['moments']}
+    if not set(marks) <= set(seen):
+        raise ValueError('Some of these moments are no longer in the library.')
+    with database() as db:
+        clips = {r['id']:json.loads(r['data']) for r in db.execute('SELECT id,data FROM marks')}
+    return {mark:(seen[mark]['flight'], dict(clips[mark], mark=mark, uses=len(seen[mark]['projects']))) for mark in marks}
+
+
+def where(flight):
+    """The file of a flight, or None when it is missing."""
+    with database() as db:
+        return next((Path(p) for p in places(db, flight)), None)
+
+
+def tracks_beside(video):
+    """The music kept with a session: in its folder, or above a plain "videos"."""
+    folder = Path(video).parent
+    found = [folder, folder.parent] if folder.name.casefold() in PLAIN else [folder]
+    return [p for f in found for p in sorted(f.iterdir()) if p.suffix.lower() in AUDIO and p.is_file()]
 
 
 def flight_ids(paths, db):
@@ -797,13 +885,36 @@ def keep_session(paths, before, state):
                 db.execute('UPDATE flights SET notes=?,sorted=1 WHERE id=?', (json.dumps(notes, sort_keys=True), flight))
 
 
-def clean_place(value):
-    if not isinstance(value, str) or len(value) > 200:
-        raise ValueError('Invalid place.')
-    value = ' '.join(value.split())
-    if len(value) > 60:
-        raise ValueError('Use at most 60 characters for a place.')
-    return value
+def split_places(text):
+    return clean_places([part for part in re.split('[,;]', text) if part.strip()])
+
+
+def clean_places(items, known=()):
+    """Places are tags: a flight can be in a forest and in Copenhagen.
+
+    known gives the spelling already in use, so "forêt" joins "Forêt".
+    """
+    found = clean_tags(items)
+    if len(found) > 20:
+        raise ValueError('Use at most 20 places.')
+    usual = {name.casefold():name for name in known}
+    return [usual.get(name.casefold(), name) for name in found]
+
+
+def with_places(before, change, known):
+    """The places after a change: places replaces all of them."""
+    if 'places' in change:
+        return clean_places(change['places'], known)
+    away = {p.casefold() for p in clean_tags(change.get('leave', []))}
+    return clean_places([p for p in before if p.casefold() not in away]+clean_tags(change.get('join', [])), known)
+
+
+def known_places(db):
+    return [p for table in ('flights', 'marks') for r in db.execute(f'SELECT spots FROM {table} WHERE spots IS NOT NULL')
+            for p in json.loads(r['spots'])]
+
+
+MOVES = {'places', 'join', 'leave'}     # Changes of the places
 
 
 def level(value):
@@ -819,7 +930,7 @@ def change_moments(marks, change):
         chosen = [m for rows in gather(db)[1].values() for m in rows if m['mark'] in marks and not m['hidden']]
         if not chosen or len(chosen) != len(marks):
             raise ValueError('Some of these moments are no longer in the library.')
-        usual = {r['id']:r['place'] or '' for r in db.execute('SELECT id,place FROM flights')}
+        usual, known = {r['id']:json.loads(r['spots'] or '[]') for r in db.execute('SELECT id,spots FROM flights')}, known_places(db)
         for m in chosen:
             clip = dict(m['clip'])
             if 'rating' in change:
@@ -836,24 +947,27 @@ def change_moments(marks, change):
                 away = {t.casefold() for t in clean_tags(change.get('remove', []))}
                 clip['tags'] = clean_tags([t for t in clip.get('tags', []) if t.casefold() not in away]+change.get('add', []))
             own(db, m['mark'], m['flight'], clip, hidden=change.get('hide') is True)
-            if 'place' in change:
-                place = clean_place(change['place'])
-                # The place of the video needs no copy, so the moment keeps following it.
-                db.execute('UPDATE marks SET place=? WHERE id=?',
-                           (place if place != usual.get(m['flight'], '') else None, m['mark']))
+            if MOVES & set(change):
+                base = usual.get(m['flight'], [])
+                spots = with_places(base if m['spots'] is None else m['spots'], change, known)
+                # The places of the video need no copy, so the moment keeps following it.
+                same = {p.casefold() for p in spots} == {p.casefold() for p in base}
+                db.execute('UPDATE marks SET spots=? WHERE id=?', (None if same else json.dumps(spots), m['mark']))
 
 
 def change_flights(flights, change):
-    """Set the place of videos, or the day of their files. Returns those that failed."""
+    """Set the places of videos, or the day of their files. Returns those that failed."""
     failed = []
-    place = clean_place(change['place']) if 'place' in change else None
     day = filedates.parse(change['day']) if change.get('day') else None
     with database() as db:
-        rows = {r['id']:r for r in db.execute('SELECT id,path FROM flights')}
+        rows = {r['id']:r for r in db.execute('SELECT id,path,spots FROM flights')}
         if not flights or not set(flights) <= set(rows):
             raise ValueError('Some of these flights are no longer in the library.')
-        if place is not None:
-            db.executemany('UPDATE flights SET place=? WHERE id=?', [(place or None, f) for f in flights])
+        if MOVES & set(change):
+            known = known_places(db)
+            for flight in flights:
+                spots = with_places(json.loads(rows[flight]['spots'] or '[]'), change, known)
+                db.execute('UPDATE flights SET spots=? WHERE id=?', (json.dumps(spots) if spots else None, flight))
     if 'day' in change:
         def note(size, new, first):
             # Saved before the file changes: a cut in between must not lose it.
@@ -905,6 +1019,36 @@ def home():
     order.sort(key=lambda o: o[0])
     return dict(sessions=len(seen['sessions']), flights=len(names), moments=len(seen['moments']),
                 pictures=[i for _, i in order[:8]], edits=pictures, status=seen['status'])
+
+
+def edits():
+    """Every edit that is still there, the last saved first."""
+    seen, found = view(), {}
+    session = {f['id']:f['session'] for f in seen['flights']}
+    with database() as db:
+        for r in db.execute('SELECT * FROM projects'):
+            if os.path.isfile(r['file']):
+                found[r['file']] = dict(file=r['file'], name=r['name'], saved=r['saved'], folder=str(Path(r['file']).parent),
+                                        moments=0, sessions=[], picture=None)
+        for r in db.execute('SELECT project,COUNT(*) AS n FROM moments GROUP BY project'):
+            if r['project'] in found:
+                found[r['project']]['moments'] = r['n']
+        used = db.execute('SELECT DISTINCT project,flight FROM moments').fetchall()
+    for r in used:
+        folder = session.get(r['flight'])
+        if folder and r['project'] in found and folder not in found[r['project']]['sessions']:
+            found[r['project']]['sessions'].append(folder)
+    # A picture of what it shows, or else of what it holds.
+    best = sorted((m for m in seen['moments'] if not is_crash(m)), key=lambda m: -m['rating'])
+    for key in ('projects', 'edits'):
+        for m in best:
+            for p in m[key]:
+                if p['file'] in found and not found[p['file']]['picture']:
+                    found[p['file']]['picture'] = m['id']
+    films = exports.collect(found)
+    for edit in found.values():
+        edit['exports'] = sum(f['project'] == edit['file'] for f in films)
+    return dict(edits=sorted(found.values(), key=lambda e: -e['saved']), exports=films)
 
 
 def is_crash(moment):
@@ -1107,6 +1251,58 @@ def update(ffmpeg):
     back_up()
 
 
+def analyse(ffmpeg):
+    """Measure the energy of the flights that no edit opened yet, one by one."""
+    global analyst
+    with lock:
+        if analyst and analyst.is_alive():
+            return
+
+        def work():
+            failed = set()
+            while not processes.stopped:
+                with database() as db:
+                    rows = db.execute("SELECT * FROM flights WHERE levels IS NULL AND seconds>0 AND id NOT LIKE '?%'").fetchall()
+                    roots = folders(db)
+                    todo = [(r, found[0]) for r in rows if r['id'] not in failed and (found := places(db, r['id']))
+                            and any(inside(found[0], f) for f in roots)]
+                energy.update(left=len(todo))
+                if not todo:
+                    return
+                row, path = todo[0]
+                try:
+                    if not load_and_keep(row['id']):
+                        lowres = path.lower().endswith('.mov') and row['width'] >= 640 and 'mjpeg' in stream(ffmpeg, path)
+                        store_analysis(row['id'], motion.scan(ffmpeg, readable(Path(path)), math.floor(row['seconds']*FPS),
+                                                              lowres, None, (), True))
+                except ERRORS as err:
+                    log.info('Energy of %s: %s', path, err)
+                    failed.add(row['id'])
+
+        def safe():
+            try:
+                work()
+            except Exception:
+                if not processes.stopped:
+                    log.exception('Energy of the flights')
+            energy.update(left=0)
+        analyst = threading.Thread(target=safe, daemon=True)
+        analyst.start()
+
+
+def load_and_keep(flight):
+    """An edit may have measured this flight in the meantime."""
+    track = load_analysis(flight)
+    if track:
+        store_analysis(flight, track)
+    return track
+
+
+def stream(ffmpeg, path):
+    text = processes.run([ffmpeg, '-nostdin', '-hide_banner', '-i', readable(Path(path))], capture_output=True).stderr
+    return text.decode(errors='replace')
+
+
 def refresh(ffmpeg):
     """Look at the folders again in the background."""
     global worker, again
@@ -1128,6 +1324,7 @@ def refresh(ffmpeg):
                 if not again:
                     break
             step('')
+            analyse(ffmpeg)
         step('Looking for new flights')
         worker = threading.Thread(target=work, daemon=True)
         worker.start()
