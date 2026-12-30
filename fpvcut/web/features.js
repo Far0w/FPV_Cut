@@ -357,6 +357,7 @@ function selectShort(i,at=0){
     if(used>size*1.05)info.push('×'+(used/size).toFixed(1));
     if(beat)info.push(beat.rating?'Accent '+time(beat.beat):'On the beat');
     else if(clip)info.push(clip.sync===false?'Free shot':'Extra moment');
+    if(plan.shifts?.[k])info.push('Shifted '+(plan.shifts[k]>0?'+':'−')+(Math.abs(plan.shifts[k])/30).toFixed(1)+' s');
     if(plan.shared.includes(index))info.push('Shared');
     if(index!==null&&index===plan.opening)info.push('Opening');
     // Both ends of a loop are one shot: another passage would break it.
@@ -367,7 +368,7 @@ function selectShort(i,at=0){
     if(clip)label.append(energyTag(clip));
     if(!clip&&!batch.round){
       const tools=make('span','bar shotTools');
-      const swap=action('Replace',()=>reviseShort({swaps:[...(shortEdit().swaps||[]),[name,offset,size]]},'Finding another passage…'));
+      const swap=action('Replace',()=>reviseShort({swaps:[...(shortEdit().swaps||[]),[name,offset-(plan.shifts?.[k]||0),size]]},'Finding another passage…'));
       swap.title='Another passage of the same length, in this short only';
       const drop=action('Exclude',()=>excludeShot(name,offset,used));
       drop.title='Never use this passage again, in shorts or in the long edit';
@@ -433,7 +434,7 @@ function reviseShort(change,message){
 }
 // Another opening or structure gives another sequence: earlier choices made
 // on its shots no longer apply.
-const fresh={swaps:undefined,picks:undefined,cover:undefined};
+const fresh={swaps:undefined,shifts:undefined,picks:undefined,cover:undefined};
 el('openWith').onchange=()=>{
   const clip=state.clips[el('openWith').value];
   reviseShort({...fresh,opening:clip&&el('openWith').value!==''?clipPlace(clip):undefined},'Changing the opening…')

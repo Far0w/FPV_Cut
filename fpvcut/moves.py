@@ -68,6 +68,11 @@ def sources(plan):
     return [(name, start, span(size, move)) for (name, start, size), move in zip(plan['segments'], moves)]
 
 
+def shifts(plan):
+    """Frames by which the pilot moved each passage in its flight. Mostly 0."""
+    return plan.get('shifts') or [0]*len(plan['segments'])
+
+
 def valid(moves, segments):
     def number(v):
         return type(v) in (int, float) and 1 <= v <= FASTEST

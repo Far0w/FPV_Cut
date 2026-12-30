@@ -13,7 +13,7 @@ from collections import defaultdict
 import identity
 from framing import cover, even
 from motion import STEP
-from moves import sources
+from moves import shifts, sources
 from planner import FPS, STRUCTURES, subtract
 
 WIDTH, HEIGHT = 1080, 1920
@@ -92,6 +92,11 @@ def check_compositions(items):
                 isinstance(s, list) and len(s) == 3 and isinstance(s[0], str)
                 and all(type(n) is int and 0 <= n < 2**40 for n in s[1:]) for s in swaps):
             raise ValueError('Invalid replaced cut.')
+        moved = item.get('shifts', [])
+        if not isinstance(moved, list) or len(moved) > 500 or not all(
+                isinstance(s, list) and len(s) == 4 and isinstance(s[0], str) and type(s[3]) is int and abs(s[3]) < 2**20
+                and all(type(n) is int and 0 <= n < 2**40 for n in s[1:3]) for s in moved):
+            raise ValueError('Invalid shifted shot.')
 
 
 def moment(value):
@@ -111,10 +116,11 @@ def switches(plan, marks, beats, stars, rate=SWITCHING):
     period, share, least, part = PACE[rate]
     tricks, cuts, total = {}, set(), 0
     moves = plan.get('moves') or [None]*len(plan['order'])
-    for index, (_, start, size), move in zip(plan['order'], plan['segments'], moves):
+    for index, (_, start, size), move, by in zip(plan['order'], plan['segments'], moves, shifts(plan)):
         cuts.add(total)
         if index is not None:
-            tricks[total+(move[0] if move else marks[index]-start)] = 10+stars[index]
+            # A passage moved by hand keeps its place on the music.
+            tricks[total+(move[0] if move else marks[index]+by-start)] = 10+stars[index]
         total += size
     marked = sorted({at for at, _ in beats})
     points = cuts | set(marked) | set(plan.get('hits', ()))
@@ -160,13 +166,13 @@ def switches(plan, marks, beats, stars, rate=SWITCHING):
         position = stop
 
 
-def pieces(segments, passages=()):
-    """Split the shots where the layout changes.
+def pieces(segments, passages=(), others=()):
+    """Split the shots where the layout changes, and at other frames of the short.
 
     Name, source, length, inside, then the shot and where the part starts in it.
     """
     result, cursor = [], 0
-    changes = {t for start, frames in passages for t in (start, start+frames)}
+    changes = {t for start, frames in passages for t in (start, start+frames)} | set(others)
     for k, (name, start, size) in enumerate(segments):
         cuts = sorted({0, size} | {t-cursor for t in changes if 0 < t-cursor < size})
         for a, b in zip(cuts, cuts[1:]):
