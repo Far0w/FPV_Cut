@@ -44,7 +44,7 @@ def containing(ranges, frame):
 
 
 class Shorts:
-    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None, energy=(), draw=0, quiet=()):
+    def __init__(self, clips, points, beats, anchors, music_end, tracks, options, blocked=None, music=None, energy=(), draw=0, quiet=(), strict=True):
         check_options(options)
         self.count = options.get('count', 3)
         self.target = options.get('duration', 40)*FPS
@@ -86,7 +86,7 @@ class Shorts:
         self.prepare(clips, points, options.get('includeCrashes',False))
         if self.beat:
             self.footage = rhythm.Footage(self, {c['name'] for c in clips})
-        if not any(s.sync for s in self.shots.values()):
+        if strict and not any(s.sync for s in self.shots.values()):
             raise ValueError('No eligible synced moment. Mark a moving shot at 3★ or higher, '
                              'outside crash windows and signal loss, and select On accent. ' +
                              ', '.join(f'{v} {k}' for k,v in self.excluded.items()))

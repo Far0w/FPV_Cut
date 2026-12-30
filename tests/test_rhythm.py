@@ -11,7 +11,7 @@ import wave
 import moves
 import music
 import rhythm
-from app import Project
+from app import Project, find_ffmpeg
 from motion import Motion
 from plan_store import joined
 from planner import FPS, reused_frames
@@ -125,6 +125,24 @@ class Moves(unittest.TestCase):
             return [first+n for n in range(length) if check(n)]
         self.assertEqual(shown(0, 30), shown(0, 13)+shown(13, 17))
         self.assertEqual(len(shown(0, 30)), 30)
+
+
+    def test_ffmpeg_reads_long_shots(self):
+        # FFmpeg 9, in the Windows application, refuses a sum of more than 100 terms.
+        for frames in (170, 450, 1800):
+            text, _, length = moves.picker(frames, [frames//2, 1.4, 2.7], 0, frames)
+            done = subprocess.run([find_ffmpeg(), '-v', 'error', '-f', 'lavfi', '-i', 'color=r=60:s=16x16', '-frames:v', '1',
+                                   '-vf', f"trim=end_frame={length},select='{text}',null", '-f', 'null', '-'],
+                                  capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr[-300:])
+            depth, terms = 0, {0: 1}
+            for c in text:
+                depth += (c == '(')-(c == ')')
+                if c == '(':
+                    terms[depth] = 1
+                if c == '+':
+                    terms[depth] += 1
+                    self.assertLessEqual(terms[depth], 100)
 
 
 class FakeMusic:

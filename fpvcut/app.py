@@ -41,7 +41,9 @@ import effects
 import filedates
 import framing
 import identity
+import improve
 import moves
+import verdicts
 import vertical
 from rhythm import stretch
 from music import LEVELS, Music, check_energy, corrected, levels
@@ -50,7 +52,7 @@ from review_cuts import exclusions, filtered_track, review_ranges, verify_ranges
 from project_files import (AUDIO, Document, FootageError, FORMAT, LIMIT, VIDEO, check_options, project_media, read_document,
                            transport_stream, validate, subfolder)
 
-VERSION = '0.25.0'
+VERSION = '0.26.0'
 WEB = ROOT/'fpvcut'/'web'
 DEMOS = ROOT/'demos'
 SPARE = 2*1024**3        # Disk space left to everything else
@@ -276,7 +278,9 @@ class Project:
                         report(frames)
             if proc.wait():
                 errors.seek(0)
-                raise ValueError(errors.read().decode(errors='replace')[-1500:] or 'FFmpeg failed.')
+                text = errors.read().decode(errors='replace').strip()
+                # A filter can fill pages. What went wrong stands around it.
+                raise ValueError(text if len(text) < 1000 else f'{text[:400]} … {text[-400:]}' or 'FFmpeg failed.')
         if expected and frames != expected:
             raise ValueError('A source ended before the planned cut. Check the original file and try a different marker.')
 
@@ -1030,48 +1034,34 @@ class Project:
             list(pool.map(read,names))
 
     def plan_shorts(self, data):
+        """The shorts on screen: the drafts, or a round of their review."""
+        review = data.get('review') or {}
+        verdicts.check_review(review)
+        check_options(data.get('shortOptions',{}))
+        if review.get('active'):
+            return self.review_round(data, review['rounds'][review['active']-1])
         clips = data['clips']
         beats, draw = accent_times(data), data.get('draw',0)
-        check_options(data.get('shortOptions',{}))
         options = {k:v for k,v in data.get('shortOptions',{}).items()
                    if k not in LOOK}
         paced = PACES[options.get('pace',1)]
         if not clips or not beats and not paced:
             raise ValueError('Mark flight moments and music accents first.')
-        marked = {c['name'] for c in clips}
-        # Quick cuts need more footage than the marked flights may hold.
         names, quiet = self.scope(data if paced else dict(data, allFlights=False))
         music = data['music']
-        stamps = []
-        for name in names+[music,self.reference]:
-            if name not in self.paths:
-                raise ValueError('File missing from the selected folder.')
-            stamps.append((name,*filedates.stamp(self.paths[name])))
-        blocked = exclusions(rejected_rows(data),self.paths)
+        # What an earlier review judged bad stays out of new drafts.
+        avoid = [row for row in review.get('avoid',[]) if row[0] in self.paths]
+        blocked = exclusions(rejected_rows(data)+avoid,self.paths)
         check_energy(data.get('energy',{}))
         energy = data.get('energy',{}).get('levels',[])
-        digest = plan_store.fingerprint(clips,beats,options,stamps,blocked,energy,draw,*([sorted(quiet)] if quiet else []))
+        digest = plan_store.fingerprint(clips,beats,options,self.stamps(names+[music,self.reference]),blocked,energy,draw,*([sorted(quiet)] if quiet else []))
         if data.get('batchId') and data['batchId'] != digest:
             raise ValueError('The footage or settings changed. Build the shorts again.')
         engine = None
         def shorts():
             nonlocal engine
             if not engine:
-                self.open_sources({*marked,music})
-                points = [self.frame(c['name'],c['t'],VIDEO) for c in clips]
-                anchors = [self.frame(music,t,AUDIO)[0] for t in beats]
-                end = math.floor(self.duration(music)*FPS)
-                tracks = {}
-                for i,name in enumerate(names):
-                    self.step('Loading motion analysis',i,len(names))
-                    try:
-                        tracks[name] = self.scan_motion(name)
-                    except (OSError,ValueError):
-                        if name in marked:
-                            raise
-                heard = self.listen(music) if paced else None
-                self.step('Building the shorts')
-                engine = Shorts(clips,points,self.weigh(data,options.get('follow',True)),anchors,end,tracks,options,blocked,heard,energy,draw,quiet)
+                engine = self.shorts_engine(data,blocked)
             return engine
         batch = self.short_batch
         if not batch or batch['id']!=digest:
@@ -1104,6 +1094,110 @@ class Project:
                 self.short_edits[stamp] = dict(revised,key=plan['key'])
             plans[number] = self.short_edits[stamp]
         return dict(batch,plans=[dict(plan,variant=first) for plan,first in zip(plans,variants(plans))])
+
+    def stamps(self, names):
+        for name in names:
+            if name not in self.paths:
+                raise ValueError('File missing from the selected folder.')
+        return [(name,*filedates.stamp(self.paths[name])) for name in names]
+
+    def shorts_engine(self, data, blocked, strict=True):
+        clips, beats, music = data['clips'], accent_times(data), data['music']
+        options = {k:v for k,v in data.get('shortOptions',{}).items() if k not in LOOK}
+        paced = PACES[options.get('pace',1)]
+        marked = {c['name'] for c in clips}
+        # Quick cuts need more footage than the marked flights may hold.
+        names, quiet = self.scope(data if paced else dict(data, allFlights=False))
+        self.stamps([*names,music])
+        self.open_sources({*marked,music})
+        points = [self.frame(c['name'],c['t'],VIDEO) for c in clips]
+        anchors = [self.frame(music,t,AUDIO)[0] for t in beats]
+        end = math.floor(self.duration(music)*FPS)
+        tracks = {}
+        for i,name in enumerate(names):
+            self.step('Loading motion analysis',i,len(names))
+            try:
+                tracks[name] = self.scan_motion(name)
+            except (OSError,ValueError):
+                if name in marked:
+                    raise
+        heard = self.listen(music) if paced else None
+        self.step('Building the shorts')
+        return Shorts(clips,points,self.weigh(data,options.get('follow',True)),anchors,end,tracks,options,blocked,heard,
+                      data.get('energy',{}).get('levels',[]),data.get('draw',0),quiet,strict)
+
+    def review_round(self, data, chosen):
+        """Shorts kept in the project by a review. No setting can change them."""
+        clips, blocked = data['clips'], exclusions(rejected_rows(data),self.paths)
+        plans = []
+        if chosen['music'] != data['music']:
+            raise ValueError(f"This round was cut on {Path(chosen['music']).name}. Choose that track again in 02 Music, or go back to the drafts.")
+        for number,kept in enumerate(chosen['before' if data.get('before') else 'plans']):
+            plan = improve.recall(kept,clips,self.paths)
+            if not plan or kept.get('check',kept['key']) != vertical.plan_key(plan):
+                raise ValueError(f'Short {number+1:02d} of this round uses footage that is no longer in this edit. Choose another round.')
+            try:
+                self.verify_short(plan,blocked)
+            except ValueError:
+                plan['warnings'] = ['Uses footage you excluded since. Build another round to replace it.',*plan['warnings']]
+            plans.append(plan)
+        names = {name for plan in plans for name,_,_ in plan['segments']}
+        digest = plan_store.fingerprint('round',[plan['key'] for plan in plans],self.stamps([*sorted(names),data['music']]),blocked)
+        if data.get('batchId') and data['batchId'] != digest:
+            raise ValueError('The footage or settings changed. Open Review again.')
+        return dict(id=digest,plans=[dict(plan,variant=None) for plan in plans],excluded={},missing=None,
+                    tempo=None,round=data['review']['active'])
+
+    def improve_shorts(self, data):
+        """The next round of a review: the favourites, with better footage."""
+        batch, review = self.plan_shorts(data), data['review']
+        liked = [plan for plan in batch['plans'] if plan['key'] in review.get('favourites',[])]
+        if not 1 <= len(liked) <= verdicts.FAVOURITES:
+            raise ValueError('Choose one or two favourite shorts first.')
+        if len(review.get('rounds',[])) >= verdicts.ROUNDS:
+            raise ValueError(f'A review has at most {verdicts.ROUNDS} rounds.')
+        clips = data['clips']
+        judged = [v for v in review.get('verdicts',[]) if v['name'] in self.paths]
+        blocked = exclusions(rejected_rows(data),self.paths)
+        bad = [list(row) for row in improve.disliked(judged)]
+        engine = self.shorts_engine(data,exclusions(rejected_rows(data)+bad,self.paths),strict=False)
+        for plan in batch['plans']:
+            engine.count_plan(plan)
+        work, before, plans = improve.Round(engine,clips,judged,blocked), [], []
+        for i,plan in enumerate(liked):
+            before.append(improve.keep(plan,clips))
+            others = [s for other in [*plans,*liked[i+1:]] for s in moves.sources(other)]
+            better = work.improve(before[i],others)
+            better['key'] = vertical.plan_key(better)
+            # Cuts replaced by hand leave the key of a draft as it was.
+            before[i]['check'] = vertical.plan_key(before[i])
+            self.verify_short(better,{} if work.missing else blocked)
+            plans.append(better)
+        if not any(any(plan['fresh']) for plan in plans):
+            raise ValueError('No other footage fits the shots that are not super yet. Mark more moments, or allow other flights in 03 Edit.' if work.missing or work.alone else
+                             'Nothing to change yet. Every shot you judged is super.')
+        for plan in before:
+            plan.pop('variant',None)
+        return dict(plans=plans,before=before,music=data['music'])
+
+    def restore_shot(self, data):
+        """The round on screen, with one of its new shots given back to the earlier one."""
+        review = data.get('review') or {}
+        if not review.get('active'):
+            raise ValueError('Open a round of the review first.')
+        now = self.plan_shorts(data)['plans']
+        old = self.plan_shorts(dict(data,before=True,batchId=None))['plans']
+        index = data.get('index')
+        if type(index) is not int or not 0 <= index < len(now):
+            raise ValueError('Choose a short of this round.')
+        plan = improve.put_back(now[index],old[index],data.get('shot'),data['clips'])
+        try:
+            self.verify_short(plan,exclusions(rejected_rows(data),self.paths))
+        except ValueError:
+            raise ValueError('The earlier shot cannot come back: its footage is excluded, or already in another place of this short.')
+        plan['key'] = vertical.plan_key(plan)
+        plan.pop('variant',None)
+        return dict(plan=plan)
 
     def exported_plans(self, data, plans):
         """Which shorts of a batch to export, by position."""
@@ -1256,6 +1350,9 @@ class Project:
         """
         batch = self.plan_shorts(data)
         chosen = self.exported_plans(data, batch['plans'])
+        blocked = exclusions(rejected_rows(data),self.paths)
+        for i in chosen:
+            self.verify_short(batch['plans'][i],blocked)
         if not chosen:
             raise ValueError('Tick at least one short to export.')
         films = []
@@ -1656,7 +1753,7 @@ class Handler(BaseHTTPRequestHandler):
             if ep in ('telemetry.css', 'signal.webp'):
                 kind = 'image/webp' if ep == 'signal.webp' else 'text/css; charset=utf-8'
                 return self.blob((WEB/ep).read_bytes(), kind)
-            if ep in ('features.js', 'review.js', 'layouts.js', 'music.js', 'library.js', 'exports.js'):
+            if ep in ('features.js', 'review.js', 'layouts.js', 'music.js', 'library.js', 'exports.js', 'judge.js', 'guide.js'):
                 return self.blob((WEB/ep).read_bytes(), 'text/javascript; charset=utf-8')
             if ep == 'export-progress' and project:
                 return self.json(project.progress)
@@ -1853,9 +1950,9 @@ class Handler(BaseHTTPRequestHandler):
                 if ep == 'remember-tags':
                     remember_tags(data['tags'])
                     return self.json({'tags':vocabulary()})
-                if ep in ('plan-shorts','assignment'):
+                if ep in ('plan-shorts','improve-shorts','restore-shot','assignment'):
                     try:
-                        return self.json((project.plan if ep=='assignment' else project.plan_shorts)(data))
+                        return self.json({'assignment':project.plan,'plan-shorts':project.plan_shorts,'improve-shorts':project.improve_shorts,'restore-shot':project.restore_shot}[ep](data))
                     finally:
                         project.planning = {}
                 if ep == 'compose-short':

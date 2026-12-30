@@ -4,7 +4,7 @@
 
 ## Windows application
 
-Run `FPV-Cut-Setup-0-25-0.exe`. It installs FPV Cut for your Windows account, without administrator rights, with everything it needs. The installer is not signed yet, so Windows may show “Windows protected your PC” for a downloaded copy. Choose **More info → Run anyway** only if the file comes from this project.
+Run `FPV-Cut-Setup-0-26-0.exe`. It installs FPV Cut for your Windows account, without administrator rights, with everything it needs. The installer is not signed yet, so Windows may show “Windows protected your PC” for a downloaded copy. Choose **More info → Run anyway** only if the file comes from this project.
 
 - Start FPV Cut from the Start menu or the desktop, or double-click a .fpv project.
 - **Continue an edit** on the home screen opens your last six projects in one click.
@@ -66,7 +66,7 @@ A day, a place, a month or the best of a year are all made the same way.
 ### Edits and exports
 
 - **Edits** shows every project FPV Cut knows, with its picture, date, number of moments and exports. Click one to open it. **Duplicate** copies it beside the first one, without its exports.
-- **Exports** shows the finished films of all your edits. Click one to watch it, and use the arrows to go to the next. **Open folder** shows the file. The films of one edit are also in **03 Edit** and **05 Render**.
+- **Exports** shows the finished films of all your edits. Click one to watch it, and use the arrows to go to the next. **Open folder** shows the file. The films of one edit are also in **03 Edit** and **06 Render**.
 - Choose a session on the left to see only the edits and exports that use it.
 
 ## 01 · Project setup
@@ -109,7 +109,7 @@ On Windows use `py -3` in place of `python3`. Use `--load` only with a trusted f
 
 ## Mark footage
 
-Mark, Crashes and Identify are the three steps of a session opened from the library. In an edit, whose steps are Setup, Music, Edit, Effects and Render, **◎ Moments** opens the same three pages to correct or mark a moment for that edit only. **+ From the library** adds moments or flights of any session.
+Mark, Crashes and Identify are the three steps of a session opened from the library. In an edit, whose steps are Setup, Music, Edit, Review, Effects and Render, **◎ Moments** opens the same three pages to correct or mark a moment for that edit only. **+ From the library** adds moments or flights of any session.
 
 In a project, **+ New**, **Load** and **Save** sit in the header. The dimensions to the left of the file selector describe the original flight, including rotation, even when playing a low-resolution copy. Hover over the dimensions for its codec.
 
@@ -196,15 +196,15 @@ Quality decides first. Among good clips, each goes where the music has the same 
 
 Choose **Identify** to loop non-crash moments in file and time order. Click a preset to toggle it, or type a custom name and press Enter. Combine tags as needed. Use Next or Previous to move between clips. The count shows how many moments have at least one tag. Save your project before closing. Both review pages are optional.
 
-## 03 · Edit, 04 · Effects and 05 · Render
+## 03 · Edit, 05 · Effects and 06 · Render
 
-**03 Edit** builds and previews the full edit and the shorts. **04 Effects** sets the slow motion, the zoom and the glitch of the shorts. **05 Render** holds everything about the files: layouts, titles and every export. The preview of a short follows you from one step to the other.
+**03 Edit** builds and previews the full edit and the shorts. **05 Effects** sets the slow motion, the zoom and the glitch of the shorts. **06 Render** holds everything about the files: layouts, titles and every export. The preview of a short follows you from one step to the other.
 
 During MP4 export the bar tracks encoded frames across all shots. For batches it shows the current file and the total count. Speed and remaining time are estimates based on elapsed time. The bar holds at 99% while files are finalized. Reusing an existing batch can finish immediately.
 
 ### Output size
 
-The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **05 Render → Full edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
+The first video in alphabetical filename order sets the resolution for both the full edit and shorts. Sorting ignores letter case, includes subfolders, and uses the relative path to break ties. The reference video counts even when it has no selected moments. Check **06 Render → Full edit** for its name and dimensions. A 90° or 270° rotation swaps the width and height to match playback. The other shots are fitted into the frame with padding as needed. An unreadable reference must be fixed or moved before reopening the folder.
 
 ## Adaptive editing (default)
 
@@ -303,9 +303,30 @@ The other shorts of the batch keep their sequence.
 - In **Focus and Triptych**, the sequence also lists the videos **▲ Top** and **▼ Bottom**, under the shot they appear with. During the preview, what is on screen is highlighted. **Replace**, **Exclude** and the other buttons work on each of them.
 - Click a time in the sequence to jump there in the preview.
 
+### Review your shorts
+
+**04 Review** plays the shorts you built, one shot at a time, with their music. Each shot plays to its end and waits there. Your verdict starts the next one.
+
+| Key | Verdict | In the next round |
+| --- | --- | --- |
+| **1** | Bad | Goes away, and never comes back in this edit |
+| **2** | Good | Meets a challenger, until something is super here |
+| **3** | Super, picture and music together | Stays locked on this moment of the music |
+| **→** | No opinion, next shot | Meets a challenger too |
+| **←** and **Space** | Previous shot, play or see again | |
+| **H** | This short is a favourite, two at most | It is the base of the next round |
+
+- You can press a key while the shot plays: the verdict counts and the music goes on without a stop. Untick **Pause after each shot** to watch the whole short in one go.
+- **Build round 2** improves your favourites. They keep their music, cuts and rhythm. Every shot that is not super meets something new: first the super shots of your other shorts, then footage you have not seen, where tricks and flights like your super ones come first. A good shot stays when nothing else fits. A shot you did not judge stays too, unless a super one fits there. Both ends of a seamless loop change together. New shots carry a label and wait for your verdict, because a super shot must also work with its new music.
+- **Put the earlier shot back**, or **B**, undoes one new shot that is no better. A shot you judged bad does not return.
+- **Before** shows the version you started from. **Drafts** and every round stay in the project, and you can go back to any of them. A round never changes when you change a setting. It needs the track it was cut on.
+- **Other drafts** builds a new set, without what you judged bad.
+- **Finish** goes on to the effects. When your verdicts say something clear about a marked trick, FPV Cut first suggests one star more or less in the library. Untick what you disagree with. The ratings of this edit never change.
+- **05 Effects** and **06 Render** work on the round that is open in Review. **Build shorts** in 03 Edit starts again from drafts and keeps your rounds.
+
 ### Effects
 
-**04 Effects** applies to all your shorts. Cuts, tricks and music stay in place, so nothing is rebuilt. Pick a short and preview it there. The full edit has no effects.
+**05 Effects** applies to all your shorts. Cuts, tricks and music stay in place, so nothing is rebuilt. Pick a short and preview it there. The full edit has no effects.
 
 - **Slow motion** shows the landing of a trick at half speed, then returns to normal. The shot keeps its length and simply shows a little less of the flight. It applies to marked tricks of **High** or **Peak** energy, in flights recorded at 60 pictures per second, so every picture is a real one. **Length** goes from **Short** to **Long**. The page lists where the chosen short slows down. Shots that are too short, and the place where a loop joins, keep their speed. In a preview, a flight whose original is not ready yet uses its playback copy, which moves less smoothly than the export.
 - **Zoom on impact** enlarges the middle picture when the action lands, by 7, 12 or 19%, then lets go. Each cut gets a smaller one.
@@ -313,7 +334,7 @@ The other shorts of the batch keep their sequence.
 
 ### Vertical layouts
 
-In **05 Render**, tick one or more **Layouts** for every short, or the boxes of one short under **Your files**. Each ticked layout becomes its own file, such as `Night Flight_01_focus.mp4` and `Night Flight_01_triptych.mp4`. Use **View** to switch between versions. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
+In **06 Render**, tick one or more **Layouts** for every short, or the boxes of one short under **Your files**. Each ticked layout becomes its own file, such as `Night Flight_01_focus.mp4` and `Night Flight_01_triptych.mp4`. Use **View** to switch between versions. The shot sequence and its sync stay the same, so there is nothing to rebuild. Save keeps your choices as long as the sequence does not change.
 
 | Layout | Picture | Width kept, 4:3 camera | Width kept, 16:9 camera |
 | --- | --- | ---: | ---: |

@@ -386,14 +386,17 @@ def ranges(plan):
     return [(name, a/FPS, (a+n)/FPS) for name, a, n in moves.sources(plan)]
 
 
-def planned(plans):
-    """What the full edit and the last batch of shorts of a project show."""
+def planned(plans, review=None):
+    """What the full edit, the last batch of shorts and the last round of its review show."""
     found = []
     try:
         for entry in plans.get('long', [])[:1]:
             found += ranges(entry['plan'])
         for entry in plans.get('shorts', [])[:1]:
             for plan in entry['batch']['plans']:
+                found += ranges(plan)
+        for last in ((review or {}).get('rounds') or [])[-1:]:
+            for plan in last['plans']:
                 found += ranges(plan)
     except (AttributeError, KeyError, TypeError, ValueError, IndexError):
         pass    # Written by hand or by another version.
@@ -439,7 +442,7 @@ def learn(file, data, root, paths=None):
             db.execute('INSERT OR IGNORE INTO folders VALUES(?,1)', (str(root),))
         db.execute('DELETE FROM cuts WHERE project=?', (str(file),))
         db.executemany('INSERT OR IGNORE INTO cuts VALUES(?,?,?,?)', [
-            (str(file), flights[name], a, b) for name, a, b in planned(data.get('plans')) if name in flights])
+            (str(file), flights[name], a, b) for name, a, b in planned(data.get('plans') or {}, data.get('review')) if name in flights])
         decided(db, data, uses)
 
 

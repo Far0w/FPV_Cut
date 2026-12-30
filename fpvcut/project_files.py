@@ -15,6 +15,7 @@ from framing import check_setting
 from music import check_energy
 from planner import PACES, STRUCTURES
 from tags import clean_tags
+from verdicts import check_review
 from vertical import check_compositions, chosen_layouts, switching
 
 FORMAT = 'fpv-cut/1'
@@ -127,7 +128,8 @@ def validate(data, media):
     for setting in formats.values():
         check_setting(setting)
     check_compositions(data.get('compositions', {}))
-    keys = ('framing','compositions','cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','draw','crashReviews','shortOptions','energy')
+    check_review(data.get('review', {}))
+    keys = ('review','framing','compositions','cutHistory','reviewTolerance','allFlights','excludeCrashes','mode','clips','beats','music','reviews','selected','draw','crashReviews','shortOptions','energy')
     return {key:data[key] for key in keys if key in data}
 
 

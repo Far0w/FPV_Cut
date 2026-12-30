@@ -218,7 +218,7 @@ def finish(look, width, height, first, frames, slipping=None, matrix='bt709', pi
     """
     scale, texts, grain = min(width, height)/1080, [], []
     powers = active(look, first, frames)
-    on = '+'.join(f'eq(n,{n})' for n in sorted(powers))
+    on = moves.total([f'eq(n,{n})' for n in sorted(powers)])
     if 'bursts' in look:
         # Smaller previews average less grain away, so they need less of it.
         soft = scale**.5
